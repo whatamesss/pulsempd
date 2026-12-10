@@ -49,9 +49,15 @@ data class NowPlaying(
     }
 
     private fun timeText(): String? {
-        val elapsed = elapsedSeconds ?: return null
-        val duration = durationSeconds
-        return if (duration != null) "${clock(elapsed)} / ${clock(duration)}" else clock(elapsed)
+        val elapsed = elapsedSeconds
+        // Live streams report duration 0: elapsed is then just how long the
+        // stream has been running, not a position in the current song.
+        val duration = durationSeconds?.takeIf { it > 0 }
+        return if (elapsed != null && duration != null) {
+            "${clock(elapsed)} / ${clock(duration)}"
+        } else {
+            null
+        }
     }
 
     companion object {

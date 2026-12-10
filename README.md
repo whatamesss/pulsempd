@@ -138,8 +138,8 @@ enabled when the server starts and disabled when it stops, so MPD does not keep
 writing into a tunnel that is gone.
 
 While the server is listening, a **now playing** line under the status card
-shows the current track (title, artist, elapsed/total time) and whether it is
-playing, paused, or stopped. It is read from MPD's `status` and `currentsong`
+shows the current track (title, artist, and elapsed/total time when MPD reports
+a length) and whether it is playing, paused, or stopped. It is read from MPD's `status` and `currentsong`
 commands every few seconds; the line is hidden when MPD is not configured, and
 the app never contacts MPD while the server is stopped. An artist already named
 in the title is not repeated, stream titles are cut at `#` (many radios append

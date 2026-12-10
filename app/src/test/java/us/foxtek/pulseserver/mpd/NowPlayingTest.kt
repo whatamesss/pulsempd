@@ -70,13 +70,31 @@ class NowPlayingTest {
     }
 
     @Test
-    fun missingDurationShowsElapsedOnly() {
+    fun missingDurationShowsNoTime() {
         val nowPlaying = NowPlaying.from(
             status = mapOf("state" to "play", "elapsed" to "5.9"),
             song = mapOf("Title" to "Song", "Artist" to "Artist"),
         )
 
-        assertEquals("Playing  Song — Artist   0:05", nowPlaying.displayText())
+        assertEquals("Playing  Song — Artist", nowPlaying.displayText())
+    }
+
+    @Test
+    fun liveStreamWithZeroDurationShowsNoTime() {
+        val nowPlaying = NowPlaying.from(
+            status = mapOf("state" to "play", "elapsed" to "918", "duration" to "0.000"),
+            song = mapOf(
+                "file" to "http://stream.example/live",
+                "Name" to "Radio Paradise",
+                "Title" to "Song",
+                "Artist" to "Artist",
+            ),
+        )
+
+        assertEquals(
+            "Playing  Song — Artist   ·   Radio Paradise",
+            nowPlaying.displayText()
+        )
     }
 
     @Test
