@@ -8,7 +8,8 @@ import java.net.Socket
 /**
  * Minimal MPD control client. Speaks the MPD protocol directly instead of
  * pulling in libmpdclient: greeting, `outputs` to resolve a name to an id,
- * then `enableoutput`/`disableoutput`.
+ * then `enableoutput`/`disableoutput`. `status` and `currentsong` feed the
+ * now-playing line on the main screen.
  */
 object MpdClient {
 
@@ -24,18 +25,7 @@ object MpdClient {
         outputName: String,
         enabled: Boolean,
     ): Result<Unit> = runCatching {
-        Socket().use { socket ->
-            socket.connect(InetSocketAddress(host, port), CONNECT_TIMEOUT_MS)
-            socket.soTimeout = READ_TIMEOUT_MS
-
-            val reader = socket.getInputStream().bufferedReader()
-            val writer = socket.getOutputStream().bufferedWriter()
-
-            val greeting = reader.readLine()
-            require(greeting != null && greeting.startsWith("OK MPD")) {
-                "Not an MPD server: $greeting"
-            }
-
+        withConnection(host, port) { reader, writer ->
             val outputId = findOutputId(reader, writer, outputName)
             val command = if (enabled) "enableoutput" else "disableoutput"
             writer.write("$command $outputId\n")
@@ -44,6 +34,66 @@ object MpdClient {
             val reply = reader.readLine()
             check(reply == "OK") { "MPD rejected $command: $reply" }
         }
+    }
+
+    /** Reads what MPD is currently playing, or returns [NowPlaying] with "stop". */
+    fun nowPlaying(config: MpdPreferences.Config): Result<NowPlaying> =
+        nowPlaying(config.host, config.port)
+
+    fun nowPlaying(host: String, port: Int): Result<NowPlaying> = runCatching {
+        withConnection(host, port) { reader, writer ->
+            val status = query(reader, writer, "status")
+            val song = query(reader, writer, "currentsong")
+            NowPlaying.from(status, song)
+        }
+    }
+
+    private fun <T> withConnection(
+        host: String,
+        port: Int,
+        block: (BufferedReader, BufferedWriter) -> T,
+    ): T = Socket().use { socket ->
+        socket.connect(InetSocketAddress(host, port), CONNECT_TIMEOUT_MS)
+        socket.soTimeout = READ_TIMEOUT_MS
+
+        val reader = socket.getInputStream().bufferedReader()
+        val writer = socket.getOutputStream().bufferedWriter()
+
+        val greeting = reader.readLine()
+        require(greeting != null && greeting.startsWith("OK MPD")) {
+            "Not an MPD server: $greeting"
+        }
+        block(reader, writer)
+    }
+
+    /**
+     * Sends a command and returns its `key: value` reply with lower-case keys.
+     * MPD terminates every reply with `OK` or an `ACK` error line.
+     */
+    private fun query(
+        reader: BufferedReader,
+        writer: BufferedWriter,
+        command: String,
+    ): Map<String, String> {
+        writer.write("$command\n")
+        writer.flush()
+
+        val values = mutableMapOf<String, String>()
+        while (true) {
+            val line = reader.readLine() ?: error("MPD closed the connection")
+            when {
+                line == "OK" -> break
+                line.startsWith("ACK ") -> error("MPD: $line")
+                else -> {
+                    val separator = line.indexOf(": ")
+                    if (separator > 0) {
+                        values[line.substring(0, separator).lowercase()] =
+                            line.substring(separator + 2)
+                    }
+                }
+            }
+        }
+        return values
     }
 
     private fun findOutputId(

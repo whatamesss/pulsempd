@@ -16,7 +16,8 @@
 > - **One client at a time** — extra PulseAudio connections are refused so two
 >   devices cannot fight over playback.
 > - **MPD output control** — starting/stopping the server enables/disables a
->   configured MPD output.
+>   configured MPD output, and the main screen shows what MPD is playing while
+>   the server runs.
 > - **Release-only builds** — the debug variant is disabled, releases are
 >   signed with a local keystore, and versioned APKs are published under
 >   [Releases](https://github.com/whatamesss/pulseaudio-android/releases).
@@ -135,6 +136,12 @@ If MPD feeds this server through a named output, set **MPD server** (`host` or
 `host:port`, default port 6600) and **MPD output** in the app. The output is
 enabled when the server starts and disabled when it stops, so MPD does not keep
 writing into a tunnel that is gone.
+
+While the server is listening, a **now playing** line under the status card
+shows the current track (title, artist, elapsed/total time) and whether it is
+playing, paused, or stopped. It is read from MPD's `status` and `currentsong`
+commands every few seconds; the line is hidden when MPD is not configured, and
+the app never contacts MPD while the server is stopped.
 
 The output name must match MPD's config:
 

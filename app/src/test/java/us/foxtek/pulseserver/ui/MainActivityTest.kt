@@ -7,6 +7,7 @@ import android.content.pm.PackageManager
 import android.os.Looper
 import android.os.PowerManager
 import android.provider.Settings
+import android.view.View
 import android.widget.Button
 import android.widget.CompoundButton
 import android.widget.SeekBar
@@ -14,6 +15,7 @@ import android.widget.TextView
 import androidx.test.core.app.ApplicationProvider
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -23,6 +25,7 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import us.foxtek.pulseserver.R
+import us.foxtek.pulseserver.mpd.MpdPreferences
 import us.foxtek.pulseserver.service.PulseAudioService
 import us.foxtek.pulseserver.service.ServerState
 
@@ -33,6 +36,7 @@ class MainActivityTest {
     fun useLightMode() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         AppearancePreferences.setDark(context, false)
+        MpdPreferences.save(context, MpdPreferences.Config("", MpdPreferences.DEFAULT_PORT, ""))
     }
 
     @Test
@@ -166,6 +170,47 @@ class MainActivityTest {
         checkBox.isChecked = false
         idleMain()
         assertFalse(StartupPreferences.isEnabled(context))
+    }
+
+    @Test
+    fun nowPlayingRowIsHiddenWithoutMpdConfig() {
+        val activity = Robolectric.buildActivity(MainActivity::class.java).setup().get()
+
+        assertEquals(View.GONE, activity.view<View>(R.id.layoutNowPlaying).visibility)
+    }
+
+    @Test
+    fun nowPlayingRowShowsMpdOutputOffWhenServerIsStopped() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        MpdPreferences.save(context, MpdPreferences.Config("127.0.0.1", 6600, "Android"))
+
+        val activity = Robolectric.buildActivity(MainActivity::class.java).setup().get()
+        idleMain()
+
+        assertEquals(View.VISIBLE, activity.view<View>(R.id.layoutNowPlaying).visibility)
+        assertEquals(
+            "MPD output off",
+            activity.view<TextView>(R.id.tvNowPlaying).text.toString()
+        )
+    }
+
+    @Test
+    fun nowPlayingRowStartsPollingWhenServerRuns() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        MpdPreferences.save(context, MpdPreferences.Config("127.0.0.1", 1, "Android"))
+
+        val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
+        val activity = controller.get()
+        invokeOnStateChanged(activity, ServerState.Running(port = 4713, ip = "10.0.0.2"))
+        idleMain()
+
+        assertEquals(View.VISIBLE, activity.view<View>(R.id.layoutNowPlaying).visibility)
+        assertNotEquals(
+            "MPD output off",
+            activity.view<TextView>(R.id.tvNowPlaying).text.toString()
+        )
+
+        controller.pause()
     }
 
     @Test

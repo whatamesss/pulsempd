@@ -1,0 +1,91 @@
+package us.foxtek.pulseserver.mpd
+
+import org.junit.Assert.assertEquals
+import org.junit.Test
+
+class NowPlayingTest {
+
+    @Test
+    fun playingTrackShowsTitleArtistAndTime() {
+        val nowPlaying = NowPlaying.from(
+            status = mapOf("state" to "play", "elapsed" to "12.345", "duration" to "200.000"),
+            song = mapOf("Title" to "Song", "Artist" to "Artist"),
+        )
+
+        assertEquals(NowPlaying.State.PLAY, nowPlaying.state)
+        assertEquals("Playing  Song — Artist   0:12 / 3:20", nowPlaying.displayText())
+    }
+
+    @Test
+    fun pausedTrackUsesPausePrefix() {
+        val nowPlaying = NowPlaying.from(
+            status = mapOf("state" to "pause", "elapsed" to "12", "duration" to "200"),
+            song = mapOf("Title" to "Song", "Artist" to "Artist"),
+        )
+
+        assertEquals("Paused  Song — Artist   0:12 / 3:20", nowPlaying.displayText())
+    }
+
+    @Test
+    fun stoppedHidesTheTrack() {
+        val nowPlaying = NowPlaying.from(
+            status = mapOf("state" to "stop"),
+            song = mapOf("Title" to "Old song"),
+        )
+
+        assertEquals("Stopped", nowPlaying.displayText())
+    }
+
+    @Test
+    fun oldTimeFieldIsParsed() {
+        val nowPlaying = NowPlaying.from(
+            status = mapOf("state" to "play", "time" to "75:3600"),
+            song = mapOf("Title" to "Song", "Artist" to "Artist"),
+        )
+
+        assertEquals(75, nowPlaying.elapsedSeconds)
+        assertEquals(3600, nowPlaying.durationSeconds)
+        assertEquals("Playing  Song — Artist   1:15 / 1:00:00", nowPlaying.displayText())
+    }
+
+    @Test
+    fun filePathIsTheFallbackTitle() {
+        val nowPlaying = NowPlaying.from(
+            status = mapOf("state" to "play"),
+            song = mapOf("file" to "music/Artist - Track.mp3"),
+        )
+
+        assertEquals("Artist - Track", nowPlaying.title)
+        assertEquals("Playing  Artist - Track", nowPlaying.displayText())
+    }
+
+    @Test
+    fun missingTagsFallBackToUnknownTrack() {
+        val nowPlaying = NowPlaying.from(
+            status = mapOf("state" to "play"),
+            song = emptyMap(),
+        )
+
+        assertEquals("Playing  Unknown track", nowPlaying.displayText())
+    }
+
+    @Test
+    fun missingDurationShowsElapsedOnly() {
+        val nowPlaying = NowPlaying.from(
+            status = mapOf("state" to "play", "elapsed" to "5.9"),
+            song = mapOf("Title" to "Song", "Artist" to "Artist"),
+        )
+
+        assertEquals("Playing  Song — Artist   0:05", nowPlaying.displayText())
+    }
+
+    @Test
+    fun missingElapsedShowsNoTime() {
+        val nowPlaying = NowPlaying.from(
+            status = mapOf("state" to "play"),
+            song = mapOf("Title" to "Song"),
+        )
+
+        assertEquals("Playing  Song", nowPlaying.displayText())
+    }
+}

@@ -13,6 +13,8 @@ import androidx.appcompat.app.AppCompatDelegate
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.lifecycleScope
 import us.foxtek.pulseserver.audio.AudioBuffer
 import us.foxtek.pulseserver.databinding.ActivityMainBinding
 import us.foxtek.pulseserver.mpd.MpdPreferences
@@ -27,6 +29,8 @@ class MainActivity : AppCompatActivity() {
     private lateinit var binding: ActivityMainBinding
     private var service: PulseAudioService? = null
     private var bound = false
+    private var serverState: ServerState = ServerState.Idle
+    private lateinit var nowPlaying: NowPlayingRow
 
     private val connection = object : ServiceConnection {
         override fun onServiceConnected(name: ComponentName?, binder: IBinder?) {
@@ -53,6 +57,12 @@ class MainActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         binding = ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
+        nowPlaying = NowPlayingRow(
+            this,
+            binding.layoutNowPlaying,
+            binding.tvNowPlaying,
+            lifecycleScope,
+        )
 
         // On a TV the remote needs a starting point; put the selection on the
         // Start/Stop button so OK toggles the server immediately. Skip this on
@@ -136,10 +146,17 @@ class MainActivity : AppCompatActivity() {
 
     override fun onPause() {
         saveMpdSettings()
+        nowPlaying.stop()
         super.onPause()
     }
 
+    override fun onResume() {
+        super.onResume()
+        nowPlaying.update(serverState)
+    }
+
     override fun onDestroy() {
+        nowPlaying.stop()
         if (bound) {
             service?.stateListener = null
             unbindService(connection)
@@ -150,16 +167,14 @@ class MainActivity : AppCompatActivity() {
 
     // ─── Port helpers ─────────────────────────────────────────────────────────
 
-    private fun savePort() {
-        val port = resolvePort()
-        PortPreferences.save(this, port)
-        binding.etPort.setText(port.toString())
-    }
-
-    private fun resolvePort(): Int {
+    /** Saves the port field (falling back to the default) and returns it. */
+    private fun savePort(): Int {
         val text = binding.etPort.text?.toString()?.trim() ?: ""
         val parsed = text.toIntOrNull()
-        return if (parsed != null && parsed in 1..65535) parsed else PAConst.DEFAULT_PORT
+        val port = if (parsed != null && parsed in 1..65535) parsed else PAConst.DEFAULT_PORT
+        PortPreferences.save(this, port)
+        binding.etPort.setText(port.toString())
+        return port
     }
 
     private fun saveMpdSettings() {
@@ -186,9 +201,8 @@ class MainActivity : AppCompatActivity() {
                     )
                     return
                 }
-                savePort()
                 saveMpdSettings()
-                val port = resolvePort()
+                val port = savePort()
                 val intent = Intent(this, PulseAudioService::class.java)
                     .setAction(PulseAudioService.ACTION_START)
                     .putExtra(PulseAudioService.EXTRA_PORT, port)
@@ -202,6 +216,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun onStateChanged(state: ServerState) {
         runOnUiThread {
+            serverState = state
             val isRunning = state is ServerState.Running ||
                 state is ServerState.Starting ||
                 state is ServerState.ClientConnected
@@ -237,9 +252,12 @@ class MainActivity : AppCompatActivity() {
                     binding.tvAddress.text = "—"
                 }
             }
+
+            if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+                nowPlaying.update(state)
+            }
         }
     }
-
 
     override fun onRequestPermissionsResult(
         requestCode: Int, permissions: Array<String>, grantResults: IntArray
