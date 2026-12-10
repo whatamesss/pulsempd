@@ -148,8 +148,7 @@
             android:text="—"
             android:textSize="16sp"
             android:textColor="@color/text_primary"
-            android:maxLines="1"
-            android:ellipsize="middle" />
+            android:maxLines="1" />
 
     </LinearLayout>
 

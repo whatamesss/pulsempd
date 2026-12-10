@@ -141,7 +141,11 @@ While the server is listening, a **now playing** line under the status card
 shows the current track (title, artist, elapsed/total time) and whether it is
 playing, paused, or stopped. It is read from MPD's `status` and `currentsong`
 commands every few seconds; the line is hidden when MPD is not configured, and
-the app never contacts MPD while the server is stopped.
+the app never contacts MPD while the server is stopped. An artist already named
+in the title is not repeated, stream titles are cut at `#` (many radios append
+encoder noise there), and internet streams get their station appended at the
+end — MPD's `Name`, or the stream host when it has no name. Long lines run off
+the edge instead of being ellipsized.
 
 The output name must match MPD's config:
 

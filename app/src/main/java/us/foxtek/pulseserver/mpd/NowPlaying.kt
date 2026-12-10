@@ -1,5 +1,6 @@
 package us.foxtek.pulseserver.mpd
 
+import java.net.URI
 import java.util.Locale
 
 /**
@@ -11,25 +12,39 @@ data class NowPlaying(
     val state: State,
     val title: String?,
     val artist: String?,
+    val station: String?,
     val elapsedSeconds: Int?,
     val durationSeconds: Int?,
 ) {
     enum class State { PLAY, PAUSE, STOP }
 
-    /** e.g. `Playing  Song — Artist   1:23 / 3:45`, or `Stopped`. */
+    /**
+     * e.g. `Playing  Song — Artist   1:23 / 3:45   ·   Radio Paradise`, or
+     * `Stopped`. Stream titles that append extra data after `#` are trimmed,
+     * and the artist is only added when the title does not already name them.
+     */
     fun displayText(): String {
         if (state == State.STOP) return "Stopped"
 
-        val track = listOfNotNull(
-            title?.takeIf { it.isNotBlank() },
-            artist?.takeIf { it.isNotBlank() },
-        ).joinToString(" — ").ifBlank { "Unknown track" }
-
         val prefix = if (state == State.PAUSE) "Paused" else "Playing"
-        val times = timeText()
+        val time = timeText()
+        val station = station?.takeIf { it.isNotBlank() }
         return buildString {
-            append(prefix).append("  ").append(track)
-            if (times != null) append("   ").append(times)
+            append(prefix).append("  ").append(trackText())
+            if (time != null) append("   ").append(time)
+            if (station != null) append("   ·   ").append(station)
+        }
+    }
+
+    private fun trackText(): String {
+        val title = clean(title)
+        val artist = clean(artist)
+        return when {
+            title == null && artist == null -> "Unknown track"
+            title == null -> artist.orEmpty()
+            artist == null -> title
+            title.contains(artist, ignoreCase = true) -> title
+            else -> "$title — $artist"
         }
     }
 
@@ -54,16 +69,52 @@ data class NowPlaying(
             // Older MPD versions report a single "time: elapsed:duration"
             // field instead of separate "elapsed" and "duration" values.
             val time = status["time"]
+            val station = stationOf(song["name"], song["file"])
+            var title = clean(song["title"])
+                ?: if (station == null) clean(song["name"]) ?: songFileName(song["file"]) else null
+            var trailingStation = station
+            // A stream with no ICY title can only be labelled by its station;
+            // showing it twice would be noise.
+            if (title == null && trailingStation != null) {
+                title = trailingStation
+                trailingStation = null
+            }
             return NowPlaying(
                 state = state,
-                title = song["title"] ?: song["name"] ?: songFileName(song["file"]),
+                title = title,
                 artist = song["artist"],
+                station = trailingStation,
                 elapsedSeconds = seconds(status["elapsed"])
                     ?: seconds(time?.substringBefore(':')),
                 durationSeconds = seconds(status["duration"])
                     ?: seconds(time?.substringAfter(':')),
             )
         }
+
+        /**
+         * Stream titles often carry extra metadata after `#` (track ids,
+         * hashtags, encoder noise), which only adds noise to the line.
+         */
+        private fun clean(value: String?): String? =
+            value?.substringBefore('#')?.trim()?.takeIf { it.isNotBlank() }
+
+        /**
+         * MPD's `Name` is the station on stream entries; fall back to the URL
+         * host when the stream has no name. Local files have no station.
+         */
+        private fun stationOf(name: String?, file: String?): String? {
+            if (!isStream(file)) return null
+            return clean(name) ?: streamHost(file)
+        }
+
+        private fun isStream(file: String?): Boolean =
+            file != null &&
+                (file.startsWith("http://", ignoreCase = true) ||
+                    file.startsWith("https://", ignoreCase = true))
+
+        private fun streamHost(file: String?): String? = runCatching {
+            URI(file).host?.takeIf { it.isNotBlank() }
+        }.getOrNull()
 
         private fun songFileName(path: String?): String? =
             path?.substringAfterLast('/')?.substringBeforeLast('.')?.takeIf { it.isNotBlank() }

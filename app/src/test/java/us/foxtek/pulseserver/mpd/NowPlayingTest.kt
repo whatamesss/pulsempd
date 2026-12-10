@@ -88,4 +88,92 @@ class NowPlayingTest {
 
         assertEquals("Playing  Song", nowPlaying.displayText())
     }
+
+    @Test
+    fun titleAfterHashIsDropped() {
+        val nowPlaying = NowPlaying.from(
+            status = mapOf("state" to "play"),
+            song = mapOf("Title" to "Song #some-encoder-noise", "Artist" to "Artist"),
+        )
+
+        assertEquals("Playing  Song — Artist", nowPlaying.displayText())
+    }
+
+    @Test
+    fun artistAlreadyInTitleIsNotRepeated() {
+        val nowPlaying = NowPlaying.from(
+            status = mapOf("state" to "play"),
+            song = mapOf("Title" to "Artist - Song", "Artist" to "Artist"),
+        )
+
+        assertEquals("Playing  Artist - Song", nowPlaying.displayText())
+    }
+
+    @Test
+    fun identicalTitleAndArtistIsShownOnce() {
+        val nowPlaying = NowPlaying.from(
+            status = mapOf("state" to "play"),
+            song = mapOf("Title" to "Song", "Artist" to "Song"),
+        )
+
+        assertEquals("Playing  Song", nowPlaying.displayText())
+    }
+
+    @Test
+    fun streamStationIsAppended() {
+        val nowPlaying = NowPlaying.from(
+            status = mapOf("state" to "play", "elapsed" to "12", "duration" to "200"),
+            song = mapOf(
+                "file" to "http://stream.example/live",
+                "Name" to "Radio Paradise",
+                "Title" to "Song",
+                "Artist" to "Artist",
+            ),
+        )
+
+        assertEquals(
+            "Playing  Song — Artist   0:12 / 3:20   ·   Radio Paradise",
+            nowPlaying.displayText()
+        )
+    }
+
+    @Test
+    fun streamWithoutNameFallsBackToTheHost() {
+        val nowPlaying = NowPlaying.from(
+            status = mapOf("state" to "play"),
+            song = mapOf("file" to "https://radio.example:8000/live", "Title" to "Song"),
+        )
+
+        assertEquals("Playing  Song   ·   radio.example", nowPlaying.displayText())
+    }
+
+    @Test
+    fun streamWithoutTitleShowsTheStationOnly() {
+        val nowPlaying = NowPlaying.from(
+            status = mapOf("state" to "play"),
+            song = mapOf("file" to "http://stream.example/live", "Name" to "Radio Paradise"),
+        )
+
+        assertEquals("Playing  Radio Paradise", nowPlaying.displayText())
+    }
+
+    @Test
+    fun stationAfterHashIsDropped() {
+        val nowPlaying = NowPlaying.from(
+            status = mapOf("state" to "play"),
+            song = mapOf("file" to "http://stream.example/live", "Name" to "Radio #1"),
+        )
+
+        assertEquals("Playing  Radio", nowPlaying.displayText())
+    }
+
+    @Test
+    fun localFilesHaveNoStation() {
+        val nowPlaying = NowPlaying.from(
+            status = mapOf("state" to "play"),
+            song = mapOf("file" to "music/song.flac", "Name" to "Some playlist"),
+        )
+
+        assertEquals("Playing  Some playlist", nowPlaying.displayText())
+    }
 }
