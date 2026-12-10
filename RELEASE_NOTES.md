@@ -1,42 +1,31 @@
-# PulseServer for Android 1.0.5
+# PulseServer for Android 1.0.6
 
-Makes 24-bit streams audible and removes the pause when switching sources.
+Adds a now-playing line and TV remote control for MPD.
 
-## Fixes
+## New
 
-- **24-bit audio at full level** — PulseAudio's S24_32 formats keep the
-  24-bit sample in the *least* significant 24 bits of each 32-bit word. The
-  1.0.4 conversion read the top bits instead, so 24-bit streams opened but
-  played almost silently. The conversion now shifts by 8 bits, and the
-  regression test uses samples whose top and bottom halves differ so the
-  mistake cannot return unnoticed.
-- **Source switching resumes immediately** — write credit is now granted
-  from the free space in the playback queue rather than from bytes that
-  merely arrived on the socket. A burst of audio can no longer overfill the
-  queue while libpulse believes it still has room.
-- **Flush no longer starves the client** — `FLUSH_PLAYBACK_STREAM` now sends
-  a fresh `REQUEST` after the reply. Previously the server reset its own
-  credit counter, but libpulse had already zeroed `requested_bytes`, so the
-  client waited forever (the "one second of audio, long pause" pattern).
-- **Draining and teardown do not block reads** — `DRAIN_PLAYBACK_STREAM` is
-  acknowledged from a background coroutine, and deleting a stream no longer
-  waits for `AudioTrack.write` on the protocol thread. While that thread was
-  blocked the client could not send audio or receive a reply.
-- **Stale audio is dropped quickly** — writes are split into 4 KiB chunks,
-  and a flush invalidates the in-flight chunk and flushes the `AudioTrack`
-  itself, so discarded audio stops within milliseconds instead of playing
-  out the old buffer.
-- **Server-push frames use the right tag** — `REQUEST` frames now carry
-  `PA_INVALID_INDEX` as their tag, matching PulseAudio's native server.
+- **Now playing** — while the server is listening, the main screen polls MPD
+  and shows the current track, artist, elapsed/total time, and whether it is
+  playing, paused, or stopped. The line is hidden unless MPD is configured and
+  stays idle while the server is stopped.
+- **Clean stream labels** — an artist already named in the title is not
+  repeated, stream titles are cut at `#`, HTML-ish tags such as `<b>` are
+  stripped, and live streams no longer show a bogus `0:00` duration.
+- **Station** — internet streams get their station appended at the end: MPD's
+  `Name` tag first, then the station id in the URL `#` fragment, then the
+  stream host. Long lines run off the screen edge instead of being ellipsized.
+- **Remote control** — the TV remote's transport buttons control MPD: play,
+  pause, stop, and next/previous via fast-forward, rewind, skip, or the channel
+  buttons. Play never pauses. The main screen handles the keys directly, with
+  an Android media session as the background and Bluetooth fallback. The
+  commands are active while the server runs.
 
-## Kept from 1.0.4
+## Kept from 1.0.5
 
-- S24LE, S24BE, S24_32LE and S24_32BE streams are accepted, and float32 and
-  everything up to 96 kHz are converted and played at the stream's own rate.
-- A rejected stream reports `PA_ERR_NOTSUPPORTED` (19) instead of
-  `PA_ERR_MODINIT` (14).
-- The status line and notification show the real stream format, e.g.
-  `Playing s24_32le 48000Hz 2ch`.
+- 24-bit and float32 streams are converted and played at the stream's own
+  rate; the status line and notification show the real stream format.
+- Source switching, flush, drain, and teardown no longer stall the protocol
+  thread, and stale audio is dropped within milliseconds.
 - The advertised sink uses the device's native output rate.
 
 ## Known limits
@@ -51,5 +40,5 @@ Makes 24-bit streams audible and removes the pause when switching sources.
 
 ## Install
 
-Download `pulseserver-1.0.5-release.apk` and sideload it. The app requires
+Download `pulseserver-1.0.6-release.apk` and sideload it. The app requires
 Android 8.0 (API 26) or later.

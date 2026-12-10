@@ -21,6 +21,7 @@ import androidx.lifecycle.LifecycleService
 import androidx.lifecycle.lifecycleScope
 import us.foxtek.pulseserver.R
 import us.foxtek.pulseserver.mpd.MpdOutputController
+import us.foxtek.pulseserver.mpd.MpdPlayback
 import us.foxtek.pulseserver.proto.PAConst
 import us.foxtek.pulseserver.proto.PulseClientHandler
 import us.foxtek.pulseserver.ui.BufferPreferences
@@ -60,6 +61,17 @@ class PulseAudioService : LifecycleService() {
 
     var stateListener: ((ServerState) -> Unit)? = null
 
+    /**
+     * Whether the main screen is resumed. The media session uses this to ignore
+     * transport stop/pause commands that a TV launcher sends when the app goes
+     * to the background, while still honouring real button presses.
+     */
+    var uiVisible: Boolean
+        get() = if (::mediaSession.isInitialized) mediaSession.uiVisible else false
+        set(value) {
+            if (::mediaSession.isInitialized) mediaSession.uiVisible = value
+        }
+
     private var serverSocket: ServerSocket? = null
     private var serverJob: Job? = null
     private var activePort: Int = DEFAULT_PORT
@@ -67,6 +79,7 @@ class PulseAudioService : LifecycleService() {
     // Allow a single client at a time so two devices cannot fight over playback.
     private val activeClient = AtomicReference<Socket?>(null)
     private val mpdOutput by lazy { MpdOutputController(this) }
+    private lateinit var mediaSession: MpdMediaSession
     private var wakeLock: PowerManager.WakeLock? = null
 
     /**
@@ -93,6 +106,7 @@ class PulseAudioService : LifecycleService() {
         super.onCreate()
         createNotificationChannel()
         registerShutdownReceiver()
+        mediaSession = MpdMediaSession(this, lifecycleScope)
         // A previous process may have died without disabling the MPD output.
         mpdOutput.disableStaleOutput()
     }
@@ -129,7 +143,17 @@ class PulseAudioService : LifecycleService() {
         // disable because the process may not survive past onDestroy.
         unregisterShutdownReceiver()
         stopServerInternal(awaitMpdDisable = true)
+        mediaSession.release()
         super.onDestroy()
+    }
+
+    /**
+     * The UI being closed must not stop the server or MPD. `stopWithTask` is
+     * false and the service is foreground, so keep listening; only an explicit
+     * Stop (or shutdown) ends playback.
+     */
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        Log.i(TAG, "Task removed; keeping the server and MPD running")
     }
 
     private fun registerShutdownReceiver() {
@@ -178,6 +202,7 @@ class PulseAudioService : LifecycleService() {
                 // the network or the MPD host is not reachable yet (common
                 // right after a boot).
                 mpdOutput.enable()
+                mediaSession.activate()
                 acceptClients(ss)
 
                 // The accept loop only ends by itself when the socket failed
@@ -190,6 +215,7 @@ class PulseAudioService : LifecycleService() {
                     state = ServerState.Error("Server stopped listening")
                     updateNotification("Error: server stopped listening")
                     mpdOutput.disableBlocking()
+                    mediaSession.deactivate()
                     releaseLocks()
                 }
             } catch (e: CancellationException) {
@@ -203,6 +229,7 @@ class PulseAudioService : LifecycleService() {
                 // Any error stops the server from listening, so MPD must not
                 // keep writing into the tunnel.
                 mpdOutput.disableBlocking()
+                mediaSession.deactivate()
                 releaseLocks()
             }
         }
@@ -270,6 +297,17 @@ class PulseAudioService : LifecycleService() {
         return resolved
     }
 
+    /**
+     * Forwards a media key from the TV remote to MPD. The activity calls this
+     * while it is on screen, because TV remotes deliver their transport
+     * buttons as ordinary key events to the focused window. The media session
+     * is the fallback when the app is in the background.
+     */
+    fun sendRemoteCommand(command: MpdPlayback.Command) {
+        if (state !is ServerState.Running && state !is ServerState.ClientConnected) return
+        mediaSession.dispatch(command)
+    }
+
     fun stopServer() {
         ServerRunState.markStopped(this)
         stopServerInternal()
@@ -291,6 +329,7 @@ class PulseAudioService : LifecycleService() {
         // keeps writing into a tunnel that is gone. A later start (including
         // the boot receiver) enables the output again.
         if (awaitMpdDisable) mpdOutput.disableBlocking() else mpdOutput.disable()
+        mediaSession.deactivate()
         releaseLocks()
 
         state = ServerState.Idle

@@ -48,6 +48,20 @@ object MpdClient {
         }
     }
 
+    /** Sends a transport-style command that MPD answers with a bare `OK`. */
+    fun sendCommand(config: MpdPreferences.Config, command: String): Result<Unit> =
+        sendCommand(config.host, config.port, command)
+
+    fun sendCommand(host: String, port: Int, command: String): Result<Unit> = runCatching {
+        withConnection(host, port) { reader, writer ->
+            writer.write("$command\n")
+            writer.flush()
+
+            val reply = reader.readLine()
+            check(reply == "OK") { "MPD rejected $command: $reply" }
+        }
+    }
+
     private fun <T> withConnection(
         host: String,
         port: Int,

@@ -1,6 +1,8 @@
 package us.foxtek.pulseserver.mpd
 
+import android.view.KeyEvent
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.net.ServerSocket
@@ -47,19 +49,97 @@ class MpdClientTest {
         assertEquals("Playing  Song — Artist   0:12 / 3:20", nowPlaying.displayText())
     }
 
-    private fun withFakeMpd(block: (Int, CopyOnWriteArrayList<String>) -> Unit) {
-        ServerSocket(0).use { server ->
-            val commands = CopyOnWriteArrayList<String>()
-            val worker = thread(isDaemon = true) {
-                runCatching { server.accept().use { serve(it, commands) } }
-            }
+    @Test
+    fun transportCommandsAreSent() = withFakeMpd { port, commands ->
+        val config = MpdPreferences.Config("127.0.0.1", port, "Android")
 
+        assertTrue(MpdPlayback.play(config).isSuccess)
+        assertTrue(MpdPlayback.pause(config).isSuccess)
+        assertTrue(MpdPlayback.stop(config).isSuccess)
+        assertTrue(MpdPlayback.next(config).isSuccess)
+        assertTrue(MpdPlayback.previous(config).isSuccess)
+
+        assertEquals(
+            listOf("play", "pause 1", "stop", "next", "previous"),
+            commands.toList()
+        )
+    }
+
+    @Test
+    fun playPauseTogglesToStopWhenPlaying() = withFakeMpd { port, commands ->
+        val config = MpdPreferences.Config("127.0.0.1", port, "Android")
+
+        assertTrue(MpdPlayback.togglePlayStop(config).isSuccess)
+
+        assertEquals(listOf("status", "currentsong", "stop"), commands.toList())
+    }
+
+    @Test
+    fun playPauseTogglesToPlayWhenStopped() = withFakeMpd(state = "stop") { port, commands ->
+        val config = MpdPreferences.Config("127.0.0.1", port, "Android")
+
+        assertTrue(MpdPlayback.togglePlayStop(config).isSuccess)
+
+        assertEquals(listOf("status", "currentsong", "play"), commands.toList())
+    }
+
+    @Test
+    fun mediaKeysMapToTransportCommands() {
+        assertEquals(MpdPlayback.Command.PLAY, MpdPlayback.commandFor(KeyEvent.KEYCODE_MEDIA_PLAY))
+        assertEquals(
+            MpdPlayback.Command.TOGGLE,
+            MpdPlayback.commandFor(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE)
+        )
+        assertEquals(
+            MpdPlayback.Command.PAUSE,
+            MpdPlayback.commandFor(KeyEvent.KEYCODE_MEDIA_PAUSE)
+        )
+        assertEquals(MpdPlayback.Command.STOP, MpdPlayback.commandFor(KeyEvent.KEYCODE_MEDIA_STOP))
+        assertEquals(
+            MpdPlayback.Command.NEXT,
+            MpdPlayback.commandFor(KeyEvent.KEYCODE_MEDIA_FAST_FORWARD)
+        )
+        assertEquals(MpdPlayback.Command.NEXT, MpdPlayback.commandFor(KeyEvent.KEYCODE_MEDIA_NEXT))
+        assertEquals(
+            MpdPlayback.Command.NEXT,
+            MpdPlayback.commandFor(KeyEvent.KEYCODE_CHANNEL_UP)
+        )
+        assertEquals(
+            MpdPlayback.Command.PREVIOUS,
+            MpdPlayback.commandFor(KeyEvent.KEYCODE_MEDIA_REWIND)
+        )
+        assertEquals(
+            MpdPlayback.Command.PREVIOUS,
+            MpdPlayback.commandFor(KeyEvent.KEYCODE_MEDIA_PREVIOUS)
+        )
+        assertEquals(
+            MpdPlayback.Command.PREVIOUS,
+            MpdPlayback.commandFor(KeyEvent.KEYCODE_CHANNEL_DOWN)
+        )
+        assertNull(MpdPlayback.commandFor(KeyEvent.KEYCODE_VOLUME_UP))
+    }
+
+    private fun withFakeMpd(
+        state: String = "play",
+        block: (Int, CopyOnWriteArrayList<String>) -> Unit,
+    ) {
+        val server = ServerSocket(0)
+        val commands = CopyOnWriteArrayList<String>()
+        val worker = thread(isDaemon = true) {
+            while (true) {
+                val socket = runCatching { server.accept() }.getOrNull() ?: return@thread
+                runCatching { socket.use { serve(it, commands, state) } }
+            }
+        }
+        try {
             block(server.localPort, commands)
+        } finally {
+            server.close()
             worker.join(10_000)
         }
     }
 
-    private fun serve(socket: Socket, commands: MutableList<String>) {
+    private fun serve(socket: Socket, commands: MutableList<String>, state: String) {
         val reader = socket.getInputStream().bufferedReader()
         val writer = socket.getOutputStream().bufferedWriter()
         writer.write("OK MPD 0.23.5\n")
@@ -68,13 +148,13 @@ class MpdClientTest {
         while (true) {
             val line = reader.readLine() ?: return
             commands.add(line)
-            val reply = replyFor(line) ?: continue
+            val reply = replyFor(line, state) ?: continue
             writer.write(reply)
             writer.flush()
         }
     }
 
-    private fun replyFor(line: String): String? = when {
+    private fun replyFor(line: String, state: String): String? = when {
         line == "outputs" ->
             "outputid: 0\n" +
                 "outputname: Speakers\n" +
@@ -84,9 +164,10 @@ class MpdClientTest {
                 "outputenabled: 0\n" +
                 "OK\n"
         line.startsWith("enableoutput") || line.startsWith("disableoutput") -> "OK\n"
+        line in TRANSPORT_COMMANDS -> "OK\n"
         line == "status" ->
             "volume: 100\n" +
-                "state: play\n" +
+                "state: $state\n" +
                 "song: 0\n" +
                 "time: 12:200\n" +
                 "elapsed: 12.345\n" +
@@ -99,5 +180,9 @@ class MpdClientTest {
                 "Title: Song\n" +
                 "OK\n"
         else -> null
+    }
+
+    private companion object {
+        val TRANSPORT_COMMANDS = setOf("play", "pause", "pause 1", "stop", "next", "previous")
     }
 }

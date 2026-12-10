@@ -41,35 +41,40 @@ class FakeMpdServer(private val failFirstOutputs: Boolean = false) : AutoCloseab
         while (true) {
             val line = reader.readLine() ?: return
             commands.add(line)
-            when {
-                line == "outputs" && failOutputs -> {
-                    // Simulates the host/network not being ready yet.
-                    writer.write("ACK [5@0] {outputs} unknown command\n")
-                    writer.flush()
-                    return
-                }
-                line == "outputs" -> {
-                    writer.write(
-                        "outputid: 0\n" +
-                            "outputname: Speakers\n" +
-                            "outputenabled: 1\n" +
-                            "outputid: 1\n" +
-                            "outputname: Android\n" +
-                            "outputenabled: 0\n" +
-                            "OK\n"
-                    )
-                    writer.flush()
-                }
-                line.startsWith("enableoutput") || line.startsWith("disableoutput") -> {
-                    writer.write("OK\n")
-                    writer.flush()
-                }
+            if (line == "outputs" && failOutputs) {
+                // Simulates the host/network not being ready yet.
+                writer.write("ACK [5@0] {outputs} unknown command\n")
+                writer.flush()
+                return
             }
+            val reply = replyFor(line) ?: continue
+            writer.write(reply)
+            writer.flush()
         }
+    }
+
+    private fun replyFor(line: String): String? = when {
+        line == "outputs" ->
+            "outputid: 0\n" +
+                "outputname: Speakers\n" +
+                "outputenabled: 1\n" +
+                "outputid: 1\n" +
+                "outputname: Android\n" +
+                "outputenabled: 0\n" +
+                "OK\n"
+        line.startsWith("enableoutput") || line.startsWith("disableoutput") -> "OK\n"
+        line in TRANSPORT_COMMANDS -> "OK\n"
+        line == "status" -> "state: play\nOK\n"
+        line == "currentsong" -> "Title: Song\nArtist: Artist\nOK\n"
+        else -> null
     }
 
     override fun close() {
         server.close()
         worker.join(5_000)
+    }
+
+    private companion object {
+        val TRANSPORT_COMMANDS = setOf("play", "pause", "pause 1", "stop", "next", "previous")
     }
 }

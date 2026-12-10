@@ -18,6 +18,9 @@
 > - **MPD output control** — starting/stopping the server enables/disables a
 >   configured MPD output, and the main screen shows what MPD is playing while
 >   the server runs.
+> - **Remote control** — the TV remote's transport buttons control MPD while
+>   the server runs: play, pause, stop, and next/previous via the
+>   fast-forward, rewind, or channel buttons.
 > - **Release-only builds** — the debug variant is disabled, releases are
 >   signed with a local keystore, and versioned APKs are published under
 >   [Releases](https://github.com/whatamesss/pulseaudio-android/releases).
@@ -160,6 +163,28 @@ audio_output {
     mixer_type "none"
 }
 ```
+
+### Remote control
+
+While the server is running, the TV remote's transport buttons control MPD:
+
+| Remote button | MPD command |
+| --- | --- |
+| Play | `play` |
+| Pause | `pause 1` |
+| Stop | `stop` |
+| Fast-forward / Next / Channel + | `next` |
+| Rewind / Previous / Channel − | `previous` |
+
+Remotes report these buttons under different keycodes, so several aliases are
+accepted: skip, step, fast-forward/rewind, and the channel buttons all map to
+next/previous. Play never pauses; pausing is left to the dedicated Pause
+button. TV remotes deliver the buttons as ordinary key events to the focused
+window, so the main screen handles them directly; an Android media session is
+kept active as the background and Bluetooth fallback. That session holds audio
+focus while the server runs, which is what makes the TV treat it as the active
+media target for the stop and skip keys. The commands are only sent while the
+server runs, because that is when the configured MPD output is enabled.
 
 ## Requirements
 

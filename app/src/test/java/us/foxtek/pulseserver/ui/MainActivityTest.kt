@@ -7,6 +7,7 @@ import android.content.pm.PackageManager
 import android.os.Looper
 import android.os.PowerManager
 import android.provider.Settings
+import android.view.KeyEvent
 import android.view.View
 import android.widget.Button
 import android.widget.CompoundButton
@@ -274,6 +275,16 @@ class MainActivityTest {
         )
         idleMain()
         assertTrue(activity.view<TextView>(R.id.tvStatus).text.isNotEmpty())
+    }
+
+    @Test
+    fun mediaKeysAreConsumedWhileTheActivityIsOnScreen() {
+        val activity = Robolectric.buildActivity(MainActivity::class.java).setup().get()
+
+        val down = KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MEDIA_PLAY)
+        val up = KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_MEDIA_PLAY)
+        assertTrue(activity.dispatchKeyEvent(down))
+        assertTrue(activity.dispatchKeyEvent(up))
     }
 
     private fun invokeOnStateChanged(activity: MainActivity, state: ServerState) {

@@ -7,6 +7,8 @@ import android.content.ServiceConnection
 import android.content.pm.PackageManager
 import android.os.Bundle
 import android.os.IBinder
+import android.util.Log
+import android.view.KeyEvent
 import android.view.inputmethod.EditorInfo
 import android.widget.SeekBar
 import androidx.appcompat.app.AppCompatDelegate
@@ -17,12 +19,14 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import us.foxtek.pulseserver.audio.AudioBuffer
 import us.foxtek.pulseserver.databinding.ActivityMainBinding
+import us.foxtek.pulseserver.mpd.MpdPlayback
 import us.foxtek.pulseserver.mpd.MpdPreferences
 import us.foxtek.pulseserver.proto.PAConst
 import us.foxtek.pulseserver.service.PulseAudioService
 import us.foxtek.pulseserver.service.ServerState
 
 private const val REQUEST_PERMISSIONS = 100
+private const val TAG = "MainActivity"
 
 class MainActivity : AppCompatActivity() {
 
@@ -31,6 +35,7 @@ class MainActivity : AppCompatActivity() {
     private var bound = false
     private var serverState: ServerState = ServerState.Idle
     private lateinit var nowPlaying: NowPlayingRow
+    private val mediaKeysDown = mutableSetOf<Int>()
 
     private val connection = object : ServiceConnection {
         override fun onServiceConnected(name: ComponentName?, binder: IBinder?) {
@@ -38,6 +43,7 @@ class MainActivity : AppCompatActivity() {
             service = b.service
             bound = true
             b.service.stateListener = ::onStateChanged
+            b.service.uiVisible = lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
             onStateChanged(b.service.state)
         }
         override fun onServiceDisconnected(name: ComponentName?) {
@@ -145,17 +151,60 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onPause() {
-        saveMpdSettings()
+        service?.uiVisible = false
+        MpdPreferences.save(
+            this,
+            MpdPreferences.configFrom(
+                binding.etMpdHost.text?.toString().orEmpty(),
+                binding.etMpdOutput.text?.toString().orEmpty(),
+            )
+        )
         nowPlaying.stop()
         super.onPause()
     }
 
     override fun onResume() {
         super.onResume()
+        service?.uiVisible = true
         nowPlaying.update(serverState)
     }
 
+    /**
+     * TV remotes deliver their transport buttons as ordinary key events to the
+     * focused window, so the activity is the reliable place to catch them while
+     * the app is on screen. The media session handles them when the app is in
+     * the background. Both the down and up events are consumed so the key does
+     * not fall through to another app.
+     */
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (event.action == KeyEvent.ACTION_DOWN) {
+            Log.i(TAG, "remote key ${KeyEvent.keyCodeToString(event.keyCode)}")
+        }
+        val command = MpdPlayback.commandFor(event.keyCode)
+        if (command != null) {
+            when (event.action) {
+                // Fire once per press. A few remotes only send the up event, so
+                // use it as a fallback when no down event was seen.
+                KeyEvent.ACTION_DOWN -> {
+                    if (event.repeatCount == 0) {
+                        mediaKeysDown.add(event.keyCode)
+                        service?.sendRemoteCommand(command)
+                    }
+                }
+                KeyEvent.ACTION_UP -> {
+                    // Ignore the up event when the down event was handled.
+                    if (!mediaKeysDown.remove(event.keyCode)) {
+                        service?.sendRemoteCommand(command)
+                    }
+                }
+            }
+            return true
+        }
+        return super.dispatchKeyEvent(event)
+    }
+
     override fun onDestroy() {
+        service?.uiVisible = false
         nowPlaying.stop()
         if (bound) {
             service?.stateListener = null
@@ -177,16 +226,6 @@ class MainActivity : AppCompatActivity() {
         return port
     }
 
-    private fun saveMpdSettings() {
-        MpdPreferences.save(
-            this,
-            MpdPreferences.configFrom(
-                binding.etMpdHost.text?.toString().orEmpty(),
-                binding.etMpdOutput.text?.toString().orEmpty(),
-            )
-        )
-    }
-
     // ─── Server control ───────────────────────────────────────────────────────
 
     private fun toggleServer() {
@@ -201,7 +240,13 @@ class MainActivity : AppCompatActivity() {
                     )
                     return
                 }
-                saveMpdSettings()
+                MpdPreferences.save(
+                    this,
+                    MpdPreferences.configFrom(
+                        binding.etMpdHost.text?.toString().orEmpty(),
+                        binding.etMpdOutput.text?.toString().orEmpty(),
+                    )
+                )
                 val port = savePort()
                 val intent = Intent(this, PulseAudioService::class.java)
                     .setAction(PulseAudioService.ACTION_START)
