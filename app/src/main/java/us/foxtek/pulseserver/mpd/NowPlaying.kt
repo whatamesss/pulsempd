@@ -1,6 +1,7 @@
 package us.foxtek.pulseserver.mpd
 
 import java.net.URI
+import java.net.URLDecoder
 import java.util.Locale
 
 /**
@@ -98,19 +99,48 @@ data class NowPlaying(
         }
 
         /**
-         * Stream titles often carry extra metadata after `#` (track ids,
-         * hashtags, encoder noise), which only adds noise to the line.
+         * Stream metadata is often HTML-ish: formatting tags (`<b>`, `</i>`,
+         * `<br>`) and extra data after `#` (track ids, hashtags, encoder
+         * noise). Both only add noise to a plain-text line.
          */
         private fun clean(value: String?): String? =
-            value?.substringBefore('#')?.trim()?.takeIf { it.isNotBlank() }
+            value
+                ?.replace(MARKUP_TAG, " ")
+                ?.substringBefore('#')
+                ?.replace(WHITESPACE, " ")
+                ?.trim()
+                ?.takeIf { it.isNotBlank() }
 
         /**
-         * MPD's `Name` is the station on stream entries; fall back to the URL
-         * host when the stream has no name. Local files have no station.
+         * MPD's `Name` is the station on stream entries. Playlist entries often
+         * omit it, but services commonly put the station id in the URL fragment
+         * (`...#Radio%20Paradise` or `...#station=...&genre=...`). Fall back to
+         * the URL host when neither is there. Local files have no station.
          */
         private fun stationOf(name: String?, file: String?): String? {
             if (!isStream(file)) return null
-            return clean(name) ?: streamHost(file)
+            return clean(name) ?: stationFromUrl(file) ?: streamHost(file)
+        }
+
+        private fun stationFromUrl(file: String?): String? {
+            val fragment = file?.substringAfterLast('#', "").orEmpty()
+            if (fragment.isBlank()) return null
+
+            val fields = fragment.split('&', ';').mapNotNull { field ->
+                val separator = field.indexOf('=')
+                if (separator <= 0) {
+                    null
+                } else {
+                    field.substring(0, separator).lowercase() to field.substring(separator + 1)
+                }
+            }
+            // Prefer an explicit station-style key; otherwise the first value.
+            val raw = fields.firstOrNull { it.first in STATION_KEYS }?.second
+                ?: fields.firstOrNull()?.second
+                ?: fragment
+            return clean(
+                runCatching { URLDecoder.decode(raw, "UTF-8") }.getOrDefault(raw)
+            )
         }
 
         private fun isStream(file: String?): Boolean =
@@ -121,6 +151,12 @@ data class NowPlaying(
         private fun streamHost(file: String?): String? = runCatching {
             URI(file).host?.takeIf { it.isNotBlank() }
         }.getOrNull()
+
+        /** Fragment keys that carry a station rather than unrelated metadata. */
+        private val STATION_KEYS = setOf("station", "name", "id", "title", "icy-name", "icy_name", "stream")
+
+        private val MARKUP_TAG = Regex("<[^>]*>")
+        private val WHITESPACE = Regex("\\s+")
 
         private fun songFileName(path: String?): String? =
             path?.substringAfterLast('/')?.substringBeforeLast('.')?.takeIf { it.isNotBlank() }

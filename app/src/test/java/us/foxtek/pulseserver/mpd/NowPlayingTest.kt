@@ -194,4 +194,106 @@ class NowPlayingTest {
 
         assertEquals("Playing  Some playlist", nowPlaying.displayText())
     }
+
+    @Test
+    fun stationIdFromUrlFragmentWhenNameIsMissing() {
+        val nowPlaying = NowPlaying.from(
+            status = mapOf("state" to "play"),
+            song = mapOf("file" to "http://stream.example/live#Radio%20Paradise", "Title" to "Song"),
+        )
+
+        assertEquals("Playing  Song   ·   Radio Paradise", nowPlaying.displayText())
+    }
+
+    @Test
+    fun stationIdFromUrlFragmentWithPlusEncoding() {
+        val nowPlaying = NowPlaying.from(
+            status = mapOf("state" to "play"),
+            song = mapOf("file" to "https://radio.example/live#SomaFM+Groove+Salad"),
+        )
+
+        assertEquals("Playing  SomaFM Groove Salad", nowPlaying.displayText())
+    }
+
+    @Test
+    fun stationKeyInUrlFragmentWinsOverOtherMetadata() {
+        val nowPlaying = NowPlaying.from(
+            status = mapOf("state" to "play"),
+            song = mapOf(
+                "file" to "http://stream.example/live#bitrate=128&station=Radio%20Paradise&genre=jazz",
+                "Title" to "Song",
+            ),
+        )
+
+        assertEquals("Playing  Song   ·   Radio Paradise", nowPlaying.displayText())
+    }
+
+    @Test
+    fun nameTagWinsOverUrlFragment() {
+        val nowPlaying = NowPlaying.from(
+            status = mapOf("state" to "play"),
+            song = mapOf(
+                "file" to "http://stream.example/live#NotThisOne",
+                "Name" to "Radio Paradise",
+                "Title" to "Song",
+            ),
+        )
+
+        assertEquals("Playing  Song   ·   Radio Paradise", nowPlaying.displayText())
+    }
+
+    @Test
+    fun emptyUrlFragmentFallsBackToTheHost() {
+        val nowPlaying = NowPlaying.from(
+            status = mapOf("state" to "play"),
+            song = mapOf("file" to "http://stream.example/live#", "Title" to "Song"),
+        )
+
+        assertEquals("Playing  Song   ·   stream.example", nowPlaying.displayText())
+    }
+
+    @Test
+    fun formattingTagsAreRemovedFromTitleAndArtist() {
+        val nowPlaying = NowPlaying.from(
+            status = mapOf("state" to "play"),
+            song = mapOf("Title" to "<b>Song</b>", "Artist" to "<i>Artist</i>"),
+        )
+
+        assertEquals("Playing  Song — Artist", nowPlaying.displayText())
+    }
+
+    @Test
+    fun selfClosingAndAttributeTagsBecomeSpaces() {
+        val nowPlaying = NowPlaying.from(
+            status = mapOf("state" to "play"),
+            song = mapOf(
+                "Title" to "Song<br/>Live <span style=\"color:red\">Mix</span>",
+            ),
+        )
+
+        assertEquals("Playing  Song Live Mix", nowPlaying.displayText())
+    }
+
+    @Test
+    fun formattingTagsAreRemovedFromStation() {
+        val nowPlaying = NowPlaying.from(
+            status = mapOf("state" to "play"),
+            song = mapOf(
+                "file" to "http://stream.example/live",
+                "Name" to "<b>Radio</b> Paradise",
+            ),
+        )
+
+        assertEquals("Playing  Radio Paradise", nowPlaying.displayText())
+    }
+
+    @Test
+    fun formattingTagsAreRemovedFromUrlFragmentStation() {
+        val nowPlaying = NowPlaying.from(
+            status = mapOf("state" to "play"),
+            song = mapOf("file" to "http://stream.example/live#%3Cb%3ERadio%3C/b%3E%20Paradise"),
+        )
+
+        assertEquals("Playing  Radio Paradise", nowPlaying.displayText())
+    }
 }
