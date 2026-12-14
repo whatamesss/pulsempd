@@ -93,7 +93,7 @@
                 android:layout_marginStart="16dp">
 
                 <TextView
-                    android:text="ADDRESS"
+                    android:text="LOCAL ADDRESS"
                     android:textSize="12sp"
                     android:textColor="@color/text_secondary"
                     android:letterSpacing="0.12"
