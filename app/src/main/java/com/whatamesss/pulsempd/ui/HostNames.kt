@@ -9,9 +9,16 @@ import kotlinx.coroutines.withContext
 /** Replaces IP addresses with their host-only reverse-DNS name when known. */
 object HostNames {
 
-    fun resolve(scope: LifecycleCoroutineScope, ip: String, apply: (String) -> Unit) {
+    fun resolve(
+        scope: LifecycleCoroutineScope,
+        ip: String,
+        preferredHost: String?,
+        apply: (String) -> Unit,
+    ) {
         scope.launch {
-            val host = withContext(Dispatchers.IO) { NetworkNames.hostName(ip) }
+            val host = withContext(Dispatchers.IO) {
+                NetworkNames.hostName(ip, preferredHost)
+            }
             if (host != null) apply(host)
         }
     }

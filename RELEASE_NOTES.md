@@ -13,9 +13,9 @@ Launcher icon rework and follow-up fixes.
   are offered on first launch; saved values are kept, and clearing a field
   afterwards turns MPD integration off.
 - **Host names in the status card** — the server address and connected-client
-  line show the host-only reverse-DNS name when available (`pixel:4713`,
-  `Client connected: laptop`) instead of the IP address. The IP remains the
-  fallback when there is no PTR record.
+  line show the host-only reverse-DNS name when forward DNS resolves it back
+  to that address; the configured MPD server name (`mpd`) is preferred when it
+  matches. The IP remains the fallback when there is no verified name.
 
 ## From 1.1.0
 

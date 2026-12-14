@@ -25,6 +25,7 @@ import com.whatamesss.pulsempd.R
 import com.whatamesss.pulsempd.audio.AudioBuffer
 import com.whatamesss.pulsempd.databinding.ActivityMainBinding
 import com.whatamesss.pulsempd.mpd.MpdPlayback
+import com.whatamesss.pulsempd.mpd.MpdPreferences
 import com.whatamesss.pulsempd.proto.PAConst
 import com.whatamesss.pulsempd.service.PulseAudioService
 import com.whatamesss.pulsempd.service.ServerState
@@ -243,6 +244,7 @@ class MainActivity : AppCompatActivity() {
     private fun onStateChanged(state: ServerState) {
         runOnUiThread {
             serverState = state
+            val preferredHost = MpdPreferences.load(this).host
             val isRunning = state is ServerState.Running ||
                 state is ServerState.Starting ||
                 state is ServerState.ClientConnected
@@ -268,14 +270,14 @@ class MainActivity : AppCompatActivity() {
                     binding.btnToggle.text = "Stop audio server and withdraw client"
                     binding.tvStatus.text = "Listening — waiting for client"
                     binding.tvAddress.text = "${state.ip}:${state.port}"
-                    HostNames.resolve(lifecycleScope, state.ip) { host ->
+                    HostNames.resolve(lifecycleScope, state.ip, preferredHost) { host ->
                         if (serverState == state) binding.tvAddress.text = "$host:${state.port}"
                     }
                 }
                 is ServerState.ClientConnected -> {
                     binding.btnToggle.text = "Stop audio server and withdraw client"
                     binding.tvStatus.text = "Client connected: ${state.ip}"
-                    HostNames.resolve(lifecycleScope, state.ip) { host ->
+                    HostNames.resolve(lifecycleScope, state.ip, preferredHost) { host ->
                         if (serverState == state) {
                             binding.tvStatus.text = "Client connected: $host"
                         }

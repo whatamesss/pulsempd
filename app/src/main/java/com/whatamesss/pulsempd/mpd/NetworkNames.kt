@@ -53,10 +53,32 @@ object NetworkNames {
     }
 
     /**
-     * Reverse-DNS host label for [address], or null when the resolver has no
-     * name for it. Call from a background thread: this performs a PTR lookup.
+     * Reverse-DNS host label for [address], or [preferred] when that host name
+     * forward-resolves to [address]. Returns null when no name is known. Call
+     * from a background thread: this performs DNS lookups.
      */
-    fun hostName(address: String): String? {
+    fun hostName(address: String, preferred: String? = null): String? {
+        val preferredName = preferred
+            ?.trim()
+            ?.trimEnd('.')
+            ?.takeIf { it.any(Char::isLetter) && resolvesTo(it, address) }
+        val name = preferredName ?: reverseName(address)
+        return name?.let(::hostLabel)
+    }
+
+    /**
+     * True when forward DNS for [host] (or its `home.arpa` fallback) includes
+     * [address]. Used before showing a name, so a stale PTR record cannot
+     * advertise a host name that clients cannot connect to.
+     */
+    fun resolvesTo(host: String, address: String): Boolean =
+        serverCandidates(host).any { candidate ->
+            runCatching { InetAddress.getAllByName(candidate) }
+                .getOrNull()
+                ?.any { it.hostAddress == address } == true
+        }
+
+    private fun reverseName(address: String): String? {
         val resolvable = address.isNotBlank() &&
             address != "0.0.0.0" &&
             address != "::1" &&
@@ -66,13 +88,13 @@ object NetworkNames {
         } else {
             null
         }
-        val name = reverse
+        return reverse
             ?.trim()
             ?.trimEnd('.')
             ?.takeIf {
-                it.isNotEmpty() && it != address && !it.equals("localhost", ignoreCase = true)
+                it.isNotEmpty() && it != address && !it.equals("localhost", ignoreCase = true) &&
+                    resolvesTo(it, address)
             }
-        return name?.let(::hostLabel)
     }
 
     /** Just the host part of a DNS name: `pixel.home.arpa` becomes `pixel`. */
