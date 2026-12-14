@@ -269,17 +269,17 @@ class MainActivity : AppCompatActivity() {
                     addressDisplay.showLocal()
                 }
                 is ServerState.Starting -> {
-                    binding.btnToggle.text = "Stop audio server and withdraw client"
+                    binding.btnToggle.text = "Stop pulse audio server and disable mpd output"
                     binding.tvStatus.text = "Starting…"
                     addressDisplay.showPending()
                 }
                 is ServerState.Running -> {
-                    binding.btnToggle.text = "Stop audio server and withdraw client"
+                    binding.btnToggle.text = "Stop pulse audio server and disable mpd output"
                     binding.tvStatus.text = "Listening — waiting for client"
                     addressDisplay.show(state.ip, state.port)
                 }
                 is ServerState.ClientConnected -> {
-                    binding.btnToggle.text = "Stop audio server and withdraw client"
+                    binding.btnToggle.text = "Stop pulse audio server and disable mpd output"
                     binding.tvStatus.text = "Client connected: ${state.ip}"
                     addressDisplay.show(state.localIp, state.port)
                     HostNames.resolve(lifecycleScope, state.ip, preferredHost) { host ->

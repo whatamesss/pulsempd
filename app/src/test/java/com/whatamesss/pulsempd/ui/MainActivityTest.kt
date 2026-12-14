@@ -54,7 +54,7 @@ class MainActivityTest {
         invokeOnStateChanged(activity, ServerState.Starting)
         idleMain()
         assertEquals(
-            "Stop audio server and withdraw client",
+            "Stop pulse audio server and disable mpd output",
             activity.view<Button>(R.id.btnToggle).text.toString()
         )
         assertEquals("Starting…", activity.view<TextView>(R.id.tvStatus).text.toString())
