@@ -13,5 +13,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "PulseServer"
+rootProject.name = "PulseMPD"
 include(":app")

@@ -1,14 +1,14 @@
-# PulseServer for Android
+# PulseMPD for Android
 
 > **This is a fork** of
 > [ModdingFox/pulseaudio-android](https://github.com/ModdingFox/pulseaudio-android),
 > maintained at
-> [whatamesss/pulseaudio-android](https://github.com/whatamesss/pulseaudio-android).
+> [whatamesss/pulsempd](https://github.com/whatamesss/pulsempd).
 >
 > What this fork changes:
 >
 > - **Buffered audio playback (main improvement)** — a bounded PCM queue
->   (adjustable from 0–3000 ms, 1000 ms by default) decouples socket reads from
+>   (adjustable from 0–3000 ms, 2000 ms by default) decouples socket reads from
 >   `AudioTrack` writes, so slow audio writes no longer stall the network
 >   receive path.
 > - **Playback only** — microphone capture and the `RECORD_AUDIO` permission
@@ -18,12 +18,15 @@
 > - **MPD output control** — starting/stopping the server enables/disables a
 >   configured MPD output, and the main screen shows what MPD is playing while
 >   the server runs.
-> - **Remote control** — the TV remote's transport buttons control MPD while
->   the server runs: play, pause, stop, and next/previous via the
->   fast-forward, rewind, or channel buttons.
+> - **Remote and touch controls** — the TV remote's transport buttons and the
+>   on-screen Play/Stop/Prev/Next buttons control MPD while the server runs.
 > - **Release-only builds** — the debug variant is disabled, releases are
 >   signed with a local keystore, and versioned APKs are published under
->   [Releases](https://github.com/whatamesss/pulseaudio-android/releases).
+>   [Releases](https://github.com/whatamesss/pulsempd/releases).
+>
+> - **Renamed** — the app is now **PulseMPD** (`com.whatamesss.pulsempd`),
+>   published separately from the upstream `us.foxtek.pulseserver` app. The
+>   upstream copyright and MIT licence are unchanged.
 >
 > The [original upstream README](#original-upstream-readme) is preserved
 > verbatim at the bottom. Some of it (microphone capture, debug builds,
@@ -33,11 +36,11 @@ An Android app that runs a PulseAudio native protocol server on your phone or ta
 
 ## Screenshot
 
-<img src="docs/screenshots/pulseaudio-mpd.png" width="720" alt="The main screen on Android TV: status and address card, port, MPD server and output fields, audio buffer slider, Dark switch, Start at boot checkbox, and Start Server button">
+<img src="docs/screenshots/pulseaudio-mpd.png" width="720" alt="The main screen on Android TV: status and address card, port, MPD server and output fields, audio buffer field, Dark switch, Start at boot checkbox, and Start Server button">
 
 ## How it works
 
-PulseServer implements the PulseAudio native binary wire protocol (tagstruct framing, protocol version 16) entirely in Kotlin. It opens a TCP socket and accepts connections from a Linux PulseAudio daemon using the standard `module-tunnel-sink` module.
+PulseMPD implements the PulseAudio native binary wire protocol (tagstruct framing, protocol version 16) entirely in Kotlin. It opens a TCP socket and accepts connections from a Linux PulseAudio daemon using the standard `module-tunnel-sink` module.
 
 - **Playback** — received PCM audio is written to `AudioTrack` (Android speaker)
 - **Buffered receive path** — incoming PCM goes through a bounded queue instead of being written to `AudioTrack` from the socket read loop
@@ -55,17 +58,20 @@ Now the socket loop only enqueues PCM into a bounded queue. A dedicated writer
 coroutine drains it into `AudioTrack`, so network reception stays responsive
 even when the speaker path is busy or paused.
 
-The **Audio buffer** slider sets the queue size from 0 ms to 3000 ms (default
-1000 ms) in 10 ms steps. The selected value is also advertised to the PulseAudio
-client as the stream `tlength`, so the client does not send a larger burst than
-the queue can hold. Raise it if playback hiccups; lower it to reduce latency.
+The **Audio buffer (ms)** field sets the queue size from 0 ms to 3000 ms
+(default 2000 ms). It sits with the other configuration lines, with **Dark** and
+**Start at boot** on the line below. The saved value is restored on launch and
+is also advertised to the PulseAudio client as the stream `tlength`, so the
+client does not send a larger burst than the queue can hold. All settings,
+including the buffer, are editable while the server is stopped and lock while
+it runs. Raise the buffer if playback hiccups; lower it to reduce latency.
 The setting is applied to new playback streams, so stop and restart the server
 after changing it. If the queue still fills, the oldest audio is dropped rather than delaying
 playback. Pause/cork, flush, and drain are handled explicitly, and shutdown
 waits for the writer without releasing `AudioTrack` underneath a native write.
 
-The **Dark** switch beside the buffer slider uses a black background with grey
-text and controls, which is easier to read on a TV. The choice is remembered.
+The **Dark** switch uses a black background with grey text and controls, which
+is easier to read on a TV. The choice is remembered.
 
 ### Background operation
 
@@ -76,8 +82,8 @@ turn on or hold Wi-Fi. If Android kills the process anyway, the sticky service
 restarts and resumes listening on the saved port.
 
 Android TV adds its own energy saver and app killer on top of Android's battery
-optimisation. Whitelist PulseServer in the TV settings (usually **Settings →
-Apps → PulseServer → Energy optimisation → Unrestricted**) and disable the TV's
+optimisation. Whitelist PulseMPD in the TV settings (usually **Settings →
+Apps → PulseMPD → Energy optimisation → Unrestricted**) and disable the TV's
 auto power-off if the server must keep running with the display off. An app
 cannot override a vendor force-stop.
 
@@ -96,7 +102,7 @@ which resumes the server if it was running before the update.
 
 The **Start at boot** checkbox starts the server automatically after a reboot.
 Some TV firmware blocks auto-start for sideloaded apps; if the server does not
-come back after a reboot, enable PulseServer in the TV's auto-start or startup
+come back after a reboot, enable PulseMPD in the TV's auto-start or startup
 manager as well. A full reboot is required — TVs that use a fast-boot/standby
 mode may not send the boot broadcast. The app logs what it receives under the
 `BootReceiver` tag, so `adb logcat -s BootReceiver` shows whether the broadcast
@@ -178,13 +184,25 @@ While the server is running, the TV remote's transport buttons control MPD:
 
 Remotes report these buttons under different keycodes, so several aliases are
 accepted: skip, step, fast-forward/rewind, and the channel buttons all map to
-next/previous. Play never pauses; pausing is left to the dedicated Pause
-button. TV remotes deliver the buttons as ordinary key events to the focused
-window, so the main screen handles them directly; an Android media session is
-kept active as the background and Bluetooth fallback. That session holds audio
-focus while the server runs, which is what makes the TV treat it as the active
-media target for the stop and skip keys. The commands are only sent while the
-server runs, because that is when the configured MPD output is enabled.
+next/previous. Many remotes send the same play/pause key for both buttons; that
+key toggles between playing and stopped, using MPD's own state. TV remotes
+deliver the buttons as ordinary key events to the focused window, so the main
+screen handles them directly; an Android media session is kept active as the
+background and Bluetooth fallback. That session holds audio focus while the
+server runs, which is what makes the TV treat it as the active media target for
+the stop and skip keys. The commands are only sent while the server runs,
+because that is when the configured MPD output is enabled.
+
+### On-screen controls
+
+The main screen also has a large transport panel on the left: a combined
+**Play / Stop** button above **Prev** and **Next**. Play / Stop follows MPD's
+real state — it stops active playback and otherwise starts it. Tap the buttons
+with a touch screen or mouse, or select them with the remote's directional pad
+and press OK. They send the same MPD commands as the remote buttons and are
+likewise active only while the server runs. The port, MPD server, MPD output,
+and buffer settings sit to the right of the panel and take the remaining width,
+so they compress on narrow screens.
 
 ## Requirements
 
@@ -199,7 +217,7 @@ server runs, because that is when the configured MPD output is enabled.
 ```
 
 The versioned APK lands at
-`app/build/outputs/apk/release/pulseserver-<version>-release.apk`.
+`app/build/outputs/apk/release/pulsempd-<version>-release.apk`.
 
 Release signing uses a local keystore that is **not** committed. Create
 `keystore.properties` in the repo root (it is gitignored):
@@ -251,7 +269,7 @@ To cut a release:
 4. Tag and push:
 
    ```bash
-   git tag -a v1.0.1 -m "PulseServer 1.0.1"
+   git tag -a v1.0.1 -m "PulseMPD 1.0.1"
    git push origin main v1.0.1
    ```
 
@@ -267,7 +285,7 @@ The workflow needs these repository secrets:
 ## Project structure
 
 ```
-app/src/main/java/us/foxtek/pulseserver/
+app/src/main/java/com/whatamesss/pulsempd/
 ├── proto/
 │   ├── PATag.kt               # PA protocol constants and opcodes
 │   ├── PulseFrame.kt          # Wire framing (20-byte header + payload)

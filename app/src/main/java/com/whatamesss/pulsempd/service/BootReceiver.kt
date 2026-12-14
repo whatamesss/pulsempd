@@ -1,0 +1,52 @@
+package com.whatamesss.pulsempd.service
+
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.util.Log
+import androidx.core.content.ContextCompat
+import com.whatamesss.pulsempd.ui.PortPreferences
+import com.whatamesss.pulsempd.ui.StartupPreferences
+
+private const val TAG = "BootReceiver"
+
+/**
+ * Starts the server after a reboot when the user enabled "Start at boot", and
+ * after an app update when the server was running before it.
+ *
+ * ACTION_BOOT_COMPLETED is one of the broadcasts that may start a foreground
+ * service from the background on Android 12 and later. Some TV firmware still
+ * blocks the broadcast for apps it does not list in its own startup manager;
+ * the log lines below make that visible in logcat.
+ */
+class BootReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        val shouldStart = when (intent.action) {
+            Intent.ACTION_BOOT_COMPLETED -> {
+                val enabled = StartupPreferences.isEnabled(context)
+                Log.i(TAG, "BOOT_COMPLETED received (start at boot=$enabled)")
+                enabled
+            }
+            Intent.ACTION_MY_PACKAGE_REPLACED -> {
+                // An update kills the process; resume if the user left it running.
+                val wanted = ServerRunState.isWanted(context)
+                Log.i(TAG, "App updated (server was running=$wanted)")
+                wanted
+            }
+            else -> {
+                Log.d(TAG, "Ignoring ${intent.action}")
+                false
+            }
+        }
+        if (!shouldStart) return
+
+        val port = PortPreferences.load(context)
+        val start = Intent(context, PulseAudioService::class.java)
+            .setAction(PulseAudioService.ACTION_START)
+            .putExtra(PulseAudioService.EXTRA_PORT, port)
+
+        runCatching { ContextCompat.startForegroundService(context, start) }
+            .onSuccess { Log.i(TAG, "Server start requested on port $port") }
+            .onFailure { Log.w(TAG, "Could not start the server", it) }
+    }
+}

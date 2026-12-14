@@ -25,9 +25,9 @@
     <application
         android:allowBackup="false"
         android:icon="@mipmap/ic_launcher"
-        android:label="PulseServer"
+        android:label="PulseMPD"
         android:supportsRtl="true"
-        android:theme="@style/Theme.PulseServer">
+        android:theme="@style/Theme.PulseMPD">
 
         <activity
             android:name=".ui.MainActivity"

@@ -18,15 +18,15 @@ val keystoreProperties = Properties().apply {
 }
 
 // Bump both values together, then tag the release (see README → Releases).
-val appVersionCode = 10
-val appVersionName = "1.0.6"
+val appVersionCode = 12
+val appVersionName = "1.1.0"
 
 android {
-    namespace = "us.foxtek.pulseserver"
+    namespace = "com.whatamesss.pulsempd"
     compileSdk = 34
 
     defaultConfig {
-        applicationId = "us.foxtek.pulseserver"
+        applicationId = "com.whatamesss.pulsempd"
         minSdk = 26
         targetSdk = 34
         versionCode = appVersionCode
@@ -59,7 +59,7 @@ android {
     applicationVariants.all {
         outputs.all {
             (this as com.android.build.gradle.internal.api.BaseVariantOutputImpl)
-                .outputFileName = "pulseserver-$appVersionName-release.apk"
+                .outputFileName = "pulsempd-$appVersionName-release.apk"
         }
     }
 

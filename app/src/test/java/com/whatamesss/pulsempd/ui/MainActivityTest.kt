@@ -1,0 +1,333 @@
+package com.whatamesss.pulsempd.ui
+
+import android.content.ComponentName
+import android.content.Context
+import android.content.ServiceConnection
+import android.content.pm.PackageManager
+import android.os.Looper
+import android.os.PowerManager
+import android.provider.Settings
+import android.view.KeyEvent
+import android.view.View
+import android.view.inputmethod.EditorInfo
+import android.widget.Button
+import android.widget.CompoundButton
+import android.widget.EditText
+import android.widget.TextView
+import androidx.test.core.app.ApplicationProvider
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import com.whatamesss.pulsempd.R
+import com.whatamesss.pulsempd.mpd.MpdPreferences
+import com.whatamesss.pulsempd.service.PulseAudioService
+import com.whatamesss.pulsempd.service.ServerState
+
+@RunWith(RobolectricTestRunner::class)
+class MainActivityTest {
+
+    @Before
+    fun useLightMode() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        AppearancePreferences.setDark(context, false)
+        MpdPreferences.save(context, MpdPreferences.Config("", MpdPreferences.DEFAULT_PORT, ""))
+    }
+
+    @Test
+    fun stateRenderingUpdatesUiForAllStates() {
+        val activity = Robolectric.buildActivity(MainActivity::class.java).setup().get()
+
+        invokeOnStateChanged(activity, ServerState.Idle)
+        idleMain()
+        assertEquals("Start Server", activity.view<Button>(R.id.btnToggle).text.toString())
+        assertEquals("Server stopped", activity.view<TextView>(R.id.tvStatus).text.toString())
+
+        invokeOnStateChanged(activity, ServerState.Starting)
+        idleMain()
+        assertEquals(
+            "Stop audio server and withdraw client",
+            activity.view<Button>(R.id.btnToggle).text.toString()
+        )
+        assertEquals("Starting…", activity.view<TextView>(R.id.tvStatus).text.toString())
+
+        invokeOnStateChanged(activity, ServerState.Running(port = 4713, ip = "10.0.0.2"))
+        idleMain()
+        assertEquals("10.0.0.2:4713", activity.view<TextView>(R.id.tvAddress).text.toString())
+
+        invokeOnStateChanged(activity, ServerState.ClientConnected("10.0.0.9"))
+        idleMain()
+        assertTrue(activity.view<TextView>(R.id.tvStatus).text.toString().contains("Client connected: 10.0.0.9"))
+
+        invokeOnStateChanged(activity, ServerState.Error("boom"))
+        idleMain()
+        assertEquals("Error: boom", activity.view<TextView>(R.id.tvStatus).text.toString())
+    }
+
+    @Test
+    fun toggleButtonIsFocusedAtLaunch() {
+        val activity = Robolectric.buildActivity(MainActivity::class.java).setup().get()
+
+        assertTrue(activity.view<Button>(R.id.btnToggle).isFocused)
+    }
+
+    @Test
+    fun toggleServerWithNoBoundServiceIsNoOp() {
+        val activity = Robolectric.buildActivity(MainActivity::class.java).setup().get()
+        setPrivateField(activity, "service", null)
+
+        val m = MainActivity::class.java.getDeclaredMethod("toggleServer")
+        m.isAccessible = true
+        m.invoke(activity)
+
+        assertTrue(activity.view<TextView>(R.id.tvStatus).text.isNotEmpty())
+    }
+
+    @Test
+    fun onRequestPermissionsResultDeniedShowsMessage() {
+        val activity = Robolectric.buildActivity(MainActivity::class.java).setup().get()
+        activity.onRequestPermissionsResult(
+            100,
+            arrayOf("android.permission.POST_NOTIFICATIONS"),
+            intArrayOf(PackageManager.PERMISSION_DENIED)
+        )
+        idleMain()
+        assertEquals("Notification permission required", activity.view<TextView>(R.id.tvStatus).text.toString())
+    }
+
+    @Test
+    fun batteryExemptionRequestedOnLaunch() {
+        val activity = Robolectric.buildActivity(MainActivity::class.java).setup().get()
+
+        val intent = shadowOf(activity).nextStartedActivity
+        assertEquals(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, intent.action)
+        assertEquals("package:${activity.packageName}", intent.data.toString())
+    }
+
+    @Test
+    fun batteryExemptionNotRequestedWhenAlreadyExempt() {
+        val app = ApplicationProvider.getApplicationContext<Context>()
+        val powerManager = app.getSystemService(Context.POWER_SERVICE) as PowerManager
+        shadowOf(powerManager).setIgnoringBatteryOptimizations(app.packageName, true)
+
+        val activity = Robolectric.buildActivity(MainActivity::class.java).setup().get()
+
+        assertNull(shadowOf(activity).nextStartedActivity)
+    }
+
+    @Test
+    fun bufferFieldLoadsAndSavesPreference() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        BufferPreferences.save(context, 1_500)
+
+        val activity = Robolectric.buildActivity(MainActivity::class.java).setup().get()
+        val field = activity.view<EditText>(R.id.etBuffer)
+        assertEquals("1500", field.text.toString())
+
+        field.setText("2500")
+        field.onEditorAction(EditorInfo.IME_ACTION_DONE)
+        idleMain()
+
+        assertEquals(2_500, BufferPreferences.load(context))
+        assertEquals("2500", field.text.toString())
+    }
+
+    @Test
+    fun bufferFieldClampsOutOfRangeInput() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        BufferPreferences.save(context, 1_000)
+
+        val activity = Robolectric.buildActivity(MainActivity::class.java).setup().get()
+        val field = activity.view<EditText>(R.id.etBuffer)
+        assertEquals("1000", field.text.toString())
+
+        field.setText("9999")
+        field.onEditorAction(EditorInfo.IME_ACTION_DONE)
+        idleMain()
+
+        assertEquals(3_000, BufferPreferences.load(context))
+        assertEquals("3000", field.text.toString())
+    }
+
+    @Test
+    fun bufferFieldKeepsStoredValueForInvalidInput() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        BufferPreferences.save(context, 1_700)
+
+        val activity = Robolectric.buildActivity(MainActivity::class.java).setup().get()
+        val field = activity.view<EditText>(R.id.etBuffer)
+
+        field.setText("")
+        field.onEditorAction(EditorInfo.IME_ACTION_DONE)
+        idleMain()
+
+        assertEquals(1_700, BufferPreferences.load(context))
+        assertEquals("1700", field.text.toString())
+    }
+
+    @Test
+    fun darkModeToggleStartsOff() {
+        val activity = Robolectric.buildActivity(MainActivity::class.java).setup().get()
+
+        assertFalse(activity.view<CompoundButton>(R.id.swDarkMode).isChecked)
+    }
+
+    @Test
+    fun startAtBootCheckboxLoadsAndSavesPreference() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        StartupPreferences.setEnabled(context, true)
+
+        val activity = Robolectric.buildActivity(MainActivity::class.java).setup().get()
+        val checkBox = activity.view<CompoundButton>(R.id.cbStartAtBoot)
+        assertTrue(checkBox.isChecked)
+
+        checkBox.isChecked = false
+        idleMain()
+        assertFalse(StartupPreferences.isEnabled(context))
+    }
+
+    @Test
+    fun nowPlayingRowIsHiddenWithoutMpdConfig() {
+        val activity = Robolectric.buildActivity(MainActivity::class.java).setup().get()
+
+        assertEquals(View.GONE, activity.view<View>(R.id.layoutNowPlaying).visibility)
+    }
+
+    @Test
+    fun nowPlayingRowShowsMpdOutputOffWhenServerIsStopped() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        MpdPreferences.save(context, MpdPreferences.Config("127.0.0.1", 6600, "Android"))
+
+        val activity = Robolectric.buildActivity(MainActivity::class.java).setup().get()
+        idleMain()
+
+        assertEquals(View.VISIBLE, activity.view<View>(R.id.layoutNowPlaying).visibility)
+        assertEquals(
+            "MPD output off",
+            activity.view<TextView>(R.id.tvNowPlaying).text.toString()
+        )
+    }
+
+    @Test
+    fun nowPlayingRowStartsPollingWhenServerRuns() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        MpdPreferences.save(context, MpdPreferences.Config("127.0.0.1", 1, "Android"))
+
+        val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
+        val activity = controller.get()
+        invokeOnStateChanged(activity, ServerState.Running(port = 4713, ip = "10.0.0.2"))
+        idleMain()
+
+        assertEquals(View.VISIBLE, activity.view<View>(R.id.layoutNowPlaying).visibility)
+        assertNotEquals(
+            "MPD output off",
+            activity.view<TextView>(R.id.tvNowPlaying).text.toString()
+        )
+
+        controller.pause()
+    }
+
+    @Test
+    fun bufferFieldIsDisabledWhileServerIsActive() {
+        val activity = Robolectric.buildActivity(MainActivity::class.java).setup().get()
+        val field = activity.view<EditText>(R.id.etBuffer)
+
+        invokeOnStateChanged(activity, ServerState.Running(port = 4713, ip = "10.0.0.2"))
+        idleMain()
+        assertFalse(field.isEnabled)
+
+        invokeOnStateChanged(activity, ServerState.Idle)
+        idleMain()
+        assertTrue(field.isEnabled)
+    }
+
+    @Test
+    fun serviceConnectionCallbacksUpdateBoundState() {
+        val activity = Robolectric.buildActivity(MainActivity::class.java).setup().get()
+        val service = PulseAudioService()
+        val connection = getPrivateField(activity, "connection") as ServiceConnection
+
+        connection.onServiceConnected(ComponentName("p", "c"), service.LocalBinder())
+        assertEquals(true, getPrivateField(activity, "bound"))
+
+        connection.onServiceDisconnected(ComponentName("p", "c"))
+        assertEquals(false, getPrivateField(activity, "bound"))
+    }
+
+    @Test
+    fun toggleServerStopsWhenServiceRunning() {
+        val activity = Robolectric.buildActivity(MainActivity::class.java).setup().get()
+        val service = Robolectric.buildService(PulseAudioService::class.java).create().get()
+        setPrivateField(service, "state", ServerState.Running(4713, "10.0.0.8"))
+        setPrivateField(activity, "service", service)
+
+        val m = MainActivity::class.java.getDeclaredMethod("toggleServer")
+        m.isAccessible = true
+        m.invoke(activity)
+
+        assertTrue(service.state is ServerState.Idle)
+    }
+
+    @Test
+    fun requiredPermissionsArePlaybackOnly() {
+        assertFalse(requiredPermissions().contains(android.Manifest.permission.RECORD_AUDIO))
+        assertEquals(
+            listOf(android.Manifest.permission.POST_NOTIFICATIONS),
+            requiredPermissions()
+        )
+    }
+
+    @Test
+    fun onRequestPermissionsResultGrantedInvokesTogglePath() {
+        val activity = Robolectric.buildActivity(MainActivity::class.java).setup().get()
+        setPrivateField(activity, "service", null)
+        activity.onRequestPermissionsResult(
+            100,
+            arrayOf("android.permission.POST_NOTIFICATIONS"),
+            intArrayOf(PackageManager.PERMISSION_GRANTED)
+        )
+        idleMain()
+        assertTrue(activity.view<TextView>(R.id.tvStatus).text.isNotEmpty())
+    }
+
+    @Test
+    fun mediaKeysAreConsumedWhileTheActivityIsOnScreen() {
+        val activity = Robolectric.buildActivity(MainActivity::class.java).setup().get()
+
+        val down = KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MEDIA_PLAY)
+        val up = KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_MEDIA_PLAY)
+        assertTrue(activity.dispatchKeyEvent(down))
+        assertTrue(activity.dispatchKeyEvent(up))
+    }
+
+    private fun invokeOnStateChanged(activity: MainActivity, state: ServerState) {
+        val m = MainActivity::class.java.getDeclaredMethod("onStateChanged", ServerState::class.java)
+        m.isAccessible = true
+        m.invoke(activity, state)
+    }
+
+    private fun setPrivateField(target: Any, name: String, value: Any?) {
+        val f = target.javaClass.getDeclaredField(name)
+        f.isAccessible = true
+        f.set(target, value)
+    }
+
+    private fun getPrivateField(target: Any, name: String): Any? {
+        val f = target.javaClass.getDeclaredField(name)
+        f.isAccessible = true
+        return f.get(target)
+    }
+
+    private fun idleMain() {
+        shadowOf(Looper.getMainLooper()).idle()
+    }
+
+    private inline fun <reified T> MainActivity.view(id: Int): T = findViewById(id)
+}

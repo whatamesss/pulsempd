@@ -1,2 +1,2 @@
-# PulseServer proguard rules
--keep class com.example.pulseserver.** { *; }
+# PulseMPD proguard rules
+-keep class com.whatamesss.pulsempd.** { *; }

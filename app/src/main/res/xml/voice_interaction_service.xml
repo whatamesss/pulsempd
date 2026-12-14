@@ -8,8 +8,8 @@
 -->
 <voice-interaction-service
     xmlns:android="http://schemas.android.com/apk/res/android"
-    android:sessionService="us.foxtek.pulseserver.assistant.AssistantVoiceInteractionSessionService"
-    android:settingsActivity="us.foxtek.pulseserver.ui.MainActivity"
+    android:sessionService="com.whatamesss.pulsempd.assistant.AssistantVoiceInteractionSessionService"
+    android:settingsActivity="com.whatamesss.pulsempd.ui.MainActivity"
     android:supportsAssist="true"
     android:supportsLaunchVoiceAssistFromKeyguard="true"
     android:supportsLocalInteraction="true" />

@@ -1,24 +1,39 @@
-# PulseServer for Android 1.0.6
+# PulseMPD for Android 1.1.0
 
-Adds a now-playing line and TV remote control for MPD.
+Adds on-screen playback controls.
 
 ## New
 
+- **New name and package** — the app is now PulseMPD (`com.whatamesss.pulsempd`).
+  It installs alongside the old `us.foxtek.pulseserver` build rather than
+  updating it; uninstall the old one after moving over.
+- **Touch transport buttons** — a large combined Play/Stop button and Prev/Next
+  buttons fill a blocky panel to the left of the settings. They control the
+  same MPD player as the TV remote and work with a touch screen, mouse, or the
+  remote's directional pad. The settings column (port, MPD server, MPD output,
+  and buffer) sits to the right and compresses as the window narrows.
+- **Buffer as a config line** — the audio buffer is a one-line millisecond
+  field with the other settings, defaulting to 2000 ms for new installs.
+  Existing saved values are kept and input is clamped to 0–3000 ms. Dark and
+  Start at boot sit on the line below and stay inside the screen.
+
+## From 1.0.6
+
 - **Now playing** — while the server is listening, the main screen polls MPD
   and shows the current track, artist, elapsed/total time, and whether it is
-  playing, paused, or stopped. The line is hidden unless MPD is configured and
-  stays idle while the server is stopped.
-- **Clean stream labels** — an artist already named in the title is not
-  repeated, stream titles are cut at `#`, HTML-ish tags such as `<b>` are
-  stripped, and live streams no longer show a bogus `0:00` duration.
-- **Station** — internet streams get their station appended at the end: MPD's
-  `Name` tag first, then the station id in the URL `#` fragment, then the
-  stream host. Long lines run off the screen edge instead of being ellipsized.
+  playing, paused, or stopped.
+- **Clean stream labels** — pasted artist names are not repeated, stream
+  titles are cut at `#`, HTML-ish tags are stripped, and live streams no longer
+  show a bogus `0:00` duration.
+- **Station** — internet streams show the station from MPD's `Name` tag, the
+  URL `#` fragment, or the stream host.
 - **Remote control** — the TV remote's transport buttons control MPD: play,
   pause, stop, and next/previous via fast-forward, rewind, skip, or the channel
-  buttons. Play never pauses. The main screen handles the keys directly, with
-  an Android media session as the background and Bluetooth fallback. The
-  commands are active while the server runs.
+  buttons. Remotes that send a single play/pause key toggle between playing and
+  stopped. The main screen handles the keys directly, with an Android media
+  session as the background and Bluetooth fallback.
+- **Background friendly** — leaving the app or dismissing it from recents does
+  not stop the server or MPD; only the explicit Stop button does.
 
 ## Kept from 1.0.5
 
@@ -35,10 +50,10 @@ Adds a now-playing line and TV remote control for MPD.
 - `adb reboot` and power loss bypass the Android framework, so the shutdown
   receiver never runs. MPD is cleaned up on the next app start instead.
 - **Start at boot** needs the TV firmware to deliver `BOOT_COMPLETED`. Some
-  Hisense/Android TV builds suppress it for sideloaded apps; PulseServer must
+  Hisense/Android TV builds suppress it for sideloaded apps; PulseMPD must
   also be allowed in the TV's auto-start/startup manager.
 
 ## Install
 
-Download `pulseserver-1.0.6-release.apk` and sideload it. The app requires
+Download `pulsempd-1.1.0-release.apk` and sideload it. The app requires
 Android 8.0 (API 26) or later.
