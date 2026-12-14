@@ -1,8 +1,14 @@
-# PulseMPD for Android 1.1.0
+# PulseMPD for Android 1.1.1
 
-Adds on-screen playback controls.
+Launcher icon rework and follow-up fixes.
 
 ## New
+
+- **New launcher icon** — replaces the microphone with a speaker face and
+  sound waves, matching the playback-only app. The artwork is still being
+  refined.
+
+## From 1.1.0
 
 - **New name and package** — the app is now PulseMPD (`com.whatamesss.pulsempd`).
   It installs alongside the old `us.foxtek.pulseserver` build rather than
@@ -55,5 +61,5 @@ Adds on-screen playback controls.
 
 ## Install
 
-Download `pulsempd-1.1.0-release.apk` and sideload it. The app requires
+Download `pulsempd-1.1.1-release.apk` and sideload it. The app requires
 Android 8.0 (API 26) or later.

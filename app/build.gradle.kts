@@ -18,8 +18,8 @@ val keystoreProperties = Properties().apply {
 }
 
 // Bump both values together, then tag the release (see README → Releases).
-val appVersionCode = 12
-val appVersionName = "1.1.0"
+val appVersionCode = 13
+val appVersionName = "1.1.1"
 
 android {
     namespace = "com.whatamesss.pulsempd"
