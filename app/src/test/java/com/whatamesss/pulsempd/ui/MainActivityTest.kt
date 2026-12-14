@@ -39,6 +39,7 @@ class MainActivityTest {
         val context = ApplicationProvider.getApplicationContext<Context>()
         AppearancePreferences.setDark(context, false)
         MpdPreferences.save(context, MpdPreferences.Config("", MpdPreferences.DEFAULT_PORT, ""))
+        MpdPreferences.markDefaultsApplied(context)
     }
 
     @Test
@@ -58,13 +59,13 @@ class MainActivityTest {
         )
         assertEquals("Starting…", activity.view<TextView>(R.id.tvStatus).text.toString())
 
-        invokeOnStateChanged(activity, ServerState.Running(port = 4713, ip = "10.0.0.2"))
+        invokeOnStateChanged(activity, ServerState.Running(port = 4713, ip = "127.0.0.1"))
         idleMain()
-        assertEquals("10.0.0.2:4713", activity.view<TextView>(R.id.tvAddress).text.toString())
+        assertEquals("127.0.0.1:4713", activity.view<TextView>(R.id.tvAddress).text.toString())
 
-        invokeOnStateChanged(activity, ServerState.ClientConnected("10.0.0.9"))
+        invokeOnStateChanged(activity, ServerState.ClientConnected("127.0.0.1"))
         idleMain()
-        assertTrue(activity.view<TextView>(R.id.tvStatus).text.toString().contains("Client connected: 10.0.0.9"))
+        assertTrue(activity.view<TextView>(R.id.tvStatus).text.toString().contains("Client connected: 127.0.0.1"))
 
         invokeOnStateChanged(activity, ServerState.Error("boom"))
         idleMain()
@@ -194,6 +195,33 @@ class MainActivityTest {
     }
 
     @Test
+    fun mpdDefaultsFillBlankServerOnce() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        resetMpdPreferences(context)
+        MpdPreferences.save(context, MpdPreferences.Config("", 6600, "pixel.home.arpa"))
+
+        val activity = Robolectric.buildActivity(MainActivity::class.java).setup().get()
+
+        assertEquals("mpd", activity.view<EditText>(R.id.etMpdHost).text.toString())
+        assertEquals("pixel.home.arpa", activity.view<EditText>(R.id.etMpdOutput).text.toString())
+        assertTrue(MpdPreferences.defaultsApplied(context))
+        assertEquals("mpd", MpdPreferences.load(context).host)
+    }
+
+    @Test
+    fun clearedMpdFieldsAreNotRefilledAfterTheFirstLaunch() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        resetMpdPreferences(context)
+        MpdPreferences.save(context, MpdPreferences.Config("", 6600, ""))
+        MpdPreferences.markDefaultsApplied(context)
+
+        val activity = Robolectric.buildActivity(MainActivity::class.java).setup().get()
+
+        assertEquals("", activity.view<EditText>(R.id.etMpdHost).text.toString())
+        assertEquals("", activity.view<EditText>(R.id.etMpdOutput).text.toString())
+    }
+
+    @Test
     fun nowPlayingRowIsHiddenWithoutMpdConfig() {
         val activity = Robolectric.buildActivity(MainActivity::class.java).setup().get()
 
@@ -222,7 +250,7 @@ class MainActivityTest {
 
         val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
         val activity = controller.get()
-        invokeOnStateChanged(activity, ServerState.Running(port = 4713, ip = "10.0.0.2"))
+        invokeOnStateChanged(activity, ServerState.Running(port = 4713, ip = "127.0.0.1"))
         idleMain()
 
         assertEquals(View.VISIBLE, activity.view<View>(R.id.layoutNowPlaying).visibility)
@@ -239,7 +267,7 @@ class MainActivityTest {
         val activity = Robolectric.buildActivity(MainActivity::class.java).setup().get()
         val field = activity.view<EditText>(R.id.etBuffer)
 
-        invokeOnStateChanged(activity, ServerState.Running(port = 4713, ip = "10.0.0.2"))
+        invokeOnStateChanged(activity, ServerState.Running(port = 4713, ip = "127.0.0.1"))
         idleMain()
         assertFalse(field.isEnabled)
 
@@ -265,7 +293,7 @@ class MainActivityTest {
     fun toggleServerStopsWhenServiceRunning() {
         val activity = Robolectric.buildActivity(MainActivity::class.java).setup().get()
         val service = Robolectric.buildService(PulseAudioService::class.java).create().get()
-        setPrivateField(service, "state", ServerState.Running(4713, "10.0.0.8"))
+        setPrivateField(service, "state", ServerState.Running(4713, "127.0.0.1"))
         setPrivateField(activity, "service", service)
 
         val m = MainActivity::class.java.getDeclaredMethod("toggleServer")
@@ -305,6 +333,13 @@ class MainActivityTest {
         val up = KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_MEDIA_PLAY)
         assertTrue(activity.dispatchKeyEvent(down))
         assertTrue(activity.dispatchKeyEvent(up))
+    }
+
+    private fun resetMpdPreferences(context: Context) {
+        context.getSharedPreferences("pulsempd_prefs", Context.MODE_PRIVATE)
+            .edit()
+            .clear()
+            .commit()
     }
 
     private fun invokeOnStateChanged(activity: MainActivity, state: ServerState) {

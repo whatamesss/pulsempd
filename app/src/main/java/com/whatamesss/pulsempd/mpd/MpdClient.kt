@@ -2,8 +2,10 @@ package com.whatamesss.pulsempd.mpd
 
 import java.io.BufferedReader
 import java.io.BufferedWriter
+import java.io.IOException
 import java.net.InetSocketAddress
 import java.net.Socket
+import java.net.UnknownHostException
 
 /**
  * Minimal MPD control client. Speaks the MPD protocol directly instead of
@@ -66,8 +68,7 @@ object MpdClient {
         host: String,
         port: Int,
         block: (BufferedReader, BufferedWriter) -> T,
-    ): T = Socket().use { socket ->
-        socket.connect(InetSocketAddress(host, port), CONNECT_TIMEOUT_MS)
+    ): T = openSocket(host, port).use { socket ->
         socket.soTimeout = READ_TIMEOUT_MS
 
         val reader = socket.getInputStream().bufferedReader()
@@ -78,6 +79,29 @@ object MpdClient {
             "Not an MPD server: $greeting"
         }
         block(reader, writer)
+    }
+
+    /**
+     * Resolves and connects, retrying a single-label host under `home.arpa`
+     * when the plain name does not resolve. A refused connection on a name
+     * that did resolve is reported as-is instead of trying another host.
+     */
+    private fun openSocket(host: String, port: Int): Socket {
+        var unknownHost: UnknownHostException? = null
+        for (candidate in NetworkNames.serverCandidates(host)) {
+            val socket = Socket()
+            try {
+                socket.connect(InetSocketAddress(candidate, port), CONNECT_TIMEOUT_MS)
+                return socket
+            } catch (e: UnknownHostException) {
+                runCatching { socket.close() }
+                unknownHost = e
+            } catch (e: IOException) {
+                runCatching { socket.close() }
+                throw e
+            }
+        }
+        throw unknownHost ?: UnknownHostException(host)
     }
 
     /**

@@ -298,7 +298,7 @@
                     android:textSize="18sp"
                     android:textColor="@color/text_primary"
                     android:fontFamily="monospace"
-                    android:hint="host:6600"
+                    android:hint="mpd:6600"
                     android:gravity="end"
                     android:importantForAutofill="no" />
 
@@ -333,7 +333,7 @@
                     android:textSize="18sp"
                     android:textColor="@color/text_primary"
                     android:fontFamily="monospace"
-                    android:hint="Android"
+                    android:hint="device hostname"
                     android:gravity="end"
                     android:importantForAutofill="no" />
 

@@ -117,7 +117,8 @@ arrived at all.
 3. Set the port if needed (default: `4713`)
 4. Select **Start Server** — it is focused at launch, so a TV remote can start
    it with OK
-5. Note the IP address shown on screen
+5. Note the address shown on screen — the host-only name when reverse DNS
+   knows it, otherwise the IP address
 
 ### Linux
 
@@ -146,6 +147,14 @@ If MPD feeds this server through a named output, set **MPD server** (`host` or
 enabled when the server starts and disabled when it stops, so MPD does not keep
 writing into a tunnel that is gone.
 
+On first launch both fields are filled in for you. **MPD server** defaults to
+`mpd`; if that plain name does not resolve, the app also tries
+`mpd.home.arpa`. **MPD output** defaults to just the host part of this device's
+reverse-DNS name — for example `pixel` when reverse DNS returns
+`pixel.home.arpa` — falling back to the device name. Saved values are kept on
+upgrade, and the defaults are offered only once — after that, clearing either
+field turns that part of MPD integration off.
+
 While the server is listening, a **now playing** line under the status card
 shows the current track (title, artist, and elapsed/total time when MPD reports
 a length) and whether it is playing, paused, or stopped. It is read from MPD's `status` and `currentsong`
@@ -158,12 +167,13 @@ end — MPD's `Name`, or the station id in the stream URL's `#` fragment when
 the entry has no name, or the stream host as a last resort. Long lines run off
 the edge instead of being ellipsized.
 
-The output name must match MPD's config:
+The output name must match MPD's config. The app's default is just the host
+part of this device's reverse-DNS name, so the example below uses `android`:
 
 ```
 audio_output {
     type       "pulse"
-    name       "Android"
+    name       "android"
     server     "android.home.arpa:4713"
     always_on  "no"
     mixer_type "none"

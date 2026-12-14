@@ -1,0 +1,18 @@
+package com.whatamesss.pulsempd.ui
+
+import androidx.lifecycle.LifecycleCoroutineScope
+import com.whatamesss.pulsempd.mpd.NetworkNames
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+/** Replaces IP addresses with their host-only reverse-DNS name when known. */
+object HostNames {
+
+    fun resolve(scope: LifecycleCoroutineScope, ip: String, apply: (String) -> Unit) {
+        scope.launch {
+            val host = withContext(Dispatchers.IO) { NetworkNames.hostName(ip) }
+            if (host != null) apply(host)
+        }
+    }
+}

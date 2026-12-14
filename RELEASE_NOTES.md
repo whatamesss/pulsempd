@@ -7,6 +7,15 @@ Launcher icon rework and follow-up fixes.
 - **New launcher icon** — replaces the microphone with a speaker face and
   sound waves, matching the playback-only app. The artwork is still being
   refined.
+- **Zero-config MPD defaults** — the MPD server defaults to `mpd` (retried as
+  `mpd.home.arpa` when needed), and the MPD output defaults to just the host
+  part of the device's reverse-DNS name, with the domain dropped. The defaults
+  are offered on first launch; saved values are kept, and clearing a field
+  afterwards turns MPD integration off.
+- **Host names in the status card** — the server address and connected-client
+  line show the host-only reverse-DNS name when available (`pixel:4713`,
+  `Client connected: laptop`) instead of the IP address. The IP remains the
+  fallback when there is no PTR record.
 
 ## From 1.1.0
 

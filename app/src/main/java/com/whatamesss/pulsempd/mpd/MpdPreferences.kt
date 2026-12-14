@@ -6,9 +6,12 @@ private const val PREFS_NAME = "pulsempd_prefs"
 private const val KEY_HOST   = "mpd_host"
 private const val KEY_PORT   = "mpd_port"
 private const val KEY_OUTPUT = "mpd_output"
+private const val KEY_DEFAULTS_APPLIED = "mpd_defaults_applied"
 
 object MpdPreferences {
 
+    /** Zero-configuration host name, retried under `home.arpa` if needed. */
+    const val DEFAULT_HOST = "mpd"
     const val DEFAULT_PORT = 6600
 
     data class Config(val host: String, val port: Int, val outputName: String) {
@@ -16,7 +19,7 @@ object MpdPreferences {
     }
 
     fun load(context: Context): Config {
-        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val prefs = prefs(context)
         return Config(
             host = prefs.getString(KEY_HOST, "").orEmpty().trim(),
             port = prefs.getInt(KEY_PORT, DEFAULT_PORT),
@@ -25,13 +28,28 @@ object MpdPreferences {
     }
 
     fun save(context: Context, config: Config) {
-        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        prefs(context)
             .edit()
             .putString(KEY_HOST, config.host.trim())
             .putInt(KEY_PORT, config.port)
             .putString(KEY_OUTPUT, config.outputName.trim())
             .apply()
     }
+
+    /**
+     * Whether the zero-configuration defaults were offered on an earlier
+     * launch. They are only filled once, so clearing a field afterwards keeps
+     * MPD switched off instead of restoring it on the next start.
+     */
+    fun defaultsApplied(context: Context): Boolean =
+        prefs(context).getBoolean(KEY_DEFAULTS_APPLIED, false)
+
+    fun markDefaultsApplied(context: Context) {
+        prefs(context).edit().putBoolean(KEY_DEFAULTS_APPLIED, true).apply()
+    }
+
+    private fun prefs(context: Context) =
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
     /** Parses a `host` or `host:port` field value; defaults to [DEFAULT_PORT]. */
     fun configFrom(server: String, outputName: String): Config {

@@ -25,7 +25,6 @@ import com.whatamesss.pulsempd.R
 import com.whatamesss.pulsempd.audio.AudioBuffer
 import com.whatamesss.pulsempd.databinding.ActivityMainBinding
 import com.whatamesss.pulsempd.mpd.MpdPlayback
-import com.whatamesss.pulsempd.mpd.MpdPreferences
 import com.whatamesss.pulsempd.proto.PAConst
 import com.whatamesss.pulsempd.service.PulseAudioService
 import com.whatamesss.pulsempd.service.ServerState
@@ -93,12 +92,7 @@ class MainActivity : AppCompatActivity() {
         val savedPort = PortPreferences.load(this)
         binding.etPort.setText(savedPort.toString())
 
-        val mpd = MpdPreferences.load(this)
-        binding.etMpdHost.setText(
-            if (mpd.port == MpdPreferences.DEFAULT_PORT) mpd.host
-            else "${mpd.host}:${mpd.port}"
-        )
-        binding.etMpdOutput.setText(mpd.outputName)
+        MpdConfigUi.bind(binding, lifecycleScope)
 
         bindBufferField(this, binding.etBuffer)
 
@@ -151,13 +145,7 @@ class MainActivity : AppCompatActivity() {
     override fun onPause() {
         service?.uiVisible = false
         applyBuffer(this, binding.etBuffer)
-        MpdPreferences.save(
-            this,
-            MpdPreferences.configFrom(
-                binding.etMpdHost.text?.toString().orEmpty(),
-                binding.etMpdOutput.text?.toString().orEmpty(),
-            )
-        )
+        MpdConfigUi.save(this, binding)
         nowPlaying.stop()
         super.onPause()
     }
@@ -239,13 +227,7 @@ class MainActivity : AppCompatActivity() {
                     )
                     return
                 }
-                MpdPreferences.save(
-                    this,
-                    MpdPreferences.configFrom(
-                        binding.etMpdHost.text?.toString().orEmpty(),
-                        binding.etMpdOutput.text?.toString().orEmpty(),
-                    )
-                )
+                MpdConfigUi.save(this, binding)
                 val port = savePort()
                 val intent = Intent(this, PulseAudioService::class.java)
                     .setAction(PulseAudioService.ACTION_START)
@@ -286,10 +268,18 @@ class MainActivity : AppCompatActivity() {
                     binding.btnToggle.text = "Stop audio server and withdraw client"
                     binding.tvStatus.text = "Listening — waiting for client"
                     binding.tvAddress.text = "${state.ip}:${state.port}"
+                    HostNames.resolve(lifecycleScope, state.ip) { host ->
+                        if (serverState == state) binding.tvAddress.text = "$host:${state.port}"
+                    }
                 }
                 is ServerState.ClientConnected -> {
                     binding.btnToggle.text = "Stop audio server and withdraw client"
                     binding.tvStatus.text = "Client connected: ${state.ip}"
+                    HostNames.resolve(lifecycleScope, state.ip) { host ->
+                        if (serverState == state) {
+                            binding.tvStatus.text = "Client connected: $host"
+                        }
+                    }
                 }
                 is ServerState.Error -> {
                     binding.btnToggle.text = "Start Server"
