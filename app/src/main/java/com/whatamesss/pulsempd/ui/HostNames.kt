@@ -22,4 +22,12 @@ object HostNames {
             if (host != null) apply(host)
         }
     }
+
+    /** Looks up this device's LAN IPv4 address off the main thread. */
+    fun localIpv4(scope: LifecycleCoroutineScope, apply: (String?) -> Unit) {
+        scope.launch {
+            val ip = withContext(Dispatchers.IO) { NetworkNames.localIpv4() }
+            apply(ip)
+        }
+    }
 }

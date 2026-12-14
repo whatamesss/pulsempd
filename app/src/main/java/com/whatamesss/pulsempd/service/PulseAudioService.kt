@@ -43,7 +43,7 @@ sealed class ServerState {
     object Idle      : ServerState()
     object Starting  : ServerState()
     data class Running(val port: Int, val ip: String) : ServerState()
-    data class ClientConnected(val ip: String)        : ServerState()
+    data class ClientConnected(val ip: String, val localIp: String, val port: Int) : ServerState()
     data class Error(val message: String)             : ServerState()
 }
 
@@ -392,7 +392,7 @@ class PulseAudioService : LifecycleService() {
         when {
             msg.startsWith("Client connected") -> {
                 val ip = msg.substringAfter(": ")
-                state = ServerState.ClientConnected(ip)
+                state = ServerState.ClientConnected(ip, getLocalIpAddress(), activePort)
                 updateNotification("Connected: $ip")
             }
             msg.startsWith("Client disconnected") -> {

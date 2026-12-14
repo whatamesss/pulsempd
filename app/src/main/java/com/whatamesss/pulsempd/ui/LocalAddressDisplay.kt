@@ -1,0 +1,51 @@
+package com.whatamesss.pulsempd.ui
+
+import android.widget.TextView
+import androidx.lifecycle.LifecycleCoroutineScope
+
+/**
+ * Renders the address clients use to reach this device. It prefers a verified
+ * host name and falls back to the IP address. A token discards stale host-name
+ * lookups when the state changes before they finish.
+ */
+class LocalAddressDisplay(
+    private val scope: LifecycleCoroutineScope,
+    private val text: TextView,
+    private val preferredHost: () -> String?,
+    private val savedPort: () -> Int,
+) {
+
+    private var token = 0
+
+    /** Shows [ip]:[port], upgrading to its host name when DNS confirms it. */
+    fun show(ip: String?, port: Int) {
+        val current = ++token
+        if (ip.isNullOrBlank() || ip == "0.0.0.0") {
+            text.text = "—"
+            return
+        }
+        text.text = "$ip:$port"
+        HostNames.resolve(scope, ip, preferredHost()) { host ->
+            if (current == token) text.text = "$host:$port"
+        }
+    }
+
+    /**
+     * Shows the address clients would use even before the server starts, so
+     * the line is not blank while the server is stopped. The LAN lookup runs
+     * off the main thread.
+     */
+    fun showLocal() {
+        val current = ++token
+        text.text = "—"
+        HostNames.localIpv4(scope) { ip ->
+            if (current == token) show(ip, savedPort())
+        }
+    }
+
+    /** Placeholder while the server socket is being opened. */
+    fun showPending() {
+        token++
+        text.text = "…"
+    }
+}

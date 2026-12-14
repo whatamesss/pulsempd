@@ -63,9 +63,10 @@ class MainActivityTest {
         idleMain()
         assertEquals("127.0.0.1:4713", activity.view<TextView>(R.id.tvAddress).text.toString())
 
-        invokeOnStateChanged(activity, ServerState.ClientConnected("127.0.0.1"))
+        invokeOnStateChanged(activity, ServerState.ClientConnected("127.0.0.1", "127.0.0.1", 4713))
         idleMain()
         assertTrue(activity.view<TextView>(R.id.tvStatus).text.toString().contains("Client connected: 127.0.0.1"))
+        assertEquals("127.0.0.1:4713", activity.view<TextView>(R.id.tvAddress).text.toString())
 
         invokeOnStateChanged(activity, ServerState.Error("boom"))
         idleMain()

@@ -117,8 +117,9 @@ arrived at all.
 3. Set the port if needed (default: `4713`)
 4. Select **Start Server** — it is focused at launch, so a TV remote can start
    it with OK
-5. Note the address shown on screen — the host-only name when forward DNS
-   resolves it, otherwise the IP address
+5. Note the address under **LOCAL ADDRESS** — it shows even before the server
+   starts: the host-only name when forward DNS resolves it, otherwise the IP
+   address
 
 ### Linux
 

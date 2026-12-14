@@ -39,6 +39,7 @@ class MainActivity : AppCompatActivity() {
     private var service: PulseAudioService? = null
     private var bound = false
     private var serverState: ServerState = ServerState.Idle
+    private lateinit var addressDisplay: LocalAddressDisplay
     private lateinit var nowPlaying: NowPlayingRow
     private val mediaKeysDown = mutableSetOf<Int>()
 
@@ -68,6 +69,12 @@ class MainActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         binding = ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
+        addressDisplay = LocalAddressDisplay(
+            lifecycleScope,
+            binding.tvAddress,
+            preferredHost = { MpdPreferences.load(this).host },
+            savedPort = { PortPreferences.load(this) },
+        )
         nowPlaying = NowPlayingRow(
             this,
             binding.layoutNowPlaying,
@@ -259,24 +266,22 @@ class MainActivity : AppCompatActivity() {
                 is ServerState.Idle -> {
                     binding.btnToggle.text = "Start Server"
                     binding.tvStatus.text = "Server stopped"
-                    binding.tvAddress.text = "—"
+                    addressDisplay.showLocal()
                 }
                 is ServerState.Starting -> {
                     binding.btnToggle.text = "Stop audio server and withdraw client"
                     binding.tvStatus.text = "Starting…"
-                    binding.tvAddress.text = "…"
+                    addressDisplay.showPending()
                 }
                 is ServerState.Running -> {
                     binding.btnToggle.text = "Stop audio server and withdraw client"
                     binding.tvStatus.text = "Listening — waiting for client"
-                    binding.tvAddress.text = "${state.ip}:${state.port}"
-                    HostNames.resolve(lifecycleScope, state.ip, preferredHost) { host ->
-                        if (serverState == state) binding.tvAddress.text = "$host:${state.port}"
-                    }
+                    addressDisplay.show(state.ip, state.port)
                 }
                 is ServerState.ClientConnected -> {
                     binding.btnToggle.text = "Stop audio server and withdraw client"
                     binding.tvStatus.text = "Client connected: ${state.ip}"
+                    addressDisplay.show(state.localIp, state.port)
                     HostNames.resolve(lifecycleScope, state.ip, preferredHost) { host ->
                         if (serverState == state) {
                             binding.tvStatus.text = "Client connected: $host"
@@ -286,7 +291,7 @@ class MainActivity : AppCompatActivity() {
                 is ServerState.Error -> {
                     binding.btnToggle.text = "Start Server"
                     binding.tvStatus.text = "Error: ${state.message}"
-                    binding.tvAddress.text = "—"
+                    addressDisplay.showLocal()
                 }
             }
 
