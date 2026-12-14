@@ -16,6 +16,9 @@ Launcher icon rework and follow-up fixes.
   line show the host-only reverse-DNS name when forward DNS resolves it back
   to that address; the configured MPD server name (`mpd`) is preferred when it
   matches. The IP remains the fallback when there is no verified name.
+- **Remote-friendly focus** — the directional pad starts on Start/Stop, up moves
+  to Next, and the Dark and Start at boot toggles are touch-only so up/down no
+  longer stops on them.
 
 ## From 1.1.0
 

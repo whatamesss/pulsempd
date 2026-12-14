@@ -195,6 +195,21 @@ class MainActivityTest {
     }
 
     @Test
+    fun remoteFocusSkipsTouchOnlyToggles() {
+        val activity = Robolectric.buildActivity(MainActivity::class.java).setup().get()
+
+        val toggle = activity.view<View>(R.id.btnToggle)
+        val next = activity.view<View>(R.id.btnNext)
+        val darkMode = activity.view<View>(R.id.swDarkMode)
+        val startAtBoot = activity.view<View>(R.id.cbStartAtBoot)
+
+        assertFalse(darkMode.isFocusable)
+        assertFalse(startAtBoot.isFocusable)
+        assertEquals(R.id.btnNext, toggle.nextFocusUpId)
+        assertEquals(R.id.btnToggle, next.nextFocusDownId)
+    }
+
+    @Test
     fun mpdDefaultsFillBlankServerOnce() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         resetMpdPreferences(context)
