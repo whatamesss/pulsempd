@@ -12,6 +12,9 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
+import com.whatamesss.pulsempd.mpd.FakeMpdServer
+import com.whatamesss.pulsempd.mpd.MpdOutputState
+import com.whatamesss.pulsempd.mpd.MpdPreferences
 import com.whatamesss.pulsempd.ui.PortPreferences
 import com.whatamesss.pulsempd.ui.StartupPreferences
 
@@ -57,6 +60,20 @@ class BootReceiverTest {
         BootReceiver().onReceive(app, Intent(Intent.ACTION_TIME_CHANGED))
 
         assertNull(shadowOf(app).nextStartedService)
+    }
+
+    @Test
+    fun disablesStaleMpdOutputWhenNotStartingAtBoot() {
+        StartupPreferences.setEnabled(app, false)
+        FakeMpdServer().use { mpd ->
+            MpdPreferences.save(app, MpdPreferences.Config("127.0.0.1", mpd.port, "Android"))
+            MpdOutputState.markEnabled(app)
+
+            BootReceiver().onReceive(app, Intent(Intent.ACTION_BOOT_COMPLETED))
+
+            mpd.awaitCommand("disableoutput 1")
+            assertNull(shadowOf(app).nextStartedService)
+        }
     }
 
     @Test

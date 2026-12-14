@@ -80,6 +80,20 @@ class MpdOutputControllerTest {
     }
 
     @Test
+    fun disableStaleBlockingStopsOutput() {
+        FakeMpdServer().use { mpd ->
+            saveConfig(mpd)
+            val previous = MpdOutputController(context)
+            previous.enable()
+            mpd.awaitCommand("enableoutput 1")
+
+            MpdOutputController(context).disableStaleBlocking()
+
+            assertTrue("commands=${mpd.commands}", "disableoutput 1" in mpd.commands)
+        }
+    }
+
+    @Test
     fun disableStaleOutputDoesNothingWhenItWasAlreadyDisabled() {
         FakeMpdServer().use { mpd ->
             saveConfig(mpd)

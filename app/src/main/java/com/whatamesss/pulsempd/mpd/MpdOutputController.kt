@@ -93,6 +93,32 @@ class MpdOutputController(
     }
 
     /**
+     * Blocking form of [disableStaleOutput] for broadcast receivers and other
+     * short-lived components that may be killed as soon as their callback
+     * returns. Waits up to [timeoutMs] for the disable command.
+     */
+    @Synchronized
+    fun disableStaleBlocking(timeoutMs: Long = SHUTDOWN_TIMEOUT_MS) {
+        if (!MpdOutputState.mayBeEnabled(context)) return
+        val config = MpdPreferences.load(context)
+        if (!config.isConfigured) {
+            MpdOutputState.markDisabled(context)
+            return
+        }
+        active = false
+        retryJob?.cancel()
+        retryJob = null
+        val previous = disableJob
+        val latch = CountDownLatch(1)
+        disableJob = scope.launch {
+            previous?.join()
+            performDisable(config)
+            latch.countDown()
+        }
+        runCatching { latch.await(timeoutMs, TimeUnit.MILLISECONDS) }
+    }
+
+    /**
      * Disables the output and waits up to [timeoutMs] for the command to finish.
      * Call from a background thread, or from teardown where a short wait is
      * preferable to leaving MPD playing into a tunnel that no longer exists.

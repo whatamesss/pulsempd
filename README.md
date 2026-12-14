@@ -98,7 +98,14 @@ re-enables it.
 A process that is killed before it can clean up is covered as well: the app
 records that it enabled the output, and the next service start disables it
 again before listening. That also happens automatically after an app update,
-which resumes the server if it was running before the update.
+which resumes the server if it was running before the update. When **Start at
+boot** is off, the boot receiver still sends the disable command for a stale
+output without starting the server.
+
+A force-stop from Android settings is the one case nothing can catch: the
+process is killed without callbacks and its broadcasts stay blocked until the
+app is opened again. The stale-output marker then clears on that next launch.
+
 
 The **Start at boot** checkbox starts the server automatically after a reboot.
 Some TV firmware blocks auto-start for sideloaded apps; if the server does not

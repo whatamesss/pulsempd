@@ -5,6 +5,8 @@ import android.content.Context
 import android.content.Intent
 import android.util.Log
 import androidx.core.content.ContextCompat
+import com.whatamesss.pulsempd.mpd.MpdOutputController
+import com.whatamesss.pulsempd.mpd.MpdOutputState
 import com.whatamesss.pulsempd.ui.PortPreferences
 import com.whatamesss.pulsempd.ui.StartupPreferences
 
@@ -38,7 +40,10 @@ class BootReceiver : BroadcastReceiver() {
                 false
             }
         }
-        if (!shouldStart) return
+        if (!shouldStart) {
+            disableStaleMpdOutput(context)
+            return
+        }
 
         val port = PortPreferences.load(context)
         val start = Intent(context, PulseAudioService::class.java)
@@ -48,5 +53,21 @@ class BootReceiver : BroadcastReceiver() {
         runCatching { ContextCompat.startForegroundService(context, start) }
             .onSuccess { Log.i(TAG, "Server start requested on port $port") }
             .onFailure { Log.w(TAG, "Could not start the server", it) }
+    }
+
+    /**
+     * A hard kill or power loss can leave the MPD output enabled. When the
+     * server is not starting at boot no service is created to clean that up,
+     * so send the disable command here. The broadcast is held open while a
+     * background thread performs the network call.
+     */
+    private fun disableStaleMpdOutput(context: Context) {
+        if (!MpdOutputState.mayBeEnabled(context)) return
+        val pending = goAsync()
+        Thread {
+            runCatching { MpdOutputController(context).disableStaleBlocking() }
+                .onFailure { Log.w(TAG, "Stale MPD output cleanup failed", it) }
+            pending?.finish()
+        }.start()
     }
 }

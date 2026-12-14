@@ -69,7 +69,9 @@ Launcher icon rework and follow-up fixes.
 - Audio is played back through a 16-bit `AudioTrack`; float32 and 24-bit
   input are converted, not passed through bit-exact.
 - `adb reboot` and power loss bypass the Android framework, so the shutdown
-  receiver never runs. MPD is cleaned up on the next app start instead.
+  receiver never runs. The boot receiver disables a stale MPD output when the
+  device starts, or the next app start does it when broadcasts stay blocked
+  (for example after a force-stop).
 - **Start at boot** needs the TV firmware to deliver `BOOT_COMPLETED`. Some
   Hisense/Android TV builds suppress it for sideloaded apps; PulseMPD must
   also be allowed in the TV's auto-start/startup manager.
