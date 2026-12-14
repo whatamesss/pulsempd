@@ -4,17 +4,63 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <!-- Microphone shape -->
+    <!-- NOTE: need new icon.
+         Speaker seen from the face: white cone ring, faded centre dome, and
+         fine grey sound waves on both sides. Black background drawable. -->
     <path
-        android:fillColor="#FFFFFF"
-        android:pathData="M54,28 C49.58,28 46,31.58 46,36 L46,54 C46,58.42 49.58,62 54,62 C58.42,62 62,58.42 62,54 L62,36 C62,31.58 58.42,28 54,28 Z" />
+        android:fillColor="#00000000"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="2"
+        android:pathData="M54,54 m-23,0 a23,23 0 1 0 46,0 a23,23 0 1 0 -46,0" />
     <path
-        android:fillColor="#FFFFFF"
-        android:pathData="M38,54 C38,62.84 45.16,70 54,70 C62.84,70 70,62.84 70,54 L66,54 C66,60.63 60.63,66 54,66 C47.37,66 42,60.63 42,54 Z" />
+        android:fillColor="#9E9E9E"
+        android:pathData="M54,54 m-7.5,0 a7.5,7.5 0 1 0 15,0 a7.5,7.5 0 1 0 -15,0" />
     <path
-        android:fillColor="#FFFFFF"
-        android:pathData="M52,70 L52,78 L56,78 L56,70 Z" />
+        android:fillColor="#00000000"
+        android:strokeColor="#9E9E9E"
+        android:strokeWidth="0.625"
+        android:strokeLineCap="round"
+        android:pathData="M71.68,36.32 A25,25 0 0 1 71.68,71.68" />
     <path
-        android:fillColor="#FFFFFF"
-        android:pathData="M44,78 L64,78 L64,80 L44,80 Z" />
+        android:fillColor="#00000000"
+        android:strokeColor="#9E9E9E"
+        android:strokeWidth="0.625"
+        android:strokeLineCap="round"
+        android:pathData="M36.32,36.32 A25,25 0 0 0 36.32,71.68" />
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#9E9E9E"
+        android:strokeWidth="0.625"
+        android:strokeLineCap="round"
+        android:pathData="M74.01,33.99 A28.3,28.3 0 0 1 74.01,74.01" />
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#9E9E9E"
+        android:strokeWidth="0.625"
+        android:strokeLineCap="round"
+        android:pathData="M33.99,33.99 A28.3,28.3 0 0 0 33.99,74.01" />
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#9E9E9E"
+        android:strokeWidth="0.625"
+        android:strokeLineCap="round"
+        android:pathData="M76.34,31.66 A31.6,31.6 0 0 1 76.34,76.34" />
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#9E9E9E"
+        android:strokeWidth="0.625"
+        android:strokeLineCap="round"
+        android:pathData="M31.66,31.66 A31.6,31.6 0 0 0 31.66,76.34" />
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#9E9E9E"
+        android:strokeWidth="0.625"
+        android:strokeLineCap="round"
+        android:pathData="M78.68,29.32 A34.9,34.9 0 0 1 78.68,78.68" />
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#9E9E9E"
+        android:strokeWidth="0.625"
+        android:strokeLineCap="round"
+        android:pathData="M29.32,29.32 A34.9,34.9 0 0 0 29.32,78.68" />
 </vector>
