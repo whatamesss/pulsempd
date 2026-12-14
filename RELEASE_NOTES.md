@@ -19,7 +19,7 @@ Launcher icon rework and follow-up fixes.
 - **Remote-friendly focus** — the directional pad starts on Start/Stop, up moves
   to Next, and the Dark and Start at boot toggles are touch-only so up/down no
   longer stops on them.
-- **Local address at a glance** — the status card is labelled **PULSE STATUS**
+- **Local address at a glance** — the status card is labelled **PULSEAUDIO STATUS**
   and **LOCAL ADDRESS** now shows the device address and port even while the
   server is stopped or a client is already connected, instead of a dash.
 
