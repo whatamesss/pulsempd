@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.ServiceConnection
 import android.content.pm.PackageManager
+import android.content.res.Configuration
 import android.os.Bundle
 import android.os.IBinder
 import android.util.Log
@@ -94,6 +95,9 @@ class MainActivity : AppCompatActivity() {
         // recreation so an in-progress edit keeps focus.
         if (savedInstanceState == null) {
             binding.btnToggle.requestFocus()
+            if (resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE) {
+                alignLandscapeLaunch(binding.root, binding.layoutNowPlaying, binding.btnToggle)
+            }
         }
 
         // Load saved port and populate the field
@@ -131,7 +135,8 @@ class MainActivity : AppCompatActivity() {
         )
     }
 
-    private fun setupPreferenceControls() {        binding.swDarkMode.isChecked = AppearancePreferences.isDark(this)
+    private fun setupPreferenceControls() {
+        binding.swDarkMode.isChecked = AppearancePreferences.isDark(this)
         binding.swDarkMode.setOnCheckedChangeListener { _, dark ->
             AppearancePreferences.setDark(this, dark)
             AppCompatDelegate.setDefaultNightMode(
