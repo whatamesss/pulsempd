@@ -74,6 +74,21 @@ class MainActivityTest {
     }
 
     @Test
+    fun connectedClientFormatIsShownRightAfterName() {
+        assertEquals("Client connected: mpd@16:44.1", clientStatusText("mpd", "16:44.1"))
+        assertEquals("Client connected: mpd", clientStatusText("mpd", ""))
+
+        val activity = Robolectric.buildActivity(MainActivity::class.java).setup().get()
+        invokeOnStateChanged(
+            activity,
+            ServerState.ClientConnected("127.0.0.1", "127.0.0.1", 4713, "16:44.1")
+        )
+        idleMain()
+        val status = activity.view<TextView>(R.id.tvStatus).text.toString()
+        assertTrue(status.contains("@16:44.1"))
+    }
+
+    @Test
     fun toggleButtonIsFocusedAtLaunch() {
         val activity = Robolectric.buildActivity(MainActivity::class.java).setup().get()
 

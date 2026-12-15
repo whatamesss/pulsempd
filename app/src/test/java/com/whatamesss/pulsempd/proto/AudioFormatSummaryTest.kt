@@ -1,0 +1,15 @@
+package com.whatamesss.pulsempd.proto
+
+import org.junit.Assert.assertEquals
+import org.junit.Test
+
+class AudioFormatSummaryTest {
+    @Test
+    fun summarizesBitDepthAndRateInKhz() {
+        assertEquals("16:44.1", audioFormatSummary(PASampleFormat.S16LE, 44_100))
+        assertEquals("16:48", audioFormatSummary(PASampleFormat.S16LE, 48_000))
+        assertEquals("24:48", audioFormatSummary(PASampleFormat.S24_32LE, 48_000))
+        assertEquals("32:96", audioFormatSummary(PASampleFormat.FLOAT32LE, 96_000))
+        assertEquals("16:22.05", audioFormatSummary(PASampleFormat.S16BE, 22_050))
+    }
+}

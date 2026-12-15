@@ -285,6 +285,7 @@ class PulseClientHandlerTest {
             val deleteReply = TagStructReader(h.readCommandFrame().payload)
             assertEquals(PACommand.REPLY.toLong(), deleteReply.readU32())
             assertEquals(41L, deleteReply.readU32())
+            assertTrue(h.awaitFormat("16:44.1"))
         }
     }
 
@@ -778,12 +779,14 @@ class PulseClientHandlerTest {
         private val serverClient = serverSocket.accept()
         private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         private val statuses = mutableListOf<String>()
+        private val formats = mutableListOf<String>()
         private val handler = PulseClientHandler(
             serverClient,
             { msg -> synchronized(statuses) { statuses.add(msg) } },
             scope,
             bufferMillis,
-            sinkRate
+            sinkRate,
+            onFormat = { summary -> synchronized(formats) { formats.add(summary) } }
         )
         private val runner = thread(start = true, name = "PulseClientHandlerTest") { handler.run() }
         private val input = BufferedInputStream(clientSocket.getInputStream())
@@ -836,6 +839,17 @@ class PulseClientHandlerTest {
                 Thread.sleep(10)
             }
             return hasStatusContaining(text)
+        }
+
+        fun awaitFormat(text: String, timeoutMs: Long = 5_000): Boolean {
+            val deadline = System.currentTimeMillis() + timeoutMs
+            while (System.currentTimeMillis() < deadline) {
+                synchronized(formats) {
+                    if (formats.any { it == text }) return true
+                }
+                Thread.sleep(10)
+            }
+            synchronized(formats) { return formats.any { it == text } }
         }
 
         fun close() {

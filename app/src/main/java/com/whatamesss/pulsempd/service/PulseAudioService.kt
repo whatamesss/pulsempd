@@ -43,7 +43,12 @@ sealed class ServerState {
     object Idle      : ServerState()
     object Starting  : ServerState()
     data class Running(val port: Int, val ip: String) : ServerState()
-    data class ClientConnected(val ip: String, val localIp: String, val port: Int) : ServerState()
+    data class ClientConnected(
+        val ip: String,
+        val localIp: String,
+        val port: Int,
+        val format: String = "",
+    ) : ServerState()
     data class Error(val message: String)             : ServerState()
 }
 
@@ -265,7 +270,8 @@ class PulseAudioService : LifecycleService() {
                             ::onStatus,
                             this,
                             BufferPreferences.load(this@PulseAudioService),
-                            nativeOutputRate()
+                            nativeOutputRate(),
+                            onFormat = ::onPlaybackFormat
                         )
                         withContext(Dispatchers.IO) { handler.run() }
                     } finally {
@@ -385,6 +391,13 @@ class PulseAudioService : LifecycleService() {
     private fun releaseLocks() {
         wakeLock?.let { if (it.isHeld) it.release() }
         wakeLock = null
+    }
+
+    private fun onPlaybackFormat(summary: String) {
+        val current = state
+        if (current is ServerState.ClientConnected) {
+            state = current.copy(format = summary)
+        }
     }
 
     private fun onStatus(msg: String) {

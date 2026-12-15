@@ -88,6 +88,18 @@ class PulseAudioServiceTest {
     }
 
     @Test
+    fun playingFormatUpdatesConnectedState() {
+        val service = Robolectric.buildService(PulseAudioService::class.java).create().get()
+
+        invokeOnStatus(service, "Client connected: 10.0.0.5")
+        invokeOnPlaybackFormat(service, "16:44.1")
+
+        val state = service.state as ServerState.ClientConnected
+        assertEquals("10.0.0.5", state.ip)
+        assertEquals("16:44.1", state.format)
+    }
+
+    @Test
     fun onStartCommandStopMovesToIdle() {
         val service = Robolectric.buildService(PulseAudioService::class.java).create().get()
         val stopIntent = Intent(service, PulseAudioService::class.java).setAction(PulseAudioService.ACTION_STOP)
@@ -257,6 +269,15 @@ class PulseAudioServiceTest {
         val m = PulseAudioService::class.java.getDeclaredMethod("onStatus", String::class.java)
         m.isAccessible = true
         m.invoke(service, msg)
+    }
+
+    private fun invokeOnPlaybackFormat(service: PulseAudioService, summary: String) {
+        val m = PulseAudioService::class.java.getDeclaredMethod(
+            "onPlaybackFormat",
+            String::class.java
+        )
+        m.isAccessible = true
+        m.invoke(service, summary)
     }
 
     private fun awaitServerSocket(service: PulseAudioService): ServerSocket {

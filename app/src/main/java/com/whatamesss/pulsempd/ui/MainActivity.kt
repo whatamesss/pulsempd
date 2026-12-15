@@ -284,11 +284,11 @@ class MainActivity : AppCompatActivity() {
                 }
                 is ServerState.ClientConnected -> {
                     binding.btnToggle.text = "Stop pulse audio server and disable mpd output"
-                    binding.tvStatus.text = "Client connected: ${state.ip}"
+                    binding.tvStatus.text = clientStatusText(state.ip, state.format)
                     addressDisplay.show(state.localIp, state.port)
                     HostNames.resolve(lifecycleScope, state.ip, preferredHost) { host ->
                         if (serverState == state) {
-                            binding.tvStatus.text = "Client connected: $host"
+                            binding.tvStatus.text = clientStatusText(host, state.format)
                         }
                     }
                 }
