@@ -230,21 +230,23 @@ key toggles between playing and stopped, using MPD's own state. TV remotes
 deliver the buttons as ordinary key events to the focused window, so the main
 screen handles them directly; an Android media session and a media-button
 broadcast receiver are kept active as the background and Bluetooth fallback.
-The session holds audio focus while the server runs, which is what makes the TV
-treat it as the active media target for the play/pause, stop, and skip keys.
-Media buttons are delivered straight to the session callbacks rather than
-through an intermediate broadcast PendingIntent. Each press is forwarded once
+The media session deliberately does not request audio focus, so it never pauses
+or competes with another player such as Kodi. Each press is forwarded once
 even if more than one of these paths sees it. The commands are only sent while
 the server runs, because that is when the configured MPD output is enabled.
 
-Some TV firmwares deliver the remote's transport keys only to whichever window
-is on screen instead of routing them through the media session. For those TVs,
-enable the optional **PulseMPD remote control** accessibility service
+A full-screen app like Kodi receives remote transport keys first and may
+consume them itself. To make PulseMPD take those keys while it is in the
+background, enable the **PulseMPD remote control** accessibility service
 (**Settings → Accessibility**, wording varies by vendor; on Google TV it may be
 under **System → Accessibility**). While enabled, it consumes only transport
 media keys, and only while the server is running and PulseMPD is in the
 background; all other keys pass through to other apps. The accessibility
-service does not start the server on its own.
+service does not start the server on its own. If the service is still listed as
+enabled on the TV but keys continue to reach the foreground app after an app
+update, turn the service off and on again (or reboot the TV) so the system
+rebinds it; `adb logcat -s RemoteKeyService RemoteKey` shows whether it bound
+and which remote keys were handled.
 
 If a sideloaded build hides or restricts that toggle, the service can also be
 enabled over adb:

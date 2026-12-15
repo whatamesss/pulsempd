@@ -2,6 +2,7 @@ package com.whatamesss.pulsempd.service
 
 import android.content.Context
 import android.content.Intent
+import android.media.AudioManager
 import android.media.session.MediaSession
 import android.os.Looper
 import android.view.KeyEvent
@@ -14,6 +15,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -130,6 +132,25 @@ class MpdMediaSessionTest {
 
                 assertTrue(callbacks.onMediaButtonEvent(upIntent))
                 mpd.awaitCommand("stop")
+            } finally {
+                session.release()
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun activationDoesNotRequestAudioFocus() {
+        FakeMpdServer().use { mpd ->
+            val context = ApplicationProvider.getApplicationContext<Context>()
+            MpdPreferences.save(context, MpdPreferences.Config("127.0.0.1", mpd.port, "Android"))
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+            val session = MpdMediaSession(context, scope)
+            try {
+                session.activate()
+                idleMain()
+                val audioManager = context.getSystemService(AudioManager::class.java)
+                assertNull(shadowOf(audioManager).lastAudioFocusRequest)
             } finally {
                 session.release()
                 scope.cancel()

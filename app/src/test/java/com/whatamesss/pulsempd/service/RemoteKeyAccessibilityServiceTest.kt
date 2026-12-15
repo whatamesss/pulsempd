@@ -32,6 +32,21 @@ class RemoteKeyAccessibilityServiceTest {
     }
 
     @Test
+    fun forwardsChannelKeysWhileServerRunsInBackground() {
+        withRunningServer { service, mpd ->
+            service.uiVisible = false
+            val remote = accessibilityService()
+            val channelUp = keyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_CHANNEL_UP, 500)
+            val channelDown = keyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_CHANNEL_DOWN, 600)
+
+            assertTrue(remote.onKeyEvent(channelUp))
+            mpd.awaitCommand("next")
+            assertTrue(remote.onKeyEvent(channelDown))
+            mpd.awaitCommand("previous")
+        }
+    }
+
+    @Test
     fun accessibilityPlayPauseKeyTogglesPlaybackInBackground() {
         withRunningServer { service, mpd ->
             service.uiVisible = false

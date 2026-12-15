@@ -3,9 +3,6 @@ package com.whatamesss.pulsempd.service
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
-import android.media.AudioAttributes
-import android.media.AudioFocusRequest
-import android.media.AudioManager
 import android.media.MediaMetadata
 import android.media.session.MediaSession
 import android.media.session.PlaybackState
@@ -138,9 +135,6 @@ class MpdMediaSession(
         setPlaybackState(playbackState(PlaybackState.STATE_NONE))
     }
 
-    private val audioManager = context.getSystemService(AudioManager::class.java)
-    private var focusRequest: AudioFocusRequest? = null
-
     /** Last state advertised to the system, used by the play/stop toggle. */
     private var currentPlaybackState = PlaybackState.STATE_NONE
 
@@ -154,10 +148,11 @@ class MpdMediaSession(
         val config = MpdPreferences.load(context)
         if (!config.isConfigured) return@onMain
 
-        // Audio focus is what makes the system treat this as the active media
-        // session, so the remote's stop/skip keys are routed here instead of to
-        // whatever was playing before.
-        requestFocus()
+        // Do not request audio focus here: this session only forwards MPD
+        // commands. Claiming focus made the app compete with (and pause) the
+        // TV's other players such as Kodi, without affecting media-button
+        // routing. The accessibility key filter is what takes keys before a
+        // foreground app like Kodi can consume them.
         session.isActive = true
         Log.i(TAG, "media session active for background remote")
         // The server only enables the MPD output when it is ready to receive
@@ -171,13 +166,11 @@ class MpdMediaSession(
         stateJob = null
         session.isActive = false
         setState(PlaybackState.STATE_NONE)
-        abandonFocus()
     }
 
     fun release() = onMain {
         stateJob?.cancel()
         stateJob = null
-        abandonFocus()
         session.release()
     }
 
@@ -207,30 +200,6 @@ class MpdMediaSession(
         !uiVisible &&
             (command == MpdPlayback.Command.STOP || command == MpdPlayback.Command.PAUSE) &&
             backgroundHiddenAt?.let { clock() - it < BACKGROUND_TRANSITION_MS } == true
-
-    private fun requestFocus() {
-        if (focusRequest != null) return
-        val manager = audioManager ?: return
-        val request = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
-            .setAudioAttributes(
-                AudioAttributes.Builder()
-                    .setUsage(AudioAttributes.USAGE_MEDIA)
-                    .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
-                    .build()
-            )
-            .setOnAudioFocusChangeListener { change ->
-                Log.i(TAG, "audio focus changed: $change")
-            }
-            .build()
-        focusRequest = request
-        Log.i(TAG, "requested audio focus: ${manager.requestAudioFocus(request)}")
-    }
-
-    private fun abandonFocus() {
-        val request = focusRequest ?: return
-        focusRequest = null
-        audioManager?.abandonAudioFocusRequest(request)
-    }
 
     /**
      * Runs one transport command. The advertised playback state is updated up
