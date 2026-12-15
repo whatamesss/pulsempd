@@ -227,6 +227,19 @@ media keys, and only while the server is running and PulseMPD is in the
 background; all other keys pass through to other apps. The accessibility
 service does not start the server on its own.
 
+If a sideloaded build hides or restricts that toggle, the service can also be
+enabled over adb:
+
+```bash
+adb shell settings put secure enabled_accessibility_services \
+  com.whatamesss.pulsempd/com.whatamesss.pulsempd.service.RemoteKeyAccessibilityService
+adb shell settings put secure accessibility_enabled 1
+```
+
+That command replaces any other enabled accessibility services. Check
+`adb shell settings get secure enabled_accessibility_services` first and
+preserve existing entries, which are colon-separated.
+
 ### On-screen controls
 
 The main screen also has a large transport panel on the left: a combined
