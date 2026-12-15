@@ -115,6 +115,29 @@ class MpdMediaSessionTest {
     }
 
     @Test
+    fun mediaButtonPlayPauseHandlesUpOnlyEventInBackground() {
+        FakeMpdServer().use { mpd ->
+            val context = ApplicationProvider.getApplicationContext<Context>()
+            MpdPreferences.save(context, MpdPreferences.Config("127.0.0.1", mpd.port, "Android"))
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+            val session = MpdMediaSession(context, scope)
+            try {
+                session.activate()
+                idleMain()
+                val callbacks = callbacks(session)
+                val up = KeyEvent(8_500, 8_550, KeyEvent.ACTION_UP, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, 0)
+                val upIntent = Intent(Intent.ACTION_MEDIA_BUTTON).putExtra(Intent.EXTRA_KEY_EVENT, up)
+
+                assertTrue(callbacks.onMediaButtonEvent(upIntent))
+                mpd.awaitCommand("stop")
+            } finally {
+                session.release()
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
     fun activationMayBeRequestedFromABackgroundThread() {
         FakeMpdServer().use { mpd ->
             val context = ApplicationProvider.getApplicationContext<Context>()

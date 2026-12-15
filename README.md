@@ -210,13 +210,14 @@ accepted: skip, step, fast-forward/rewind, and the channel buttons all map to
 next/previous. Many remotes send the same play/pause key for both buttons; that
 key toggles between playing and stopped, using MPD's own state. TV remotes
 deliver the buttons as ordinary key events to the focused window, so the main
-screen handles them directly; an Android media session and media-button
+screen handles them directly; an Android media session and a media-button
 broadcast receiver are kept active as the background and Bluetooth fallback.
 The session holds audio focus while the server runs, which is what makes the TV
 treat it as the active media target for the play/pause, stop, and skip keys.
-Each press is forwarded once even if more than one of these paths sees it. The
-commands are only sent while the server runs, because that is when the
-configured MPD output is enabled.
+Media buttons are delivered straight to the session callbacks rather than
+through an intermediate broadcast PendingIntent. Each press is forwarded once
+even if more than one of these paths sees it. The commands are only sent while
+the server runs, because that is when the configured MPD output is enabled.
 
 Some TV firmwares deliver the remote's transport keys only to whichever window
 is on screen instead of routing them through the media session. For those TVs,
@@ -239,6 +240,17 @@ adb shell settings put secure accessibility_enabled 1
 That command replaces any other enabled accessibility services. Check
 `adb shell settings get secure enabled_accessibility_services` first and
 preserve existing entries, which are colon-separated.
+
+The accessibility toggle is owned by Android Settings; PulseMPD never writes or
+locks that setting. If the TV's Settings switch will not turn it back off after
+an adb update or reboot, the service can be removed over adb too. Check the
+current value first and preserve any other enabled services; if PulseMPD is the
+only one, clear it with:
+
+```bash
+adb shell settings delete secure enabled_accessibility_services
+adb shell settings put secure accessibility_enabled 0
+```
 
 ### On-screen controls
 

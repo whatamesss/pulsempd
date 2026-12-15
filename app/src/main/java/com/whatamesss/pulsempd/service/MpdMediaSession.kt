@@ -79,6 +79,11 @@ class MpdMediaSession(
          * handled whether or not the screen is visible. Shared handling also
          * covers remotes that send only the up event and keeps the same press
          * from being sent again by the accessibility or broadcast fallbacks.
+         *
+         * Do not install a mediaButtonReceiver PendingIntent on the session:
+         * the platform fills the button KeyEvent into that PendingIntent with
+         * a fill-in intent, which an immutable PendingIntent drops. Letting the
+         * session callbacks receive the event directly avoids that route.
          */
         override fun onMediaButtonEvent(mediaButtonIntent: Intent): Boolean {
             val event = IntentCompat.getParcelableExtra(
@@ -127,15 +132,6 @@ class MpdMediaSession(
                 context,
                 0,
                 Intent(context, MainActivity::class.java),
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-            )
-        )
-        setMediaButtonReceiver(
-            PendingIntent.getBroadcast(
-                context,
-                0,
-                Intent(context, RemoteButtonReceiver::class.java)
-                    .setAction(Intent.ACTION_MEDIA_BUTTON),
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
             )
         )
