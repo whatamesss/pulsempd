@@ -36,7 +36,7 @@ An Android app that runs a PulseAudio native protocol server on your phone or ta
 
 ## Screenshot
 
-<img src="docs/screenshots/pulseaudio-mpd.png" width="720" alt="The main screen on Android TV: status and address card, port, MPD server and output fields, audio buffer field, Dark switch, Start at boot checkbox, and Start Server button">
+<img src="docs/screenshots/pulsempd.png" width="720" alt="The main screen on Android TV: PULSEAUDIO STATUS showing Client: mpd 16:44.1k and LOCAL ADDRESS, NOW PLAYING line, MPD Control Play/Stop, Prev/Next, port, MPD server and output fields, audio buffer field, Dark switch, Start at boot checkbox, and the Stop button">
 
 ## How it works
 
