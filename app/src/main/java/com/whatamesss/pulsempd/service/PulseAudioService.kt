@@ -158,7 +158,12 @@ class PulseAudioService : LifecycleService() {
      * Stop (or shutdown) ends playback.
      */
     override fun onTaskRemoved(rootIntent: Intent?) {
-        Log.i(TAG, "Task removed; keeping the server and MPD running")
+        if (ServerRunState.isWanted(this)) {
+            Log.i(TAG, "Task removed; keeping the server and MPD running")
+        } else {
+            Log.i(TAG, "Task removed with server stopped; exiting")
+            stopServerInternal()
+        }
     }
 
     private fun registerShutdownReceiver() {

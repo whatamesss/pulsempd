@@ -82,6 +82,10 @@ partial wake lock, which keeps the CPU awake with the display off. It does not
 turn on or hold Wi-Fi. If Android kills the process anyway, the sticky service
 restarts and resumes listening on the saved port.
 
+Pressing Back while the server runs leaves the task in the background so
+playback continues. When the server is stopped, Back exits the app and removes
+its task instead of leaving it running in the background.
+
 Android TV adds its own energy saver and app killer on top of Android's battery
 optimisation. On Google TV, open **Settings → Apps → Special app access →
 Energy optimization** (wording varies by vendor), choose PulseMPD, and allow it

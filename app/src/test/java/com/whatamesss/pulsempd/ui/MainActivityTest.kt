@@ -368,6 +368,30 @@ class MainActivityTest {
     }
 
     @Test
+    fun backLeavesTaskInBackgroundWhileServerIsActive() {
+        val activity = Robolectric.buildActivity(MainActivity::class.java).setup().get()
+        invokeOnStateChanged(activity, ServerState.Running(port = 4713, ip = "127.0.0.1"))
+        idleMain()
+
+        activity.onBackPressedDispatcher.onBackPressed()
+        idleMain()
+
+        assertFalse(activity.isFinishing)
+    }
+
+    @Test
+    fun backExitsAndRemovesTaskWhenServerIsStopped() {
+        val activity = Robolectric.buildActivity(MainActivity::class.java).setup().get()
+        invokeOnStateChanged(activity, ServerState.Idle)
+        idleMain()
+
+        activity.onBackPressedDispatcher.onBackPressed()
+        idleMain()
+
+        assertTrue(activity.isFinishing)
+    }
+
+    @Test
     fun mediaKeysAreConsumedWhileTheActivityIsOnScreen() {
         val activity = Robolectric.buildActivity(MainActivity::class.java).setup().get()
 

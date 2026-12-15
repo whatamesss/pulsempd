@@ -212,6 +212,27 @@ class PulseAudioServiceTest {
     }
 
     @Test
+    fun taskRemovedKeepsRunningWhenServerWasStarted() {
+        val service = Robolectric.buildService(PulseAudioService::class.java).create().get()
+        service.startServer(0)
+        Thread.sleep(100)
+        try {
+            service.onTaskRemoved(Intent())
+            assertTrue(service.state is ServerState.Starting || service.state is ServerState.Running)
+        } finally {
+            service.stopServer()
+        }
+    }
+
+    @Test
+    fun taskRemovedStopsServiceWhenServerIsStopped() {
+        val service = Robolectric.buildService(PulseAudioService::class.java).create().get()
+        service.onTaskRemoved(Intent())
+        assertTrue(service.state is ServerState.Idle)
+        assertTrue(shadowOf(service).isStoppedBySelf)
+    }
+
+    @Test
     fun staleMpdOutputIsDisabledWhenTheServiceIsCreated() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         FakeMpdServer().use { mpd ->

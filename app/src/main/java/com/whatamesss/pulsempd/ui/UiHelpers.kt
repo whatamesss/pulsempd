@@ -10,7 +10,10 @@ import android.os.Build
 import android.os.PowerManager
 import android.provider.Settings
 import android.util.Log
+import androidx.activity.OnBackPressedCallback
+import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
+import com.whatamesss.pulsempd.service.ServerState
 
 private const val TAG = "UiHelpers"
 
@@ -45,3 +48,30 @@ internal fun requestIgnoreBatteryOptimizations(activity: Activity): Boolean {
         }
         .isSuccess
 }
+
+/**
+ * Back leaves a running server in the background, but exits and removes the
+ * task when the server is stopped so the app does not linger in the recents.
+ */
+internal fun installBackBehavior(
+    activity: AppCompatActivity,
+    serverActive: () -> Boolean,
+) {
+    activity.onBackPressedDispatcher.addCallback(
+        activity,
+        object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                if (serverActive()) {
+                    activity.moveTaskToBack(true)
+                } else {
+                    activity.finishAndRemoveTask()
+                }
+            }
+        },
+    )
+}
+
+internal fun ServerState.isServerActive(): Boolean =
+    this is ServerState.Starting ||
+        this is ServerState.Running ||
+        this is ServerState.ClientConnected
