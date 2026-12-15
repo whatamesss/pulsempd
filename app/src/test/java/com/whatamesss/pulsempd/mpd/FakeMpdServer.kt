@@ -15,6 +15,9 @@ class FakeMpdServer(private val failFirstOutputs: Boolean = false) : AutoCloseab
     private val server = ServerSocket(0)
     val port: Int get() = server.localPort
     val commands = CopyOnWriteArrayList<String>()
+
+    @Volatile
+    var playbackState: String = "play"
     private val worker = thread(isDaemon = true) {
         var connections = 0
         while (!server.isClosed) {
@@ -64,7 +67,7 @@ class FakeMpdServer(private val failFirstOutputs: Boolean = false) : AutoCloseab
                 "OK\n"
         line.startsWith("enableoutput") || line.startsWith("disableoutput") -> "OK\n"
         line in TRANSPORT_COMMANDS -> "OK\n"
-        line == "status" -> "state: play\nOK\n"
+        line == "status" -> "state: $playbackState\nOK\n"
         line == "currentsong" -> "Title: Song\nArtist: Artist\nOK\n"
         else -> null
     }

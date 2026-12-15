@@ -3,6 +3,9 @@ package com.whatamesss.pulsempd.service
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.media.AudioAttributes
+import android.media.AudioFocusRequest
+import android.media.AudioManager
 import android.media.MediaMetadata
 import android.media.session.MediaSession
 import android.media.session.PlaybackState
@@ -138,6 +141,9 @@ class MpdMediaSession(
     /** Last state advertised to the system, used by the play/stop toggle. */
     private var currentPlaybackState = PlaybackState.STATE_NONE
 
+    private val audioManager = context.getSystemService(AudioManager::class.java)
+    private var focusRequest: AudioFocusRequest? = null
+
     /** Session token for the foreground notification's media style. */
     val sessionToken get() = session.sessionToken
 
@@ -148,16 +154,10 @@ class MpdMediaSession(
         val config = MpdPreferences.load(context)
         if (!config.isConfigured) return@onMain
 
-        // Do not request audio focus here: this session only forwards MPD
-        // commands. Claiming focus made the app compete with (and pause) the
-        // TV's other players such as Kodi, without affecting media-button
-        // routing. The accessibility key filter is what takes keys before a
-        // foreground app like Kodi can consume them.
         session.isActive = true
         Log.i(TAG, "media session active for background remote")
-        // The server only enables the MPD output when it is ready to receive
-        // audio, so assume playback until MPD reports otherwise.
-        setState(PlaybackState.STATE_PLAYING)
+        // The poll runs immediately and requests audio focus only once MPD
+        // actually reports playback, so an idle server never silences Kodi.
         startStatePolling(config)
     }
 
@@ -171,6 +171,7 @@ class MpdMediaSession(
     fun release() = onMain {
         stateJob?.cancel()
         stateJob = null
+        abandonFocus()
         session.release()
     }
 
@@ -221,6 +222,39 @@ class MpdMediaSession(
     private fun setState(state: Int) {
         currentPlaybackState = state
         session.setPlaybackState(playbackState(state))
+        updateAudioFocus(state == PlaybackState.STATE_PLAYING)
+    }
+
+    /**
+     * Holds media audio focus only while MPD is actually playing, so Kodi and
+     * other TV apps pause their playback/navigation audio instead of mixing
+     * with the music. Focus is abandoned again as soon as playback stops.
+     */
+    private fun updateAudioFocus(playing: Boolean) {
+        if (!playing) {
+            abandonFocus()
+        } else if (focusRequest == null) {
+            val manager = audioManager ?: return
+            val request = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
+                .setAudioAttributes(
+                    AudioAttributes.Builder()
+                        .setUsage(AudioAttributes.USAGE_MEDIA)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+                        .build()
+                )
+                .setOnAudioFocusChangeListener { change ->
+                    Log.i(TAG, "audio focus changed: $change")
+                }
+                .build()
+            focusRequest = request
+            Log.i(TAG, "requested audio focus: ${manager.requestAudioFocus(request)}")
+        }
+    }
+
+    private fun abandonFocus() {
+        val request = focusRequest ?: return
+        focusRequest = null
+        audioManager?.abandonAudioFocusRequest(request)
     }
 
     private companion object {

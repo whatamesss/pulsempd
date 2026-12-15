@@ -8,6 +8,7 @@ import android.os.Looper
 import android.view.KeyEvent
 import androidx.test.core.app.ApplicationProvider
 import com.whatamesss.pulsempd.mpd.FakeMpdServer
+import com.whatamesss.pulsempd.mpd.MpdPlayback
 import com.whatamesss.pulsempd.mpd.MpdPreferences
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -15,6 +16,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -140,17 +142,26 @@ class MpdMediaSessionTest {
     }
 
     @Test
-    fun activationDoesNotRequestAudioFocus() {
+    fun requestsAudioFocusOnPlayAndAbandonsOnStop() {
         FakeMpdServer().use { mpd ->
             val context = ApplicationProvider.getApplicationContext<Context>()
             MpdPreferences.save(context, MpdPreferences.Config("127.0.0.1", mpd.port, "Android"))
+            val audioManager = context.getSystemService(AudioManager::class.java)
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
             val session = MpdMediaSession(context, scope)
             try {
+                mpd.playbackState = "stop"
                 session.activate()
                 idleMain()
-                val audioManager = context.getSystemService(AudioManager::class.java)
                 assertNull(shadowOf(audioManager).lastAudioFocusRequest)
+
+                session.dispatch(MpdPlayback.Command.PLAY)
+                idleMain()
+                assertNotNull(shadowOf(audioManager).lastAudioFocusRequest)
+
+                session.dispatch(MpdPlayback.Command.STOP)
+                idleMain()
+                assertNotNull(shadowOf(audioManager).lastAbandonedAudioFocusRequest)
             } finally {
                 session.release()
                 scope.cancel()

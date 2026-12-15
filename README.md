@@ -230,8 +230,9 @@ key toggles between playing and stopped, using MPD's own state. TV remotes
 deliver the buttons as ordinary key events to the focused window, so the main
 screen handles them directly; an Android media session and a media-button
 broadcast receiver are kept active as the background and Bluetooth fallback.
-The media session deliberately does not request audio focus, so it never pauses
-or competes with another player such as Kodi. Each press is forwarded once
+While MPD is playing, the media session holds media audio focus so the TV
+silences or pauses Kodi instead of mixing Kodi's navigation sounds with the
+music; focus is released when MPD stops or pauses. Each press is forwarded once
 even if more than one of these paths sees it. The commands are only sent while
 the server runs, because that is when the configured MPD output is enabled.
 
