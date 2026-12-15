@@ -94,7 +94,6 @@ class MainActivity : AppCompatActivity() {
         // recreation so an in-progress edit keeps focus.
         if (savedInstanceState == null) {
             binding.btnToggle.requestFocus()
-            binding.root.post { binding.root.scrollTo(0, 0) }
         }
 
         // Load saved port and populate the field
