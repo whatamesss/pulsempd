@@ -4,6 +4,7 @@
     <color name="card_background">#FFFFFF</color>
     <color name="text_primary">#1A1A1A</color>
     <color name="text_secondary">#757575</color>
+    <color name="playback_caption">#CCCCCC</color>
     <color name="accent">#1565C0</color>
     <!-- Material3 seeds -->
     <color name="colorPrimary">#1565C0</color>

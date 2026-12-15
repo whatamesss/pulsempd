@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.ServiceConnection
 import android.content.pm.PackageManager
+import android.content.res.Configuration
 import android.os.Bundle
 import android.os.IBinder
 import android.util.Log
@@ -15,6 +16,7 @@ import androidx.appcompat.app.AppCompatDelegate
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
+import androidx.core.view.doOnLayout
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import com.whatamesss.pulsempd.R
@@ -94,6 +96,12 @@ class MainActivity : AppCompatActivity() {
         // recreation so an in-progress edit keeps focus.
         if (savedInstanceState == null) {
             binding.btnToggle.requestFocus()
+            // On a TV the focused Start/Stop button can scroll the short
+            // landscape screen down past the top; keep the first view at the
+            // top so Now Playing stays on screen at launch.
+            if (resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE) {
+                binding.root.doOnLayout { it.scrollTo(0, 0) }
+            }
         }
 
         // Load saved port and populate the field
