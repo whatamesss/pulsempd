@@ -13,14 +13,14 @@ fun stylePlaybackButton(button: Button) {
     val label = "MPD Control"
     button.text = SpannableString("$label\nPlay / Stop").apply {
         setSpan(
-            RelativeSizeSpan(0.8f),
+            RelativeSizeSpan(0.65f),
             0,
             label.length,
             Spanned.SPAN_EXCLUSIVE_EXCLUSIVE,
         )
         setSpan(
             ForegroundColorSpan(
-                ContextCompat.getColor(button.context, R.color.playback_caption)
+                ContextCompat.getColor(button.context, R.color.text_secondary)
             ),
             0,
             label.length,
