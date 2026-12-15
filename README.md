@@ -83,10 +83,10 @@ turn on or hold Wi-Fi. If Android kills the process anyway, the sticky service
 restarts and resumes listening on the saved port.
 
 Android TV adds its own energy saver and app killer on top of Android's battery
-optimisation. Whitelist PulseMPD in the TV settings (usually **Settings →
-Apps → PulseMPD → Energy optimisation → Unrestricted**) and disable the TV's
-auto power-off if the server must keep running with the display off. An app
-cannot override a vendor force-stop.
+optimisation. On Google TV, open **Settings → Apps → Special app access →
+Energy optimization** (wording varies by vendor), choose PulseMPD, and allow it
+to run unrestricted. Also disable the TV's auto power-off if the server must
+keep running with the display off. An app cannot override a vendor force-stop.
 
 If MPD is configured, its output is enabled only after the server socket is
 listening, and the app keeps retrying for up to five minutes because the
