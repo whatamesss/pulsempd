@@ -76,17 +76,27 @@ class MainActivityTest {
 
     @Test
     fun connectedClientFormatIsShownRightAfterName() {
-        assertEquals("Client: mpd 44.1kHz", clientStatusText("mpd", "44.1kHz"))
-        assertEquals("Client: mpd", clientStatusText("mpd", ""))
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        assertEquals("Client: mpd 16:44.1k", clientStatusText(context, "mpd", "16:44.1k").toString())
+        assertEquals("Client: mpd", clientStatusText(context, "mpd", "").toString())
 
         val activity = Robolectric.buildActivity(MainActivity::class.java).setup().get()
         invokeOnStateChanged(
             activity,
-            ServerState.ClientConnected("127.0.0.1", "127.0.0.1", 4713, "44.1kHz")
+            ServerState.ClientConnected("127.0.0.1", "127.0.0.1", 4713, "16:44.1k")
         )
         idleMain()
-        val status = activity.view<TextView>(R.id.tvStatus).text.toString()
-        assertTrue(status.contains(" 44.1kHz"))
+        val status = activity.view<TextView>(R.id.tvStatus).text
+        assertTrue(status.toString().contains(" 16:44.1k"))
+        val span = (status as android.text.Spanned).getSpans(
+            0,
+            status.length,
+            android.text.style.ForegroundColorSpan::class.java
+        ).single()
+        assertEquals(
+            androidx.core.content.ContextCompat.getColor(context, R.color.text_secondary),
+            span.foregroundColor
+        )
     }
 
     @Test

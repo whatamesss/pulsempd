@@ -58,7 +58,7 @@ class PulseClientHandler(
      * streams, which the tunnel cannot always survive.
      */
     private val sinkRate: Int = PAConst.SAMPLE_RATE,
-    /** Receives a compact sample-rate label such as `44.1kHz`. */
+    /** Receives a compact bits/rate label such as `16:44.1k`. */
     private val onFormat: (String) -> Unit = {},
 ) {
     private val input  = BufferedInputStream(socket.getInputStream())
@@ -347,7 +347,7 @@ class PulseClientHandler(
         // Periodically send REQUEST frames to solicit more audio from client
         startPlaybackRequestLoop(chanId)
 
-        onFormat(audioFormatSummary(actualRate))
+        onFormat(audioFormatSummary(actualFormat, actualRate))
         onStatus("Playing ${formatName(actualFormat)} ${actualRate}Hz ${channels}ch")
     }
 
