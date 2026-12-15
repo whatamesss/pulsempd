@@ -14,11 +14,29 @@ fun alignLandscapeLaunch(scrollView: ScrollView, nowPlaying: View, focusTarget: 
     scrollView.doOnLayout {
         scrollView.post {
             if (nowPlaying.visibility != View.VISIBLE) return@post
-            // Requesting focus can scroll to Start/Stop; reset immediately so
-            // the Now Playing row stays at the top. If the page fits on screen
-            // scrollTo clamps to 0 and leaves the normal top position alone.
-            focusTarget.requestFocus()
-            scrollView.scrollTo(0, nowPlaying.top)
+            val content = scrollView.getChildAt(0) ?: return@post
+            if (content.height <= scrollView.height) return@post
+
+            val target = nowPlaying.top
+            val deficit = target + scrollView.height - content.height
+            if (deficit > 0) {
+                // The row cannot reach the top if the page bottoms out first.
+                // Add just enough scroll room below the content so the
+                // viewport can align Now Playing without clipping it.
+                content.setPadding(
+                    content.paddingLeft,
+                    content.paddingTop,
+                    content.paddingRight,
+                    content.paddingBottom + deficit,
+                )
+                content.doOnLayout {
+                    focusTarget.requestFocus()
+                    scrollView.scrollTo(0, target)
+                }
+            } else {
+                focusTarget.requestFocus()
+                scrollView.scrollTo(0, target)
+            }
         }
     }
 }

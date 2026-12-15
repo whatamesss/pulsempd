@@ -1,0 +1,39 @@
+package com.whatamesss.pulsempd.ui
+
+import android.content.Context
+import android.os.Looper
+import android.view.View
+import android.widget.ScrollView
+import androidx.test.core.app.ApplicationProvider
+import com.whatamesss.pulsempd.R
+import com.whatamesss.pulsempd.mpd.MpdPreferences
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(qualifiers = "w960dp-h540dp-land")
+class LandscapeLaunchTest {
+    @Test
+    fun opensWithNowPlayingAtTheTopOnShortLandscapeScreen() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        AppearancePreferences.setDark(context, false)
+        MpdPreferences.save(context, MpdPreferences.Config("mpd", 6600, "out"))
+        MpdPreferences.markDefaultsApplied(context)
+
+        val activity = Robolectric.buildActivity(MainActivity::class.java).setup().get()
+        shadowOf(Looper.getMainLooper()).idle()
+
+        val nowPlaying = activity.findViewById<View>(R.id.layoutNowPlaying)
+        val scrollView = nowPlaying.parent.parent as ScrollView
+        assertEquals(View.VISIBLE, nowPlaying.visibility)
+        assertTrue(nowPlaying.top > 0)
+        assertTrue(scrollView.getChildAt(0).height > scrollView.height)
+        assertEquals(nowPlaying.top, scrollView.scrollY)
+    }
+}
