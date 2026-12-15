@@ -279,7 +279,7 @@ class MainActivity : AppCompatActivity() {
                 }
                 is ServerState.Running -> {
                     binding.btnToggle.text = "Stop pulse audio server and disable mpd output"
-                    binding.tvStatus.text = "Listening — waiting for client"
+                    binding.tvStatus.text = CLIENT_NONE
                     addressDisplay.show(state.ip, state.port)
                 }
                 is ServerState.ClientConnected -> {

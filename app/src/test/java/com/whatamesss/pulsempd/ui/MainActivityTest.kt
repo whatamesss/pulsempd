@@ -62,10 +62,11 @@ class MainActivityTest {
         invokeOnStateChanged(activity, ServerState.Running(port = 4713, ip = "127.0.0.1"))
         idleMain()
         assertEquals("127.0.0.1:4713", activity.view<TextView>(R.id.tvAddress).text.toString())
+        assertEquals("Client: None", activity.view<TextView>(R.id.tvStatus).text.toString())
 
         invokeOnStateChanged(activity, ServerState.ClientConnected("127.0.0.1", "127.0.0.1", 4713))
         idleMain()
-        assertTrue(activity.view<TextView>(R.id.tvStatus).text.toString().contains("Client connected: 127.0.0.1"))
+        assertTrue(activity.view<TextView>(R.id.tvStatus).text.toString().contains("Client: 127.0.0.1"))
         assertEquals("127.0.0.1:4713", activity.view<TextView>(R.id.tvAddress).text.toString())
 
         invokeOnStateChanged(activity, ServerState.Error("boom"))
@@ -75,17 +76,17 @@ class MainActivityTest {
 
     @Test
     fun connectedClientFormatIsShownRightAfterName() {
-        assertEquals("Client connected: mpd@16:44.1", clientStatusText("mpd", "16:44.1"))
-        assertEquals("Client connected: mpd", clientStatusText("mpd", ""))
+        assertEquals("Client: mpd 44.1kHz", clientStatusText("mpd", "44.1kHz"))
+        assertEquals("Client: mpd", clientStatusText("mpd", ""))
 
         val activity = Robolectric.buildActivity(MainActivity::class.java).setup().get()
         invokeOnStateChanged(
             activity,
-            ServerState.ClientConnected("127.0.0.1", "127.0.0.1", 4713, "16:44.1")
+            ServerState.ClientConnected("127.0.0.1", "127.0.0.1", 4713, "44.1kHz")
         )
         idleMain()
         val status = activity.view<TextView>(R.id.tvStatus).text.toString()
-        assertTrue(status.contains("@16:44.1"))
+        assertTrue(status.contains(" 44.1kHz"))
     }
 
     @Test

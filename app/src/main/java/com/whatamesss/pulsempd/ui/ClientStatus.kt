@@ -1,9 +1,12 @@
 package com.whatamesss.pulsempd.ui
 
-/** Status line for a connected client, with a compact format suffix when known. */
+/** Status line for a connected client, with a compact rate suffix when known. */
 fun clientStatusText(host: String, format: String): String =
     if (format.isBlank()) {
-        "Client connected: $host"
+        "Client: $host"
     } else {
-        "Client connected: $host@$format"
+        "Client: $host $format"
     }
+
+/** Status line when the server is listening but no client is connected. */
+const val CLIENT_NONE = "Client: None"

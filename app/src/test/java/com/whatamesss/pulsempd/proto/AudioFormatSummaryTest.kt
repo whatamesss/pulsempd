@@ -5,11 +5,11 @@ import org.junit.Test
 
 class AudioFormatSummaryTest {
     @Test
-    fun summarizesBitDepthAndRateInKhz() {
-        assertEquals("16:44.1", audioFormatSummary(PASampleFormat.S16LE, 44_100))
-        assertEquals("16:48", audioFormatSummary(PASampleFormat.S16LE, 48_000))
-        assertEquals("24:48", audioFormatSummary(PASampleFormat.S24_32LE, 48_000))
-        assertEquals("32:96", audioFormatSummary(PASampleFormat.FLOAT32LE, 96_000))
-        assertEquals("16:22.05", audioFormatSummary(PASampleFormat.S16BE, 22_050))
+    fun summarizesRateInKhz() {
+        assertEquals("44.1kHz", audioFormatSummary(44_100))
+        assertEquals("48kHz", audioFormatSummary(48_000))
+        assertEquals("48kHz", audioFormatSummary(48_000))
+        assertEquals("96kHz", audioFormatSummary(96_000))
+        assertEquals("22.05kHz", audioFormatSummary(22_050))
     }
 }

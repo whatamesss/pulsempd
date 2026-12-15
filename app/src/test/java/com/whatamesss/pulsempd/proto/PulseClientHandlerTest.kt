@@ -285,7 +285,7 @@ class PulseClientHandlerTest {
             val deleteReply = TagStructReader(h.readCommandFrame().payload)
             assertEquals(PACommand.REPLY.toLong(), deleteReply.readU32())
             assertEquals(41L, deleteReply.readU32())
-            assertTrue(h.awaitFormat("16:44.1"))
+            assertTrue(h.awaitFormat("44.1kHz"))
         }
     }
 
