@@ -12,6 +12,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -72,12 +73,40 @@ class MpdMediaSessionTest {
                 session.activate()
                 idleMain()
                 val callbacks = callbacks(session)
-                val event = KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MEDIA_NEXT)
+                val event = KeyEvent(9_000, 9_000, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MEDIA_NEXT, 0)
                 val intent = Intent(Intent.ACTION_MEDIA_BUTTON)
                     .putExtra(Intent.EXTRA_KEY_EVENT, event)
 
                 assertTrue(callbacks.onMediaButtonEvent(intent))
                 mpd.awaitCommand("next")
+            } finally {
+                session.release()
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun mediaButtonPlayPauseTogglesOnceForDownAndUp() {
+        FakeMpdServer().use { mpd ->
+            val context = ApplicationProvider.getApplicationContext<Context>()
+            MpdPreferences.save(context, MpdPreferences.Config("127.0.0.1", mpd.port, "Android"))
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+            val session = MpdMediaSession(context, scope)
+            try {
+                session.activate()
+                idleMain()
+                val callbacks = callbacks(session)
+                val down = KeyEvent(7_000, 7_000, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, 0)
+                val up = KeyEvent(7_000, 7_050, KeyEvent.ACTION_UP, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, 0)
+                val downIntent = Intent(Intent.ACTION_MEDIA_BUTTON).putExtra(Intent.EXTRA_KEY_EVENT, down)
+                val upIntent = Intent(Intent.ACTION_MEDIA_BUTTON).putExtra(Intent.EXTRA_KEY_EVENT, up)
+
+                assertTrue(callbacks.onMediaButtonEvent(downIntent))
+                mpd.awaitCommand("stop")
+                assertTrue(callbacks.onMediaButtonEvent(upIntent))
+                Thread.sleep(150)
+                assertEquals(1, mpd.commands.count { it == "stop" })
             } finally {
                 session.release()
                 scope.cancel()

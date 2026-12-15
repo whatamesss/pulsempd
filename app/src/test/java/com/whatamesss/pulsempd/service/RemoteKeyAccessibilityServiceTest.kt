@@ -1,10 +1,12 @@
 package com.whatamesss.pulsempd.service
 
 import android.content.Context
+import android.content.Intent
 import android.view.KeyEvent
 import androidx.test.core.app.ApplicationProvider
 import com.whatamesss.pulsempd.mpd.FakeMpdServer
 import com.whatamesss.pulsempd.mpd.MpdPreferences
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -20,8 +22,8 @@ class RemoteKeyAccessibilityServiceTest {
         withRunningServer { service, mpd ->
             service.uiVisible = false
             val remote = accessibilityService()
-            val down = KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MEDIA_NEXT)
-            val up = KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_MEDIA_NEXT)
+            val down = keyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MEDIA_NEXT, 100)
+            val up = keyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_MEDIA_NEXT, 150, 100)
 
             assertTrue(remote.onKeyEvent(down))
             mpd.awaitCommand("next")
@@ -30,11 +32,91 @@ class RemoteKeyAccessibilityServiceTest {
     }
 
     @Test
+    fun accessibilityPlayPauseKeyTogglesPlaybackInBackground() {
+        withRunningServer { service, mpd ->
+            service.uiVisible = false
+            val remote = accessibilityService()
+            val down = keyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, 1_000)
+            val up = keyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, 1_050, 1_000)
+
+            assertTrue(remote.onKeyEvent(down))
+            mpd.awaitCommand("stop")
+            assertTrue(remote.onKeyEvent(up))
+            Thread.sleep(150)
+            assertEquals(1, mpd.commands.count { it == "stop" })
+        }
+    }
+
+    @Test
+    fun accessibilityHandlesUpOnlyPlayPauseKey() {
+        withRunningServer { service, mpd ->
+            service.uiVisible = false
+            val remote = accessibilityService()
+            val up = keyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, 2_000)
+
+            assertTrue(remote.onKeyEvent(up))
+            mpd.awaitCommand("stop")
+        }
+    }
+
+    @Test
+    fun sameKeyFromAccessibilityAndBroadcastIsSentOnce() {
+        withRunningServer { service, mpd ->
+            service.uiVisible = false
+            val remote = accessibilityService()
+            val down = keyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, 3_000)
+            val intent = Intent(Intent.ACTION_MEDIA_BUTTON)
+                .putExtra(Intent.EXTRA_KEY_EVENT, down)
+
+            assertTrue(remote.onKeyEvent(down))
+            RemoteButtonReceiver().onReceive(service, intent)
+            mpd.awaitCommand("stop")
+            Thread.sleep(150)
+            assertEquals(1, mpd.commands.count { it == "stop" })
+        }
+    }
+
+    @Test
+    fun repeatedDownWithoutUpStillTogglesEveryPress() {
+        withRunningServer { service, mpd ->
+            service.uiVisible = false
+            val remote = accessibilityService()
+
+            assertTrue(remote.onKeyEvent(
+                keyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, 4_000)
+            ))
+            mpd.awaitCommand("stop")
+            assertTrue(remote.onKeyEvent(
+                keyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, 5_000)
+            ))
+            val deadline = System.currentTimeMillis() + 5_000
+            while (System.currentTimeMillis() < deadline && mpd.commands.count { it == "stop" } < 2) {
+                Thread.sleep(20)
+            }
+            assertEquals(2, mpd.commands.count { it == "stop" })
+        }
+    }
+
+    @Test
+    fun mediaButtonBroadcastFallbackForwardsTransportKeys() {
+        withRunningServer { service, mpd ->
+            service.uiVisible = false
+            val down = keyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, 6_000)
+            val intent = Intent(Intent.ACTION_MEDIA_BUTTON)
+                .putExtra(Intent.EXTRA_KEY_EVENT, down)
+
+            RemoteButtonReceiver().onReceive(service, intent)
+
+            mpd.awaitCommand("stop")
+        }
+    }
+
+    @Test
     fun leavesKeysToTheActivityWhileScreenIsVisible() {
         withRunningServer { service, _ ->
             service.uiVisible = true
             val remote = accessibilityService()
-            val down = KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MEDIA_PLAY)
+            val down = keyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MEDIA_PLAY, 7_000)
 
             assertFalse(remote.onKeyEvent(down))
         }
@@ -45,7 +127,7 @@ class RemoteKeyAccessibilityServiceTest {
         withRunningServer { service, _ ->
             service.stopServer()
             val remote = accessibilityService()
-            val down = KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MEDIA_PLAY)
+            val down = keyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MEDIA_PLAY, 7_000)
 
             assertFalse(remote.onKeyEvent(down))
         }
@@ -56,7 +138,7 @@ class RemoteKeyAccessibilityServiceTest {
         withRunningServer { service, _ ->
             service.uiVisible = false
             val remote = accessibilityService()
-            val down = KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_CENTER)
+            val down = keyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_CENTER, 8_000)
 
             assertFalse(remote.onKeyEvent(down))
         }
@@ -90,4 +172,11 @@ class RemoteKeyAccessibilityServiceTest {
 
     private fun accessibilityService(): RemoteKeyAccessibilityService =
         Robolectric.buildService(RemoteKeyAccessibilityService::class.java).create().get()
+
+    private fun keyEvent(
+        action: Int,
+        keyCode: Int,
+        time: Long,
+        downTime: Long = time,
+    ): KeyEvent = KeyEvent(downTime, time, action, keyCode, 0)
 }

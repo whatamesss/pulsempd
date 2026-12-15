@@ -60,6 +60,16 @@
                 android:resource="@xml/accessibility_service_config" />
         </service>
 
+        <!-- Fallback for remotes/firmwares that broadcast media buttons instead
+             of routing them to the active MediaSession. -->
+        <receiver
+            android:name=".service.RemoteButtonReceiver"
+            android:exported="true">
+            <intent-filter android:priority="1000">
+                <action android:name="android.intent.action.MEDIA_BUTTON" />
+            </intent-filter>
+        </receiver>
+
         <!-- Boot start and update restart are protected broadcasts; only the
              system can send them. -->
         <receiver

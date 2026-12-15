@@ -85,6 +85,7 @@ class PulseAudioService : LifecycleService() {
     private val activeClient = AtomicReference<Socket?>(null)
     private val mpdOutput by lazy { MpdOutputController(this) }
     private lateinit var mediaSession: MpdMediaSession
+    private val mediaButtonReceiver = RemoteButtonReceiver()
     private var wakeLock: PowerManager.WakeLock? = null
 
     /**
@@ -111,6 +112,7 @@ class PulseAudioService : LifecycleService() {
         super.onCreate()
         createNotificationChannel()
         registerShutdownReceiver()
+        registerMediaButtonReceiver()
         mediaSession = MpdMediaSession(this, lifecycleScope)
         RemoteKeyDispatcher.register(this)
         // A previous process may have died without disabling the MPD output.
@@ -148,6 +150,7 @@ class PulseAudioService : LifecycleService() {
         // able to resume on the next sticky restart. Wait briefly for the MPD
         // disable because the process may not survive past onDestroy.
         unregisterShutdownReceiver()
+        unregisterMediaButtonReceiver()
         RemoteKeyDispatcher.unregister(this)
         stopServerInternal(awaitMpdDisable = true)
         mediaSession.release()
@@ -186,6 +189,29 @@ class PulseAudioService : LifecycleService() {
     private fun unregisterShutdownReceiver() {
         runCatching { unregisterReceiver(shutdownReceiver) }
             .onFailure { Log.w(TAG, "Shutdown receiver was not registered", it) }
+    }
+
+    /**
+     * While the service is alive, also listen for media button broadcasts.
+     * Some TV firmwares deliver the remote's play/pause key as a broadcast
+     * instead of routing it to the active media session or accessibility key
+     * filter.
+     */
+    private fun registerMediaButtonReceiver() {
+        val filter = IntentFilter(Intent.ACTION_MEDIA_BUTTON).apply { priority = 1000 }
+        runCatching {
+            ContextCompat.registerReceiver(
+                this,
+                mediaButtonReceiver,
+                filter,
+                ContextCompat.RECEIVER_EXPORTED,
+            )
+        }.onFailure { Log.w(TAG, "Could not register media button receiver", it) }
+    }
+
+    private fun unregisterMediaButtonReceiver() {
+        runCatching { unregisterReceiver(mediaButtonReceiver) }
+            .onFailure { Log.w(TAG, "Media button receiver was not registered", it) }
     }
 
     // ─── Server control ───────────────────────────────────────────────────────

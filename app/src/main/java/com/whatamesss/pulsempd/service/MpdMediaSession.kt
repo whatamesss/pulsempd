@@ -1,10 +1,12 @@
 package com.whatamesss.pulsempd.service
 
+import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.media.AudioAttributes
 import android.media.AudioFocusRequest
 import android.media.AudioManager
+import android.media.MediaMetadata
 import android.media.session.MediaSession
 import android.media.session.PlaybackState
 import android.os.Handler
@@ -24,6 +26,7 @@ import com.whatamesss.pulsempd.mpd.MpdClient
 import com.whatamesss.pulsempd.mpd.MpdPlayback
 import com.whatamesss.pulsempd.mpd.MpdPreferences
 import com.whatamesss.pulsempd.mpd.NowPlaying
+import com.whatamesss.pulsempd.ui.MainActivity
 
 /**
  * Routes Android TV and Bluetooth media keys to MPD.
@@ -73,7 +76,9 @@ class MpdMediaSession(
 
         /**
          * Physical remote keys arrive here as `KEYCODE_MEDIA_*` events and are
-         * handled whether or not the screen is visible.
+         * handled whether or not the screen is visible. Shared handling also
+         * covers remotes that send only the up event and keeps the same press
+         * from being sent again by the accessibility or broadcast fallbacks.
          */
         override fun onMediaButtonEvent(mediaButtonIntent: Intent): Boolean {
             val event = IntentCompat.getParcelableExtra(
@@ -84,12 +89,11 @@ class MpdMediaSession(
             if (event?.action == KeyEvent.ACTION_DOWN) {
                 Log.i(TAG, "media button ${KeyEvent.keyCodeToString(event.keyCode)}")
             }
-            val command = event?.let { MpdPlayback.commandFor(it.keyCode) }
-                ?: return super.onMediaButtonEvent(mediaButtonIntent)
-            if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
+            val handled = event != null && RemoteKeyHandler.handle(event) { command ->
                 dispatch(command)
+                true
             }
-            return true
+            return if (handled) true else super.onMediaButtonEvent(mediaButtonIntent)
         }
     }
 
@@ -111,6 +115,29 @@ class MpdMediaSession(
         setFlags(
             MediaSession.FLAG_HANDLES_MEDIA_BUTTONS or
                 MediaSession.FLAG_HANDLES_TRANSPORT_CONTROLS
+        )
+        setMetadata(
+            MediaMetadata.Builder()
+                .putString(MediaMetadata.METADATA_KEY_TITLE, "PulseMPD")
+                .putString(MediaMetadata.METADATA_KEY_ARTIST, "PulseAudio Server")
+                .build()
+        )
+        setSessionActivity(
+            PendingIntent.getActivity(
+                context,
+                0,
+                Intent(context, MainActivity::class.java),
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+            )
+        )
+        setMediaButtonReceiver(
+            PendingIntent.getBroadcast(
+                context,
+                0,
+                Intent(context, RemoteButtonReceiver::class.java)
+                    .setAction(Intent.ACTION_MEDIA_BUTTON),
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+            )
         )
         setPlaybackState(playbackState(PlaybackState.STATE_NONE))
     }
@@ -136,6 +163,7 @@ class MpdMediaSession(
         // whatever was playing before.
         requestFocus()
         session.isActive = true
+        Log.i(TAG, "media session active for background remote")
         // The server only enables the MPD output when it is ready to receive
         // audio, so assume playback until MPD reports otherwise.
         setState(PlaybackState.STATE_PLAYING)

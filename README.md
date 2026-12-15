@@ -210,11 +210,13 @@ accepted: skip, step, fast-forward/rewind, and the channel buttons all map to
 next/previous. Many remotes send the same play/pause key for both buttons; that
 key toggles between playing and stopped, using MPD's own state. TV remotes
 deliver the buttons as ordinary key events to the focused window, so the main
-screen handles them directly; an Android media session is kept active as the
-background and Bluetooth fallback. That session holds audio focus while the
-server runs, which is what makes the TV treat it as the active media target for
-the stop and skip keys. The commands are only sent while the server runs,
-because that is when the configured MPD output is enabled.
+screen handles them directly; an Android media session and media-button
+broadcast receiver are kept active as the background and Bluetooth fallback.
+The session holds audio focus while the server runs, which is what makes the TV
+treat it as the active media target for the play/pause, stop, and skip keys.
+Each press is forwarded once even if more than one of these paths sees it. The
+commands are only sent while the server runs, because that is when the
+configured MPD output is enabled.
 
 Some TV firmwares deliver the remote's transport keys only to whichever window
 is on screen instead of routing them through the media session. For those TVs,

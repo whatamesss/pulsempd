@@ -26,7 +26,8 @@ object MpdPlayback {
     fun commandFor(keyCode: Int): Command? = when (keyCode) {
         KeyEvent.KEYCODE_MEDIA_PLAY -> Command.PLAY
         KeyEvent.KEYCODE_MEDIA_PAUSE -> Command.PAUSE
-        KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE -> Command.TOGGLE
+        KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE,
+        KeyEvent.KEYCODE_HEADSETHOOK -> Command.TOGGLE
         KeyEvent.KEYCODE_MEDIA_STOP,
         KeyEvent.KEYCODE_MEDIA_EJECT,
         KeyEvent.KEYCODE_MEDIA_CLOSE -> Command.STOP
