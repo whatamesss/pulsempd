@@ -12,3 +12,5 @@ keystore/
 keystore.properties
 .idea/
 *.iml
+
+publish.sh

@@ -338,23 +338,25 @@ All development happens on `main`.
 Pushing a `v*` tag runs `.github/workflows/release.yml`, which builds, tests,
 and publishes a GitHub Release with the signed APK attached.
 
-Only the newest patch release of each `major.minor` line stays published: for
-example, publishing `1.1.2` replaces `1.1.1`, while `1.0.6` remains the newest
-release on the `1.0` line and older `1.0.x` releases are removed.
+Only the newest patch release of each `major.minor` line should remain
+published: for example, when publishing `1.1.2`, remove `1.1.1`, while `1.0.6`
+remains the newest release on the `1.0` line. Superseded releases can be deleted
+from GitHub Releases.
 
 To cut a release:
 
 1. Bump `versionCode` and `versionName` in `app/build.gradle.kts`.
 2. Update `RELEASE_NOTES.md` for the new version.
 3. Commit the changes.
-4. Run `./publish.sh` and enter the version when prompted. The script shows the
-   current local and published versions, pushes `main` and the tag, waits for
-   the release workflow, and prunes superseded releases. Entering the version
-   that is already published replaces that GitHub release.
+4. Tag and push:
 
-The script needs an authenticated GitHub CLI (`gh auth login`). You can still
-tag and push manually if preferred; the workflow only publishes the release and
-does not prune old ones.
+   ```bash
+   git tag -a v1.1.1 -m "PulseMPD 1.1.1"
+   git push origin main v1.1.1
+   ```
+
+The tag must match `appVersionName`; the workflow only publishes the release
+and does not prune old ones.
 
 The workflow needs these repository secrets:
 
