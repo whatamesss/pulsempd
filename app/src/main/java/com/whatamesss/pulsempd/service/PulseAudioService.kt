@@ -454,6 +454,10 @@ class PulseAudioService : LifecycleService() {
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setCategory(Notification.CATEGORY_SERVICE)
+            .setStyle(
+                Notification.MediaStyle()
+                    .setMediaSession(mediaSession.sessionToken)
+            )
         // Android 12 otherwise holds the foreground notification back for ten
         // seconds, which makes the service look like it stopped.
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {

@@ -9,11 +9,15 @@ import android.media.session.MediaSession
 import android.media.session.PlaybackState
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.util.Log
 import android.view.KeyEvent
 import androidx.core.content.IntentCompat
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import com.whatamesss.pulsempd.mpd.MpdClient
@@ -36,15 +40,13 @@ import com.whatamesss.pulsempd.mpd.NowPlaying
 class MpdMediaSession(
     private val context: Context,
     private val scope: CoroutineScope,
+    private val clock: () -> Long = { SystemClock.uptimeMillis() },
 ) {
     private val callbacks = object : MediaSession.Callback() {
         /**
-         * Transport controls only act while the main screen is visible.
-         *
-         * Some TV launchers send a stop/pause transport command to the active
-         * session when an app goes to the background; gating on visibility
-         * keeps that from stopping MPD. Physical media buttons still arrive
-         * through [onMediaButtonEvent], which works in the background too.
+         * Transport controls work in the background too. Some TV launchers
+         * send an automatic stop/pause right as the app leaves the screen, so
+         * only those commands are briefly ignored during the transition.
          */
         override fun onPlay() = transport("play", MpdPlayback.Command.PLAY)
 
@@ -61,8 +63,12 @@ class MpdMediaSession(
         override fun onRewind() = transport("rewind", MpdPlayback.Command.PREVIOUS)
 
         private fun transport(name: String, command: MpdPlayback.Command) {
+            if (isTransitionStop(command)) {
+                Log.i(TAG, "ignoring $name during background transition")
+                return
+            }
             Log.i(TAG, "transport $name")
-            if (uiVisible) dispatch(command)
+            dispatch(command)
         }
 
         /**
@@ -87,9 +93,18 @@ class MpdMediaSession(
         }
     }
 
-    /** Set by the main screen so transport callbacks can ignore background stops. */
+    /** Set by the main screen; used to spot launcher stop/pause on backgrounding. */
     @Volatile
     var uiVisible = false
+        set(value) {
+            if (field && !value) backgroundHiddenAt = clock()
+            if (value) backgroundHiddenAt = null
+            field = value
+        }
+
+    private var backgroundHiddenAt: Long? = null
+
+    private val mainHandler = Handler(Looper.getMainLooper())
 
     private val session = MediaSession(context, TAG).apply {
         setCallback(callbacks, Handler(Looper.getMainLooper()))
@@ -106,10 +121,15 @@ class MpdMediaSession(
     /** Last state advertised to the system, used by the play/stop toggle. */
     private var currentPlaybackState = PlaybackState.STATE_NONE
 
-    /** Makes the session the remote's target; must be called on the main thread. */
-    fun activate() {
+    /** Session token for the foreground notification's media style. */
+    val sessionToken get() = session.sessionToken
+
+    private var stateJob: Job? = null
+
+    /** Makes the session the remote's target, on the main thread. */
+    fun activate() = onMain {
         val config = MpdPreferences.load(context)
-        if (!config.isConfigured) return
+        if (!config.isConfigured) return@onMain
 
         // Audio focus is what makes the system treat this as the active media
         // session, so the remote's stop/skip keys are routed here instead of to
@@ -119,24 +139,50 @@ class MpdMediaSession(
         // The server only enables the MPD output when it is ready to receive
         // audio, so assume playback until MPD reports otherwise.
         setState(PlaybackState.STATE_PLAYING)
-        scope.launch {
-            val nowPlaying = withContext(Dispatchers.IO) {
-                MpdClient.nowPlaying(config).getOrNull()
-            }
-            if (nowPlaying != null) setState(nowPlaying.state.toPlaybackState())
-        }
+        startStatePolling(config)
     }
 
-    fun deactivate() {
+    fun deactivate() = onMain {
+        stateJob?.cancel()
+        stateJob = null
         session.isActive = false
         setState(PlaybackState.STATE_NONE)
         abandonFocus()
     }
 
-    fun release() {
+    fun release() = onMain {
+        stateJob?.cancel()
+        stateJob = null
         abandonFocus()
         session.release()
     }
+
+    /** Keeps the advertised playback state current so background keys route here. */
+    private fun startStatePolling(config: MpdPreferences.Config) {
+        stateJob?.cancel()
+        stateJob = scope.launch {
+            while (isActive) {
+                val nowPlaying = withContext(Dispatchers.IO) {
+                    MpdClient.nowPlaying(config).getOrNull()
+                }
+                if (nowPlaying != null) setState(nowPlaying.state.toPlaybackState())
+                delay(STATE_POLL_MS)
+            }
+        }
+    }
+
+    private fun onMain(block: () -> Unit) {
+        if (Looper.myLooper() == Looper.getMainLooper()) {
+            block()
+        } else {
+            mainHandler.post(block)
+        }
+    }
+
+    private fun isTransitionStop(command: MpdPlayback.Command): Boolean =
+        !uiVisible &&
+            (command == MpdPlayback.Command.STOP || command == MpdPlayback.Command.PAUSE) &&
+            backgroundHiddenAt?.let { clock() - it < BACKGROUND_TRANSITION_MS } == true
 
     private fun requestFocus() {
         if (focusRequest != null) return
@@ -167,11 +213,11 @@ class MpdMediaSession(
      * front so the system routes the next media key to the right handler; MPD
      * itself remains the source of truth.
      */
-    fun dispatch(command: MpdPlayback.Command) {
+    fun dispatch(command: MpdPlayback.Command) = onMain {
         val config = MpdPreferences.load(context)
-        if (!config.isConfigured) return
+        if (!config.isConfigured) return@onMain
 
-        stateFor(command)?.let(::setState)
+        stateFor(command, currentPlaybackState)?.let(::setState)
         scope.launch(Dispatchers.IO) {
             MpdPlayback.perform(config, command)
                 .onSuccess { Log.i(TAG, "MPD $command sent") }
@@ -179,48 +225,50 @@ class MpdMediaSession(
         }
     }
 
-    private fun stateFor(command: MpdPlayback.Command): Int? = when (command) {
-        MpdPlayback.Command.PLAY -> PlaybackState.STATE_PLAYING
-        MpdPlayback.Command.PAUSE -> PlaybackState.STATE_PAUSED
-        // The toggle stops active playback and otherwise starts it, so the
-        // advertised state flips based on what the session currently reports.
-        MpdPlayback.Command.TOGGLE -> when (currentPlaybackState) {
-            PlaybackState.STATE_PLAYING,
-            PlaybackState.STATE_PAUSED -> PlaybackState.STATE_STOPPED
-            else -> PlaybackState.STATE_PLAYING
-        }
-        MpdPlayback.Command.STOP -> PlaybackState.STATE_STOPPED
-        MpdPlayback.Command.NEXT,
-        MpdPlayback.Command.PREVIOUS -> null
-    }
-
     private fun setState(state: Int) {
         currentPlaybackState = state
         session.setPlaybackState(playbackState(state))
     }
 
-    private fun playbackState(state: Int): PlaybackState =
-        PlaybackState.Builder()
-            .setActions(ACTIONS)
-            .setState(state, PlaybackState.PLAYBACK_POSITION_UNKNOWN, 1f)
-            .build()
-
-    private fun NowPlaying.State.toPlaybackState(): Int = when (this) {
-        NowPlaying.State.PLAY -> PlaybackState.STATE_PLAYING
-        NowPlaying.State.PAUSE -> PlaybackState.STATE_PAUSED
-        NowPlaying.State.STOP -> PlaybackState.STATE_STOPPED
-    }
-
     private companion object {
         const val TAG = "MpdRemote"
-
-        const val ACTIONS = PlaybackState.ACTION_PLAY or
-            PlaybackState.ACTION_PAUSE or
-            PlaybackState.ACTION_PLAY_PAUSE or
-            PlaybackState.ACTION_STOP or
-            PlaybackState.ACTION_SKIP_TO_NEXT or
-            PlaybackState.ACTION_SKIP_TO_PREVIOUS or
-            PlaybackState.ACTION_FAST_FORWARD or
-            PlaybackState.ACTION_REWIND
+        const val STATE_POLL_MS = 5_000L
+        const val BACKGROUND_TRANSITION_MS = 2_000L
     }
+}
+
+private const val MEDIA_ACTIONS = PlaybackState.ACTION_PLAY or
+    PlaybackState.ACTION_PAUSE or
+    PlaybackState.ACTION_PLAY_PAUSE or
+    PlaybackState.ACTION_STOP or
+    PlaybackState.ACTION_SKIP_TO_NEXT or
+    PlaybackState.ACTION_SKIP_TO_PREVIOUS or
+    PlaybackState.ACTION_FAST_FORWARD or
+    PlaybackState.ACTION_REWIND
+
+private fun playbackState(state: Int): PlaybackState =
+    PlaybackState.Builder()
+        .setActions(MEDIA_ACTIONS)
+        .setState(state, PlaybackState.PLAYBACK_POSITION_UNKNOWN, 1f)
+        .build()
+
+private fun NowPlaying.State.toPlaybackState(): Int = when (this) {
+    NowPlaying.State.PLAY -> PlaybackState.STATE_PLAYING
+    NowPlaying.State.PAUSE -> PlaybackState.STATE_PAUSED
+    NowPlaying.State.STOP -> PlaybackState.STATE_STOPPED
+}
+
+private fun stateFor(command: MpdPlayback.Command, currentState: Int): Int? = when (command) {
+    MpdPlayback.Command.PLAY -> PlaybackState.STATE_PLAYING
+    MpdPlayback.Command.PAUSE -> PlaybackState.STATE_PAUSED
+    // The toggle stops active playback and otherwise starts it, so the
+    // advertised state flips based on what the session currently reports.
+    MpdPlayback.Command.TOGGLE -> when (currentState) {
+        PlaybackState.STATE_PLAYING,
+        PlaybackState.STATE_PAUSED -> PlaybackState.STATE_STOPPED
+        else -> PlaybackState.STATE_PLAYING
+    }
+    MpdPlayback.Command.STOP -> PlaybackState.STATE_STOPPED
+    MpdPlayback.Command.NEXT,
+    MpdPlayback.Command.PREVIOUS -> null
 }

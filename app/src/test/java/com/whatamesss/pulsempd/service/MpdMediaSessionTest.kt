@@ -1,0 +1,118 @@
+package com.whatamesss.pulsempd.service
+
+import android.content.Context
+import android.content.Intent
+import android.media.session.MediaSession
+import android.os.Looper
+import android.view.KeyEvent
+import androidx.test.core.app.ApplicationProvider
+import com.whatamesss.pulsempd.mpd.FakeMpdServer
+import com.whatamesss.pulsempd.mpd.MpdPreferences
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+
+@RunWith(RobolectricTestRunner::class)
+class MpdMediaSessionTest {
+
+    @Test
+    fun backgroundTransportWorksAfterTransitionGraceAndIgnoresLauncherStop() {
+        FakeMpdServer().use { mpd ->
+            val context = ApplicationProvider.getApplicationContext<Context>()
+            MpdPreferences.save(context, MpdPreferences.Config("127.0.0.1", mpd.port, "Android"))
+            var now = 1_000L
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+            val session = MpdMediaSession(context, scope) { now }
+            try {
+                session.activate()
+                idleMain()
+                val callbacks = callbacks(session)
+
+                session.uiVisible = true
+                session.uiVisible = false
+                now += 500
+                callbacks.onStop()
+                callbacks.onPause()
+                Thread.sleep(100)
+                idleMain()
+                assertFalse("stop" in mpd.commands)
+                assertFalse("pause 1" in mpd.commands)
+
+                now += 3_000
+                callbacks.onPause()
+                mpd.awaitCommand("pause 1")
+
+                callbacks.onSkipToNext()
+                mpd.awaitCommand("next")
+
+                callbacks.onSkipToPrevious()
+                mpd.awaitCommand("previous")
+            } finally {
+                session.release()
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun physicalMediaButtonWorksInBackground() {
+        FakeMpdServer().use { mpd ->
+            val context = ApplicationProvider.getApplicationContext<Context>()
+            MpdPreferences.save(context, MpdPreferences.Config("127.0.0.1", mpd.port, "Android"))
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+            val session = MpdMediaSession(context, scope)
+            try {
+                session.activate()
+                idleMain()
+                val callbacks = callbacks(session)
+                val event = KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MEDIA_NEXT)
+                val intent = Intent(Intent.ACTION_MEDIA_BUTTON)
+                    .putExtra(Intent.EXTRA_KEY_EVENT, event)
+
+                assertTrue(callbacks.onMediaButtonEvent(intent))
+                mpd.awaitCommand("next")
+            } finally {
+                session.release()
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun activationMayBeRequestedFromABackgroundThread() {
+        FakeMpdServer().use { mpd ->
+            val context = ApplicationProvider.getApplicationContext<Context>()
+            MpdPreferences.save(context, MpdPreferences.Config("127.0.0.1", mpd.port, "Android"))
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+            val session = MpdMediaSession(context, scope)
+            try {
+                val worker = Thread { session.activate() }
+                worker.start()
+                worker.join()
+                idleMain()
+                callbacks(session).onPlay()
+                mpd.awaitCommand("play")
+            } finally {
+                session.release()
+                scope.cancel()
+            }
+        }
+    }
+
+    private fun callbacks(session: MpdMediaSession): MediaSession.Callback {
+        val field = MpdMediaSession::class.java.getDeclaredField("callbacks")
+        field.isAccessible = true
+        return field.get(session) as MediaSession.Callback
+    }
+
+    private fun idleMain() {
+        shadowOf(Looper.getMainLooper()).idle()
+    }
+}
