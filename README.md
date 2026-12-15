@@ -193,6 +193,23 @@ audio_output {
 }
 ```
 
+#### Dead-endpoint monitor
+
+[`scripts/pinger.sh`](scripts/pinger.sh) is an optional host-side companion
+script for MPD servers that feed PulseMPD (or another PulseAudio tunnel) over
+the network. Every 60 seconds it reads `mpc -h mpd outputs`; for each enabled
+output whose name is a hostname (the default PulseMPD output name), it pings
+twice and runs `mpc -h mpd disable <name>` if both pings fail. A lock file at
+`/var/lib/mpd/.mpd/mpc-monitor.lock` prevents duplicate instances, and `-v`
+enables timestamped logging for manual runs:
+
+```bash
+./scripts/pinger.sh -v
+```
+
+It can be launched by an init service or scheduled to start at boot; the
+process stays in the foreground and stops cleanly on `TERM`/`INT`.
+
 ### Remote control
 
 While the server is running, the TV remote's transport buttons control MPD:
