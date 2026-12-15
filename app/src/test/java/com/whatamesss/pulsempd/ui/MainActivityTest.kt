@@ -356,6 +356,9 @@ class MainActivityTest {
             .edit()
             .clear()
             .commit()
+        // clear() also drops the light-mode preference set by useLightMode();
+        // keep these UI tests in light mode now that dark is the default.
+        AppearancePreferences.setDark(context, false)
     }
 
     private fun invokeOnStateChanged(activity: MainActivity, state: ServerState) {

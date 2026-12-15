@@ -22,6 +22,11 @@ Launcher icon rework and follow-up fixes.
 - **Local address at a glance** — the status card is labelled **PULSEAUDIO STATUS**
   and **LOCAL ADDRESS** now shows the device address and port even while the
   server is stopped or a client is already connected, instead of a dash.
+- **Portrait layout** — phones in portrait stack the status, transport, Start/Stop,
+  and settings instead of squeezing them into a fixed-width column. Landscape
+  and TV use the same side-by-side layout as before.
+- **Dark by default** — new installs start in dark mode; an existing saved
+  choice is kept.
 
 ## From 1.1.0
 

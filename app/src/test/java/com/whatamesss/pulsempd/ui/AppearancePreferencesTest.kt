@@ -23,8 +23,8 @@ class AppearancePreferencesTest {
     }
 
     @Test
-    fun defaultsToLightMode() {
-        assertFalse(AppearancePreferences.isDark(context))
+    fun defaultsToDarkMode() {
+        assertTrue(AppearancePreferences.isDark(context))
     }
 
     @Test

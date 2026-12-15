@@ -71,7 +71,8 @@ playback. Pause/cork, flush, and drain are handled explicitly, and shutdown
 waits for the writer without releasing `AudioTrack` underneath a native write.
 
 The **Dark** switch uses a black background with grey text and controls, which
-is easier to read on a TV. The choice is remembered.
+is easier to read on a TV. It is on by default for new installs, and the choice
+is remembered.
 
 ### Background operation
 

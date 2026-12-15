@@ -8,7 +8,7 @@ private const val KEY_DARK_MODE = "dark_mode"
 object AppearancePreferences {
     fun isDark(context: Context): Boolean {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        return prefs.getBoolean(KEY_DARK_MODE, false)
+        return prefs.getBoolean(KEY_DARK_MODE, true)
     }
 
     fun setDark(context: Context, dark: Boolean) {
