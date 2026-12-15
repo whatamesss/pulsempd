@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">PulseMPD</string>
+    <string name="remote_key_accessibility_label">PulseMPD remote control</string>
+    <string name="remote_key_accessibility_description">Lets PulseMPD receive TV remote transport buttons while the app is in the background.</string>
 </resources>

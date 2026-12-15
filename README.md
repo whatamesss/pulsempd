@@ -216,6 +216,15 @@ server runs, which is what makes the TV treat it as the active media target for
 the stop and skip keys. The commands are only sent while the server runs,
 because that is when the configured MPD output is enabled.
 
+Some TV firmwares deliver the remote's transport keys only to whichever window
+is on screen instead of routing them through the media session. For those TVs,
+enable the optional **PulseMPD remote control** accessibility service
+(**Settings → Accessibility**, wording varies by vendor; on Google TV it may be
+under **System → Accessibility**). While enabled, it consumes only transport
+media keys, and only while the server is running and PulseMPD is in the
+background; all other keys pass through to other apps. The accessibility
+service does not start the server on its own.
+
 ### On-screen controls
 
 The main screen also has a large transport panel on the left: a combined

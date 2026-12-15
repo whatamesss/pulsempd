@@ -112,6 +112,7 @@ class PulseAudioService : LifecycleService() {
         createNotificationChannel()
         registerShutdownReceiver()
         mediaSession = MpdMediaSession(this, lifecycleScope)
+        RemoteKeyDispatcher.register(this)
         // A previous process may have died without disabling the MPD output.
         mpdOutput.disableStaleOutput()
     }
@@ -147,6 +148,7 @@ class PulseAudioService : LifecycleService() {
         // able to resume on the next sticky restart. Wait briefly for the MPD
         // disable because the process may not survive past onDestroy.
         unregisterShutdownReceiver()
+        RemoteKeyDispatcher.unregister(this)
         stopServerInternal(awaitMpdDisable = true)
         mediaSession.release()
         super.onDestroy()
