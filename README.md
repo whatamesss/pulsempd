@@ -197,14 +197,15 @@ audio_output {
 
 [`scripts/pinger.sh`](scripts/pinger.sh) is an optional host-side companion
 script for MPD servers that feed PulseMPD (or another PulseAudio tunnel) over
-the network. Every 60 seconds it reads `mpc -h mpd outputs`; for each enabled
-output whose name is a hostname (the default PulseMPD output name), it pings
-twice and runs `mpc -h mpd disable <name>` if both pings fail. A lock file at
-`/var/lib/mpd/.mpd/mpc-monitor.lock` prevents duplicate instances, and `-v`
-enables timestamped logging for manual runs:
+the network. Every 60 seconds it reads `mpc -h "$MPD_HOST" outputs`; for each
+enabled output whose name is a hostname (the default PulseMPD output name), it
+pings twice and runs `mpc -h "$MPD_HOST" disable <name>` if both pings fail. Set
+`MPD_HOST` to the MPD server name or address; if it is unset the script warns
+and tries `mpd`. A lock file at `/var/lib/mpd/.mpd/mpc-monitor.lock` prevents
+duplicate instances, and `-v` enables timestamped logging for manual runs:
 
 ```bash
-./scripts/pinger.sh -v
+MPD_HOST=mpd ./scripts/pinger.sh -v
 ```
 
 It can be launched by an init service or scheduled to start at boot; the

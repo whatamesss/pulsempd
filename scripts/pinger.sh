@@ -5,6 +5,11 @@ PING_TIMEOUT=2
 VERBOSE=0
 LOCKFILE=/var/lib/mpd/.mpd/mpc-monitor.lock
 
+if [ -z "${MPD_HOST:-}" ]; then
+    echo "MPD_HOST is not set; trying default 'mpd'" >&2
+    MPD_HOST=mpd
+fi
+
 # Verbose mode (manual execution)
 case "$1" in
     -v|--verbose) VERBOSE=1 ;;
@@ -32,7 +37,7 @@ while true; do
 
     log "Querying MPD outputs..."
 
-    output=$(mpc -h mpd outputs 2>&1)
+    output=$(mpc -h "$MPD_HOST" outputs 2>&1)
     mpc_status=$?
 
     if [ "$mpc_status" -ne 0 ]; then
@@ -83,7 +88,7 @@ while true; do
         log "FAILED: Two consecutive pings failed for $host."
 
         # Disable output
-        if mpc -h mpd disable "$host"; then
+        if mpc -h "$MPD_HOST" disable "$host"; then
             log "DISABLED: $host"
         else
             log "ERROR: Could not disable $host"
