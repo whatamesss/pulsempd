@@ -7,10 +7,6 @@ import android.content.ServiceConnection
 import android.content.pm.PackageManager
 import android.os.Bundle
 import android.os.IBinder
-import android.text.SpannableString
-import android.text.Spanned
-import android.text.style.ForegroundColorSpan
-import android.text.style.RelativeSizeSpan
 import android.util.Log
 import android.view.KeyEvent
 import android.view.inputmethod.EditorInfo
@@ -89,6 +85,7 @@ class MainActivity : AppCompatActivity() {
         binding.btnPlayback.setOnClickListener {
             service?.sendRemoteCommand(MpdPlayback.Command.TOGGLE)
         }
+        stylePlaybackButton(binding.btnPlayback)
         binding.btnPrev.setOnClickListener { service?.sendRemoteCommand(MpdPlayback.Command.PREVIOUS) }
         binding.btnNext.setOnClickListener { service?.sendRemoteCommand(MpdPlayback.Command.NEXT) }
 
@@ -97,6 +94,7 @@ class MainActivity : AppCompatActivity() {
         // recreation so an in-progress edit keeps focus.
         if (savedInstanceState == null) {
             binding.btnToggle.requestFocus()
+            binding.root.post { binding.root.scrollTo(0, 0) }
         }
 
         // Load saved port and populate the field
@@ -134,8 +132,7 @@ class MainActivity : AppCompatActivity() {
         )
     }
 
-    private fun setupPreferenceControls() {
-        binding.swDarkMode.isChecked = AppearancePreferences.isDark(this)
+    private fun setupPreferenceControls() {        binding.swDarkMode.isChecked = AppearancePreferences.isDark(this)
         binding.swDarkMode.setOnCheckedChangeListener { _, dark ->
             AppearancePreferences.setDark(this, dark)
             AppCompatDelegate.setDefaultNightMode(
