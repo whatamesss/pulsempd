@@ -393,8 +393,6 @@ app/src/main/java/com/whatamesss/pulsempd/
 │   ├── MainActivity.kt           # Single-screen UI
 │   ├── PortPreferences.kt        # SharedPreferences helper for port setting
 │   └── UiHelpers.kt              # Permissions and battery-exemption helpers
-└── assistant/
-    └── AssistantVoiceInteractionService.kt  # VoiceInteractionService skeleton
 ```
 
 ## License
