@@ -1,102 +1,303 @@
 #!/bin/bash
 
-INTERVAL=60
+# ============================================================
+# MPD OUTPUT MONITOR
+# Gentoo OpenRC - runs as user mpd
+# ============================================================
+
+INTERVAL=30
 PING_TIMEOUT=2
-VERBOSE=0
-LOCKFILE=/var/lib/mpd/.mpd/mpc-monitor.lock
+MPC_TIMEOUT=5
+RECOVERY_WAIT=2
 
-if [ -z "${MPD_HOST:-}" ]; then
-    echo "MPD_HOST is not set; trying default 'mpd'" >&2
-    MPD_HOST=mpd
-fi
+MPD_HOST="mpd"
+MPD_USER="mpd"
 
-# Verbose mode (manual execution)
-case "$1" in
-    -v|--verbose) VERBOSE=1 ;;
-esac
+STATE_DIR="/var/lib/mpd/.mpd"
+LOCKFILE="$STATE_DIR/mpc-monitor.lock"
+STATEFILE="$STATE_DIR/mpc-monitor.hosts"
+PENDING="$STATE_DIR/mpc-monitor.pending"
+LOGFILE="/var/log/mpd/mpc-monitor.log"
 
-log() {
-    [ "$VERBOSE" -eq 1 ] && echo "$(date '+%F %T') $*"
-}
+# ============================================================
+# Initialization
+# ============================================================
 
-# Prevent multiple instances
-exec 9>"$LOCKFILE"
+mkdir -p "$STATE_DIR" || exit 1
 
-if ! flock -n 9; then
-    log "Another monitor instance is already running. Exiting."
+touch "$STATEFILE" "$PENDING" || exit 1
+
+# Log only significant events.
+if ! touch "$LOGFILE" 2>/dev/null; then
     exit 1
 fi
 
-# Clean shutdown
-trap 'log "MPD output monitor stopped"; exit 0' TERM INT
-trap 'exit 0' EXIT
+exec 9>"$LOCKFILE" || exit 1
 
-log "MPD output monitor started (interval: ${INTERVAL}s)"
+if ! flock -n 9; then
+    exit 1
+fi
 
-while true; do
+# Clean shutdown.
+trap 'exit 0' TERM INT
 
-    log "Querying MPD outputs..."
+# ============================================================
+# Logging
+# ============================================================
 
-    output=$(mpc -h "$MPD_HOST" outputs 2>&1)
-    mpc_status=$?
+log() {
+    echo "$(date '+%F %T') $*" >> "$LOGFILE"
+}
 
-    if [ "$mpc_status" -ne 0 ]; then
-        log "ERROR: Unable to query MPD: $output"
-        sleep "$INTERVAL"
-        continue
+# ============================================================
+# MPD command wrapper
+# ============================================================
+
+mpc_cmd() {
+    timeout "$MPC_TIMEOUT" mpc -h "$MPD_HOST" "$@" 2>&1
+}
+
+# ============================================================
+# Host validation
+# ============================================================
+
+valid_host() {
+    [[ "$1" =~ ^[a-zA-Z0-9._-]+$ ]]
+}
+
+# ============================================================
+# Persistent host operations
+# ============================================================
+
+add_pending() {
+    local host="$1"
+
+    valid_host "$host" || return 1
+
+    grep -Fxq -- "$host" "$PENDING" && return 0
+
+    printf '%s\n' "$host" >> "$PENDING"
+}
+
+remove_pending() {
+    local host="$1"
+    local tmp="$PENDING.tmp.$$"
+
+    grep -Fvx -- "$host" "$PENDING" > "$tmp" || true
+    mv -f "$tmp" "$PENDING"
+}
+
+remove_host() {
+    local host="$1"
+    local tmp="$STATEFILE.tmp.$$"
+
+    grep -Fvx -- "$host" "$STATEFILE" > "$tmp" || true
+    mv -f "$tmp" "$STATEFILE"
+}
+
+# ============================================================
+# MPD responsiveness
+# ============================================================
+
+mpd_responding() {
+    mpc_cmd outputs >/dev/null 2>&1
+}
+
+# ============================================================
+# Recover unresponsive MPD connection
+# ============================================================
+
+recover_mpd_connection() {
+    local pid
+
+    pid=$(pgrep -u "$MPD_USER" -x mpd | head -n 1)
+
+    if [ -z "$pid" ]; then
+        log "ERROR: MPD process not found."
+        return 1
     fi
 
-    enabled_count=$(grep -c 'enabled' <<< "$output")
-    log "MPD returned ${enabled_count} enabled outputs"
+    log "MPD unresponsive. Sending SIGCONT to PID $pid."
+
+    if ! kill -CONT "$pid" 2>/dev/null; then
+        log "ERROR: Unable to signal MPD."
+        return 1
+    fi
+
+    sleep "$RECOVERY_WAIT"
+
+    if mpd_responding; then
+        log "MPD responding after SIGCONT."
+        return 0
+    fi
+
+    log "ERROR: MPD remains unresponsive."
+    return 1
+}
+
+# ============================================================
+# Disable failed output
+# ============================================================
+
+disable_host() {
+    local host="$1"
+    local result
+    local status
+
+    result=$(mpc_cmd disable "$host")
+    status=$?
+
+    if [ "$status" -eq 0 ]; then
+        log "DISABLED: $host"
+        remove_host "$host"
+        remove_pending "$host"
+        return 0
+    fi
+
+    # Determine whether MPD itself is responsive.
+    if mpd_responding; then
+        log "ERROR: Disable failed for $host; MPD is responding: $result"
+        return 1
+    fi
+
+    log "MPD unresponsive while disabling $host."
+
+    if ! recover_mpd_connection; then
+        log "ERROR: Recovery failed for $host. Keeping pending entry."
+        return 1
+    fi
+
+    # Retry after recovery.
+    result=$(mpc_cmd disable "$host")
+    status=$?
+
+    if [ "$status" -eq 0 ]; then
+        log "DISABLED after recovery: $host"
+        remove_host "$host"
+        remove_pending "$host"
+        return 0
+    fi
+
+    log "ERROR: Second disable attempt failed for $host: $result"
+    return 1
+}
+
+# ============================================================
+# Process pending disables
+# ============================================================
+
+process_pending() {
+    local host
+    local hosts=()
+
+    mapfile -t hosts < "$PENDING"
+
+    for host in "${hosts[@]}"; do
+        valid_host "$host" || continue
+        disable_host "$host"
+    done
+}
+
+# ============================================================
+# Refresh enabled host tally
+# ============================================================
+
+refresh_hosts() {
+    local output
+    local status
+    local line
+    local host
+    local tmp
+    local hosts=()
+
+    output=$(mpc_cmd outputs)
+    status=$?
+
+    if [ "$status" -ne 0 ]; then
+        return 1
+    fi
 
     while IFS= read -r line; do
 
         [[ "$line" == *enabled* ]] || continue
 
-        log "Processing: $line"
-
-        # Accept exactly one pair of parentheses
-        if [[ "$line" =~ (^|[[:space:]])\(([^()]*)\)([[:space:]]|$) ]]; then
-            host="${BASH_REMATCH[2]}"
+        # Accept exactly ONE pair of parentheses.
+        if [[ "$line" =~ ^Output[[:space:]]+[0-9]+[[:space:]]+\(([a-zA-Z0-9._-]+)\)[[:space:]]+is[[:space:]]+enabled$ ]]; then
+            host="${BASH_REMATCH[1]}"
         else
-            log "Ignoring: no valid single-parenthesis hostname"
+            # Ignore malformed output names.
             continue
         fi
 
-        # Validate hostname
-        if [[ ! "$host" =~ ^[a-zA-Z0-9._-]+$ ]]; then
-            log "INVALID hostname ignored: $host"
-            continue
-        fi
-
-        log "Checking host: $host"
-
-        # First ping
-        if ping -c 1 -W "$PING_TIMEOUT" "$host" >/dev/null 2>&1; then
-            log "OK: $host responds"
-            continue
-        fi
-
-        log "WARNING: First ping failed for $host. Retrying immediately..."
-
-        # Immediate second ping
-        if ping -c 1 -W "$PING_TIMEOUT" "$host" >/dev/null 2>&1; then
-            log "OK: $host responded on second ping. Keeping enabled."
-            continue
-        fi
-
-        log "FAILED: Two consecutive pings failed for $host."
-
-        # Disable output
-        if mpc -h "$MPD_HOST" disable "$host"; then
-            log "DISABLED: $host"
-        else
-            log "ERROR: Could not disable $host"
+        # Avoid duplicate hosts.
+        if [[ ! " ${hosts[*]} " =~ " ${host} " ]]; then
+            hosts+=("$host")
         fi
 
     done <<< "$output"
 
-    log "Cycle complete. Sleeping ${INTERVAL} seconds..."
+    tmp="$STATEFILE.tmp.$$"
+
+    printf '%s\n' "${hosts[@]}" > "$tmp" || return 1
+
+    if ! mv -f "$tmp" "$STATEFILE"; then
+        rm -f "$tmp"
+        return 1
+    fi
+
+    return 0
+}
+
+# ============================================================
+# Main monitoring loop
+# ============================================================
+
+while true; do
+
+    # Process previously failed disables.
+    process_pending
+
+    # Refresh tally when MPD responds.
+    if ! refresh_hosts; then
+        # Keep previous tally untouched.
+        :
+    fi
+
+    # Load saved enabled hosts.
+    HOSTS=()
+    mapfile -t HOSTS < "$STATEFILE"
+
+    for host in "${HOSTS[@]}"; do
+
+        valid_host "$host" || continue
+
+        # Skip hosts already awaiting disable.
+        if grep -Fxq -- "$host" "$PENDING"; then
+            continue
+        fi
+
+        # First ping.
+        if ping -c 1 -W "$PING_TIMEOUT" "$host" >/dev/null 2>&1; then
+            continue
+        fi
+
+        # Immediate second ping.
+        if ping -c 1 -W "$PING_TIMEOUT" "$host" >/dev/null 2>&1; then
+            continue
+        fi
+
+        # Two consecutive failures.
+        log "HOST UNREACHABLE: $host (two consecutive ping failures)"
+
+        # Persist pending entry before disabling.
+        if ! add_pending "$host"; then
+            log "ERROR: Cannot save pending disable for $host"
+            continue
+        fi
+
+        disable_host "$host"
+
+    done
 
     sleep "$INTERVAL"
 
