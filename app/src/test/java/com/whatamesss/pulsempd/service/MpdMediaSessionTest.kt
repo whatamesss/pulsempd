@@ -23,6 +23,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
+import java.util.concurrent.TimeUnit
 
 @RunWith(RobolectricTestRunner::class)
 class MpdMediaSessionTest {
@@ -170,6 +171,62 @@ class MpdMediaSessionTest {
     }
 
     @Test
+    fun activatesAndRequestsFocusWhenDefaultsResolveAfterActivation() {
+        FakeMpdServer().use { mpd ->
+            val context = ApplicationProvider.getApplicationContext<Context>()
+            context.getSharedPreferences("pulsempd_prefs", Context.MODE_PRIVATE)
+                .edit().clear().commit()
+            val audioManager = context.getSystemService(AudioManager::class.java)
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+            val session = MpdMediaSession(context, scope)
+            try {
+                session.activate()
+                idleMain()
+                assertFalse(isSessionActive(session))
+
+                MpdPreferences.save(
+                    context,
+                    MpdPreferences.Config("127.0.0.1", mpd.port, "Android")
+                )
+                MpdPreferences.markDefaultsApplied(context)
+
+                val deadline = System.currentTimeMillis() + 5_000
+                while (System.currentTimeMillis() < deadline &&
+                    shadowOf(audioManager).lastAudioFocusRequest == null
+                ) {
+                    shadowOf(Looper.getMainLooper()).idleFor(100, TimeUnit.MILLISECONDS)
+                    Thread.sleep(20)
+                    idleMain()
+                }
+                assertTrue(isSessionActive(session))
+                assertNotNull(shadowOf(audioManager).lastAudioFocusRequest)
+            } finally {
+                session.release()
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun doesNotActivateWhenMpdWasIntentionallyLeftUnconfigured() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        context.getSharedPreferences("pulsempd_prefs", Context.MODE_PRIVATE)
+            .edit().clear().commit()
+        MpdPreferences.markDefaultsApplied(context)
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+        val session = MpdMediaSession(context, scope)
+        try {
+            session.activate()
+            shadowOf(Looper.getMainLooper()).idleFor(1, TimeUnit.SECONDS)
+            idleMain()
+            assertFalse(isSessionActive(session))
+        } finally {
+            session.release()
+            scope.cancel()
+        }
+    }
+
+    @Test
     fun activationMayBeRequestedFromABackgroundThread() {
         FakeMpdServer().use { mpd ->
             val context = ApplicationProvider.getApplicationContext<Context>()
@@ -188,6 +245,12 @@ class MpdMediaSessionTest {
                 scope.cancel()
             }
         }
+    }
+
+    private fun isSessionActive(session: MpdMediaSession): Boolean {
+        val field = MpdMediaSession::class.java.getDeclaredField("session")
+        field.isAccessible = true
+        return (field.get(session) as MediaSession).isActive
     }
 
     private fun callbacks(session: MpdMediaSession): MediaSession.Callback {

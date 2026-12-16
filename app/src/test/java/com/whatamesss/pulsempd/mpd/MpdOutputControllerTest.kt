@@ -108,6 +108,50 @@ class MpdOutputControllerTest {
         }
     }
 
+    @Test
+    fun enableWaitsForDefaultsResolvedAfterServerStart() {
+        FakeMpdServer().use { mpd ->
+            clearPreferences()
+            val controller = MpdOutputController(context)
+            controller.enable()
+            Thread.sleep(300)
+
+            MpdPreferences.save(
+                context,
+                MpdPreferences.Config("127.0.0.1", mpd.port, "Android")
+            )
+            MpdPreferences.markDefaultsApplied(context)
+
+            mpd.awaitCommand("enableoutput 1")
+            controller.disableBlocking()
+        }
+    }
+
+    @Test
+    fun enableLeavesMpdOffWhenConfigWasClearedAfterDefaults() {
+        FakeMpdServer().use { mpd ->
+            clearPreferences()
+            MpdPreferences.markDefaultsApplied(context)
+            val controller = MpdOutputController(context)
+
+            controller.enable()
+            Thread.sleep(400)
+            controller.disableBlocking()
+
+            assertTrue(
+                "commands=${mpd.commands}",
+                mpd.commands.none { it.startsWith("enableoutput") }
+            )
+        }
+    }
+
+    private fun clearPreferences() {
+        context.getSharedPreferences("pulsempd_prefs", Context.MODE_PRIVATE)
+            .edit()
+            .clear()
+            .commit()
+    }
+
     private fun saveConfig(mpd: FakeMpdServer) {
         MpdPreferences.save(
             context,

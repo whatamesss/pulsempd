@@ -151,14 +151,9 @@ class MpdMediaSession(
 
     /** Makes the session the remote's target, on the main thread. */
     fun activate() = onMain {
-        val config = MpdPreferences.load(context)
-        if (!config.isConfigured) return@onMain
-
-        session.isActive = true
-        Log.i(TAG, "media session active for background remote")
         // The poll runs immediately and requests audio focus only once MPD
         // actually reports playback, so an idle server never silences Kodi.
-        startStatePolling(config)
+        startStatePolling()
     }
 
     fun deactivate() = onMain {
@@ -176,10 +171,29 @@ class MpdMediaSession(
     }
 
     /** Keeps the advertised playback state current so background keys route here. */
-    private fun startStatePolling(config: MpdPreferences.Config) {
+    private fun startStatePolling() {
         stateJob?.cancel()
         stateJob = scope.launch {
             while (isActive) {
+                val config = MpdPreferences.load(context)
+                if (!config.isConfigured) {
+                    // On a fresh install the zero-config output name is
+                    // resolved in the background, possibly after the service
+                    // has started listening. Wait for that one-time offer so
+                    // the session still activates; once defaults were handled,
+                    // an empty config means MPD is intentionally off.
+                    if (session.isActive) {
+                        session.isActive = false
+                        setState(PlaybackState.STATE_NONE)
+                    }
+                    if (MpdPreferences.defaultsApplied(context)) return@launch
+                    delay(CONFIG_POLL_MS)
+                    continue
+                }
+                if (!session.isActive) {
+                    session.isActive = true
+                    Log.i(TAG, "media session active for background remote")
+                }
                 val nowPlaying = withContext(Dispatchers.IO) {
                     MpdClient.nowPlaying(config).getOrNull()
                 }
@@ -260,6 +274,7 @@ class MpdMediaSession(
     private companion object {
         const val TAG = "MpdRemote"
         const val STATE_POLL_MS = 5_000L
+        const val CONFIG_POLL_MS = 250L
         const val BACKGROUND_TRANSITION_MS = 2_000L
     }
 }

@@ -44,15 +44,13 @@ class MpdOutputController(
 
     @Synchronized
     fun enable() {
-        val config = MpdPreferences.load(context)
-        if (!config.isConfigured) return
         active = true
         retryJob?.cancel()
         retryJob = scope.launch {
             // A pending disable must finish first so it cannot turn the output
             // back off after we enable it.
             disableJob?.join()
-            retryEnable(config)
+            retryEnable()
         }
     }
 
@@ -148,26 +146,43 @@ class MpdOutputController(
         }
     }
 
-    private suspend fun CoroutineScope.retryEnable(config: MpdPreferences.Config) {
+    private suspend fun CoroutineScope.retryEnable() {
         var delayMs = INITIAL_RETRY_MS
         var warned = false
+        var done = false
         val deadline = System.currentTimeMillis() + RETRY_WINDOW_MS
 
-        while (isActive && active) {
-            if (setEnabled(config, enabled = true).isSuccess) {
+        while (isActive && active && !done) {
+            val config = MpdPreferences.load(context)
+            if (!config.isConfigured) {
+                // On a fresh install the zero-config output name is resolved
+                // in the background after the server has already started.
+                // Keep watching until that one-time offer is saved; once the
+                // defaults were applied, an empty config is the user's choice
+                // to leave MPD switched off.
+                if (MpdPreferences.defaultsApplied(context) ||
+                    System.currentTimeMillis() >= deadline
+                ) {
+                    done = true
+                } else {
+                    delay(CONFIG_RETRY_MS)
+                }
+            } else if (setEnabled(config, enabled = true).isSuccess) {
                 Log.i(TAG, "MPD output '${config.outputName}' enabled")
-                return
+                done = true
+            } else {
+                if (!warned) {
+                    Log.w(TAG, "MPD output '${config.outputName}' not reachable yet; retrying")
+                    warned = true
+                }
+                if (System.currentTimeMillis() >= deadline) {
+                    Log.w(TAG, "Giving up on MPD output '${config.outputName}' for now")
+                    done = true
+                } else {
+                    delay(delayMs)
+                    delayMs = (delayMs * 2).coerceAtMost(MAX_RETRY_MS)
+                }
             }
-            if (!warned) {
-                Log.w(TAG, "MPD output '${config.outputName}' not reachable yet; retrying")
-                warned = true
-            }
-            if (System.currentTimeMillis() >= deadline) {
-                Log.w(TAG, "Giving up on MPD output '${config.outputName}' for now")
-                return
-            }
-            delay(delayMs)
-            delayMs = (delayMs * 2).coerceAtMost(MAX_RETRY_MS)
         }
     }
 
@@ -187,6 +202,7 @@ class MpdOutputController(
     private companion object {
         const val TAG = "MpdOutput"
         const val INITIAL_RETRY_MS = 2_000L
+        const val CONFIG_RETRY_MS = 250L
         const val MAX_RETRY_MS = 30_000L
         const val RETRY_WINDOW_MS = 5 * 60_000L
 
