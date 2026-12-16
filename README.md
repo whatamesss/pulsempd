@@ -19,7 +19,8 @@
 >   configured MPD output, and the main screen shows what MPD is playing while
 >   the server runs.
 > - **Remote and touch controls** — the TV remote's transport buttons and the
->   on-screen Play/Stop/Prev/Next buttons control MPD while the server runs.
+>   on-screen Play/Stop/Prev/Next buttons control MPD even when the server is
+>   stopped; remote control is released when the app exits with the server off.
 > - **Release-only builds** — the debug variant is disabled, releases are
 >   signed with a local keystore, and versioned APKs are published under
 >   [Releases](https://github.com/whatamesss/pulsempd/releases).
@@ -213,7 +214,8 @@ process stays in the foreground and stops cleanly on `TERM`/`INT`.
 
 ### Remote control
 
-While the server is running, the TV remote's transport buttons control MPD:
+The TV remote's transport buttons control MPD whether or not the PulseAudio
+server is running:
 
 | Remote button | MPD command |
 | --- | --- |
@@ -233,17 +235,20 @@ broadcast receiver are kept active as the background and Bluetooth fallback.
 While MPD is playing, the media session holds media audio focus so the TV
 silences or pauses Kodi instead of mixing Kodi's navigation sounds with the
 music; focus is released when MPD stops or pauses. Each press is forwarded once
-even if more than one of these paths sees it. The commands are only sent while
-the server runs, because that is when the configured MPD output is enabled.
+even if more than one of these paths sees it. Commands are sent whenever MPD is
+configured, even while the PulseAudio server is stopped. Exiting the app while
+the server is stopped releases the media session and remote control; when the
+server is running it stays in the background and keeps remote control active.
 
 A full-screen app like Kodi receives remote transport keys first and may
 consume them itself. To make PulseMPD take those keys while it is in the
 background, enable the **PulseMPD remote control** accessibility service
 (**Settings → Accessibility**, wording varies by vendor; on Google TV it may be
 under **System → Accessibility**). While enabled, it consumes only transport
-media keys, and only while the server is running and PulseMPD is in the
-background; all other keys pass through to other apps. The accessibility
-service does not start the server on its own. If the service is still listed as
+media keys, and only while PulseMPD is in the background and MPD is configured,
+whether or not the server is running; all other keys pass through to other
+apps. The accessibility service does not start the server on its own, and
+exiting the app with the server stopped releases remote control. If the service is still listed as
 enabled on the TV but keys continue to reach the foreground app after an app
 update, turn the service off and on again (or reboot the TV) so the system
 rebinds it; `adb logcat -s RemoteKeyService RemoteKey` shows whether it bound
@@ -279,10 +284,10 @@ The main screen also has a large transport panel on the left: a combined
 **Play / Stop** button above **Prev** and **Next**. Play / Stop follows MPD's
 real state — it stops active playback and otherwise starts it. Tap the buttons
 with a touch screen or mouse, or select them with the remote's directional pad
-and press OK. They send the same MPD commands as the remote buttons and are
-likewise active only while the server runs. The port, MPD server, MPD output,
-and buffer settings sit to the right of the panel and take the remaining width,
-so they compress on narrow screens.
+and press OK. They send the same MPD commands as the remote buttons and work
+even while the PulseAudio server is stopped, as long as MPD is configured. The
+port, MPD server, MPD output, and buffer settings sit to the right of the panel
+and take the remaining width, so they compress on narrow screens.
 
 ## Requirements
 

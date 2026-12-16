@@ -18,6 +18,8 @@ import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import com.whatamesss.pulsempd.R
 import com.whatamesss.pulsempd.audio.AudioBuffer
 import com.whatamesss.pulsempd.databinding.ActivityMainBinding
@@ -33,6 +35,7 @@ private const val TAG = "MainActivity"
 private const val REMOTE_PRESS_HOLD_MS = 800L
 private const val REMOTE_PRESS_FLASH_MS = 140L
 
+@Suppress("TooManyFunctions")
 class MainActivity : AppCompatActivity() {
 
     private lateinit var binding: ActivityMainBinding
@@ -87,13 +90,14 @@ class MainActivity : AppCompatActivity() {
             lifecycleScope,
         )
 
-        // Touch transport controls mirror the remote while the server runs.
+        // Touch transport controls mirror the remote and talk to MPD even
+        // while the PulseAudio server is stopped.
         binding.btnPlayback.setOnClickListener {
-            service?.sendRemoteCommand(MpdPlayback.Command.TOGGLE)
+            sendRemoteCommand(MpdPlayback.Command.TOGGLE)
         }
         stylePlaybackButton(binding.btnPlayback)
-        binding.btnPrev.setOnClickListener { service?.sendRemoteCommand(MpdPlayback.Command.PREVIOUS) }
-        binding.btnNext.setOnClickListener { service?.sendRemoteCommand(MpdPlayback.Command.NEXT) }
+        binding.btnPrev.setOnClickListener { sendRemoteCommand(MpdPlayback.Command.PREVIOUS) }
+        binding.btnNext.setOnClickListener { sendRemoteCommand(MpdPlayback.Command.NEXT) }
 
         // On a TV the remote needs a starting point; put the selection on the
         // Start/Stop button so OK toggles the server immediately. Skip this on
@@ -195,7 +199,7 @@ class MainActivity : AppCompatActivity() {
                 KeyEvent.ACTION_DOWN -> {
                     if (event.repeatCount == 0) {
                         mediaKeysDown.add(event.keyCode)
-                        service?.sendRemoteCommand(command)
+                        sendRemoteCommand(command)
                         remoteFeedback.show(command, REMOTE_PRESS_HOLD_MS)
                     } else {
                         remoteFeedback.show(command, REMOTE_PRESS_HOLD_MS)
@@ -206,7 +210,7 @@ class MainActivity : AppCompatActivity() {
                     if (mediaKeysDown.remove(event.keyCode)) {
                         remoteFeedback.release(command)
                     } else {
-                        service?.sendRemoteCommand(command)
+                        sendRemoteCommand(command)
                         remoteFeedback.show(command, REMOTE_PRESS_FLASH_MS)
                     }
                 }
@@ -214,6 +218,21 @@ class MainActivity : AppCompatActivity() {
             return true
         }
         return super.dispatchKeyEvent(event)
+    }
+
+    private fun sendRemoteCommand(command: MpdPlayback.Command) {
+        val svc = service
+        if (svc != null) {
+            svc.sendRemoteCommand(command)
+            return
+        }
+        val config = MpdPreferences.load(this)
+        if (!config.isConfigured) return
+        lifecycleScope.launch(Dispatchers.IO) {
+            MpdPlayback.perform(config, command)
+                .onSuccess { Log.i(TAG, "MPD $command sent") }
+                .onFailure { Log.w(TAG, "MPD $command failed", it) }
+        }
     }
 
     override fun onDestroy() {

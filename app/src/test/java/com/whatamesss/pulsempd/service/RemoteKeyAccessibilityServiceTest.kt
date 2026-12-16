@@ -212,13 +212,47 @@ class RemoteKeyAccessibilityServiceTest {
     }
 
     @Test
-    fun leavesKeysAloneWhenServerIsStopped() {
-        withRunningServer { service, _ ->
+    fun forwardsKeysWhileServerIsStopped() {
+        withRunningServer { service, mpd ->
             service.stopServer()
+            service.uiVisible = false
             val remote = accessibilityService()
-            val down = keyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MEDIA_PLAY, 7_000)
 
-            assertFalse(remote.onKeyEvent(down))
+            assertTrue(remote.onKeyEvent(
+                keyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_CHANNEL_UP, 10_000)
+            ))
+            mpd.awaitCommand("next")
+
+            assertTrue(remote.onKeyEvent(
+                keyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, 10_100)
+            ))
+            mpd.awaitCommand("stop")
+
+            assertTrue(remote.onKeyEvent(
+                keyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_CHANNEL_DOWN, 10_200)
+            ))
+            mpd.awaitCommand("previous")
+        }
+    }
+
+    @Test
+    fun releasesKeysAfterServiceIsDestroyedWithServerStopped() {
+        FakeMpdServer().use { mpd ->
+            val context = ApplicationProvider.getApplicationContext<Context>()
+            MpdPreferences.save(
+                context,
+                MpdPreferences.Config("127.0.0.1", mpd.port, "Android")
+            )
+            ServerRunState.markStopped(context)
+            val controller = Robolectric.buildService(PulseAudioService::class.java).create()
+            val service = controller.get()
+            service.stopServer()
+            service.onDestroy()
+            val remote = accessibilityService()
+
+            assertFalse(remote.onKeyEvent(
+                keyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_CHANNEL_UP, 10_300)
+            ))
         }
     }
 

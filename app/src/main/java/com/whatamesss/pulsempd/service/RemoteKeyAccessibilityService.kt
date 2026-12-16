@@ -12,9 +12,9 @@ private const val TAG = "RemoteKeyService"
 
 /**
  * Optional global key filter for TV firmwares that send remote transport keys
- * only to the foreground window. It only consumes transport keys while the
- * server is running and the main screen is in the background; every other key
- * is left alone.
+ * only to the foreground window. It only consumes transport keys while the main
+ * screen is in the background and MPD is configured, whether or not the
+ * PulseAudio server is running; every other key is left alone.
  *
  * This is the only pre-dispatch route for channel keys: Kodi maps channel
  * up/down to Page Up/Page Down and consumes them as navigation, while an

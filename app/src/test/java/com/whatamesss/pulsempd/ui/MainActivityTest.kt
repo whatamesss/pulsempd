@@ -28,6 +28,7 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import com.whatamesss.pulsempd.R
+import com.whatamesss.pulsempd.mpd.FakeMpdServer
 import com.whatamesss.pulsempd.mpd.MpdPreferences
 import java.util.concurrent.TimeUnit
 import com.whatamesss.pulsempd.service.PulseAudioService
@@ -227,6 +228,35 @@ class MainActivityTest {
         checkBox.isChecked = false
         idleMain()
         assertFalse(StartupPreferences.isEnabled(context))
+    }
+
+    @Test
+    fun touchTransportButtonsSendMpdCommandsWhileServerIsStopped() {
+        FakeMpdServer().use { mpd ->
+            val context = ApplicationProvider.getApplicationContext<Context>()
+            MpdPreferences.save(
+                context,
+                MpdPreferences.Config("127.0.0.1", mpd.port, "Android")
+            )
+            val service = Robolectric.buildService(PulseAudioService::class.java).create().get()
+            val activity = Robolectric.buildActivity(MainActivity::class.java).setup().get()
+            setPrivateField(activity, "service", service)
+            try {
+                assertTrue(service.state is ServerState.Idle)
+
+                activity.view<Button>(R.id.btnNext).performClick()
+                mpd.awaitCommand("next")
+
+                activity.view<Button>(R.id.btnPlayback).performClick()
+                mpd.awaitCommand("stop")
+
+                activity.view<Button>(R.id.btnPrev).performClick()
+                mpd.awaitCommand("previous")
+            } finally {
+                setPrivateField(activity, "service", null)
+                service.onDestroy()
+            }
+        }
     }
 
     @Test

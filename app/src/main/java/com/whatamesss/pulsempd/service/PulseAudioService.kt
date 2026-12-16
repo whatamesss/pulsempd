@@ -117,6 +117,10 @@ class PulseAudioService : LifecycleService() {
         registerMediaButtonReceiver()
         mediaSession = MpdMediaSession(this, lifecycleScope)
         RemoteKeyDispatcher.register(this)
+        // Keep remote control available while the app is alive, even when the
+        // PulseAudio server is stopped. Releasing the session on service
+        // destruction releases it when the app is exited with the server off.
+        mediaSession.activate()
         // A previous process may have died without disabling the MPD output.
         mpdOutput.disableStaleOutput()
     }
@@ -260,7 +264,6 @@ class PulseAudioService : LifecycleService() {
                 // the network or the MPD host is not reachable yet (common
                 // right after a boot).
                 mpdOutput.enable()
-                mediaSession.activate()
                 acceptClients(ss)
 
                 // The accept loop only ends by itself when the socket failed
@@ -273,7 +276,6 @@ class PulseAudioService : LifecycleService() {
                     state = ServerState.Error("Server stopped listening")
                     updateNotification("Error: server stopped listening")
                     mpdOutput.disableBlocking()
-                    mediaSession.deactivate()
                     releaseLocks()
                 }
             } catch (e: CancellationException) {
@@ -287,7 +289,6 @@ class PulseAudioService : LifecycleService() {
                 // Any error stops the server from listening, so MPD must not
                 // keep writing into the tunnel.
                 mpdOutput.disableBlocking()
-                mediaSession.deactivate()
                 releaseLocks()
             }
         }
@@ -357,13 +358,12 @@ class PulseAudioService : LifecycleService() {
     }
 
     /**
-     * Forwards a media key from the TV remote to MPD. The activity calls this
-     * while it is on screen, because TV remotes deliver their transport
-     * buttons as ordinary key events to the focused window. The media session
-     * is the fallback when the app is in the background.
+     * Forwards a media key or on-screen transport button to MPD. This works
+     * whether or not the PulseAudio server is running; the service only exists
+     * while the app is alive, so exiting the app with the server stopped
+     * releases remote control.
      */
     fun sendRemoteCommand(command: MpdPlayback.Command) {
-        if (state !is ServerState.Running && state !is ServerState.ClientConnected) return
         mediaSession.dispatch(command)
     }
 
@@ -391,7 +391,6 @@ class PulseAudioService : LifecycleService() {
         // keeps writing into a tunnel that is gone. A later start (including
         // the boot receiver) enables the output again.
         if (awaitMpdDisable) mpdOutput.disableBlocking() else mpdOutput.disable()
-        mediaSession.deactivate()
         releaseLocks()
 
         state = ServerState.Idle

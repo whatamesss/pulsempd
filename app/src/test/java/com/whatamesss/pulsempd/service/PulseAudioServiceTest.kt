@@ -17,6 +17,7 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import com.whatamesss.pulsempd.mpd.FakeMpdServer
+import com.whatamesss.pulsempd.mpd.MpdPlayback
 import com.whatamesss.pulsempd.mpd.MpdPreferences
 import java.net.ServerSocket
 import java.net.Socket
@@ -150,6 +151,32 @@ class PulseAudioServiceTest {
 
         service.stopServer()
         assertTrue(service.state is ServerState.Idle)
+    }
+
+    @Test
+    fun remoteCommandsWorkWhileServerIsStopped() {
+        FakeMpdServer().use { mpd ->
+            val context = ApplicationProvider.getApplicationContext<Context>()
+            MpdPreferences.save(
+                context,
+                MpdPreferences.Config("127.0.0.1", mpd.port, "Android")
+            )
+            val service = Robolectric.buildService(PulseAudioService::class.java).create().get()
+            try {
+                assertTrue(service.state is ServerState.Idle)
+
+                service.sendRemoteCommand(MpdPlayback.Command.NEXT)
+                mpd.awaitCommand("next")
+
+                service.sendRemoteCommand(MpdPlayback.Command.TOGGLE)
+                mpd.awaitCommand("stop")
+
+                service.sendRemoteCommand(MpdPlayback.Command.PREVIOUS)
+                mpd.awaitCommand("previous")
+            } finally {
+                service.onDestroy()
+            }
+        }
     }
 
     @Test

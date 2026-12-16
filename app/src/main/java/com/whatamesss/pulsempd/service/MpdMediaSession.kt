@@ -33,9 +33,10 @@ import com.whatamesss.pulsempd.ui.MainActivity
  *
  * A media session is the standard way to receive remote control buttons: the
  * framework dispatches `KEYCODE_MEDIA_*` events to the active session, which
- * works even while this app is not on screen. The session is only active while
- * the server is listening, because that is when the configured MPD output is
- * enabled and remote commands can actually reach MPD.
+ * works even while this app is not on screen. The session stays active while
+ * the app is alive and MPD is configured, even when the PulseAudio server is
+ * stopped, so the remote can always control MPD. It is released when the
+ * service is destroyed, which happens on exit while the server is stopped.
  *
  * All MPD commands run off the main thread; the callbacks arrive on the main
  * handler and only update the advertised playback state there.
@@ -151,16 +152,10 @@ class MpdMediaSession(
 
     /** Makes the session the remote's target, on the main thread. */
     fun activate() = onMain {
+        if (stateJob?.isActive == true) return@onMain
         // The poll runs immediately and requests audio focus only once MPD
         // actually reports playback, so an idle server never silences Kodi.
         startStatePolling()
-    }
-
-    fun deactivate() = onMain {
-        stateJob?.cancel()
-        stateJob = null
-        session.isActive = false
-        setState(PlaybackState.STATE_NONE)
     }
 
     fun release() = onMain {
@@ -177,16 +172,14 @@ class MpdMediaSession(
             while (isActive) {
                 val config = MpdPreferences.load(context)
                 if (!config.isConfigured) {
-                    // On a fresh install the zero-config output name is
-                    // resolved in the background, possibly after the service
-                    // has started listening. Wait for that one-time offer so
-                    // the session still activates; once defaults were handled,
-                    // an empty config means MPD is intentionally off.
+                    // Keep watching while the app is alive: a fresh install
+                    // resolves its default output name in the background, and
+                    // the user can also enter the MPD settings while the
+                    // server is stopped. Activation follows once configured.
                     if (session.isActive) {
                         session.isActive = false
                         setState(PlaybackState.STATE_NONE)
                     }
-                    if (MpdPreferences.defaultsApplied(context)) return@launch
                     delay(CONFIG_POLL_MS)
                     continue
                 }
@@ -274,7 +267,7 @@ class MpdMediaSession(
     private companion object {
         const val TAG = "MpdRemote"
         const val STATE_POLL_MS = 5_000L
-        const val CONFIG_POLL_MS = 250L
+        const val CONFIG_POLL_MS = 1_000L
         const val BACKGROUND_TRANSITION_MS = 2_000L
     }
 }

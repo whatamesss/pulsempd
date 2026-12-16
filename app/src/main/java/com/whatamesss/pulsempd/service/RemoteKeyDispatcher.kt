@@ -18,14 +18,14 @@ private const val TAG = "RemoteKey"
  * backgrounded, some TV firmwares still deliver the remote's transport keys
  * only to the focused window instead of routing them through MediaSession.
  * The accessibility key filter calls this dispatcher to forward those keys
- * while the server is listening.
+ * while the app is alive and MPD is configured, even if the PulseAudio server
+ * is stopped. When the service is destroyed, remote control is released.
  *
  * The accessibility service can outlive a destroyed [PulseAudioService]
- * instance (and the sticky service can be recreated after it), so when no live
- * service is accepting clients the dispatcher falls back to the durable
- * "server should be running" marker and sends the command straight to MPD.
- * That keeps channel keys from falling through to a foreground Kodi while the
- * service recovers.
+ * instance (and the sticky service can be recreated after it), so while the
+ * durable "server should be running" marker is set the dispatcher falls back
+ * to sending the command straight to MPD. That keeps channel keys from falling
+ * through to a foreground Kodi while the service recovers.
  */
 internal object RemoteKeyDispatcher {
     @Volatile
@@ -60,19 +60,13 @@ internal object RemoteKeyDispatcher {
         context: Context? = null,
     ): Boolean {
         val current = service ?: return dispatchFallback(command, context)
-        val state = current.state
-        return when {
-            state is ServerState.Running || state is ServerState.ClientConnected ->
-                consumeLive(current, command)
-            current.uiVisible || uiVisible || state is ServerState.Error -> false
-            // The service exists but is not accepting clients yet: fall back
-            // to MPD directly while it starts up.
-            else -> dispatchFallback(command, context)
-        }
+        return consumeLive(current, command)
     }
 
     private fun consumeLive(current: PulseAudioService, command: MpdPlayback.Command): Boolean {
-        if (current.uiVisible || uiVisible) return false
+        if (current.uiVisible || uiVisible || !MpdPreferences.load(current).isConfigured) {
+            return false
+        }
         current.sendRemoteCommand(command)
         return true
     }
