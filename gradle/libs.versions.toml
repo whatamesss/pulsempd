@@ -12,6 +12,10 @@ detekt = "1.23.8"
 mockk = "1.13.11"
 coroutinesTest = "1.8.1"
 robolectric = "4.14.1"
+# Robolectric uses the runtime SDK matching targetSdk (34) and its newest
+# supported SDK (35) as the compile SDK when loading resources.
+robolectricSdk34 = "14-robolectric-10818077-i7"
+robolectricSdk35 = "15-robolectric-12650502-i7"
 androidxTestCore = "1.6.1"
 kover = "0.8.3"
 
@@ -26,6 +30,8 @@ junit4 = { group = "junit", name = "junit", version.ref = "junit4" }
 mockk = { group = "io.mockk", name = "mockk", version.ref = "mockk" }
 kotlinx-coroutines-test = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-test", version.ref = "coroutinesTest" }
 robolectric = { group = "org.robolectric", name = "robolectric", version.ref = "robolectric" }
+robolectric-android-all-sdk34 = { group = "org.robolectric", name = "android-all-instrumented", version.ref = "robolectricSdk34" }
+robolectric-android-all-sdk35 = { group = "org.robolectric", name = "android-all-instrumented", version.ref = "robolectricSdk35" }
 androidx-test-core = { group = "androidx.test", name = "core", version.ref = "androidxTestCore" }
 
 [plugins]

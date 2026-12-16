@@ -21,6 +21,30 @@ val keystoreProperties = Properties().apply {
 val appVersionCode = 13
 val appVersionName = "1.1.1"
 
+// Robolectric normally downloads its Android runtime jars from Maven Central
+// while the test JVM is running. Resolve them through Gradle instead and hand
+// Robolectric a local directory, so tests do not depend on the test process
+// having network access (which also keeps CI and offline builds reliable).
+// Keep the two SDK versions in separate configurations so Gradle's conflict
+// resolution does not replace one with the other.
+val robolectricDepsDir = layout.buildDirectory.dir("robolectric-deps")
+val robolectricRuntimeSdk by configurations.creating {
+    isCanBeConsumed = false
+    isCanBeResolved = true
+    isTransitive = false
+}
+val robolectricCompileSdk by configurations.creating {
+    isCanBeConsumed = false
+    isCanBeResolved = true
+    isTransitive = false
+}
+val prepareRobolectricDeps by tasks.registering(Sync::class) {
+    description = "Stages the Android runtime jars used by Robolectric tests"
+    from(robolectricRuntimeSdk)
+    from(robolectricCompileSdk)
+    into(robolectricDepsDir)
+}
+
 android {
     namespace = "com.whatamesss.pulsempd"
     compileSdk = 34
@@ -85,6 +109,16 @@ android {
             // classes, and a slow CI runner is where that shows up first.
             all { test ->
                 test.maxHeapSize = "2g"
+                test.systemProperty("robolectric.offline", "true")
+                test.systemProperty(
+                    "robolectric.dependency.dir",
+                    robolectricDepsDir.get().asFile.absolutePath
+                )
+                test.dependsOn(prepareRobolectricDeps)
+                test.testLogging {
+                    exceptionFormat =
+                        org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
+                }
             }
         }
     }
@@ -153,5 +187,7 @@ dependencies {
     testImplementation(libs.mockk)
     testImplementation(libs.kotlinx.coroutines.test)
     testImplementation(libs.robolectric)
+    robolectricRuntimeSdk(libs.robolectric.android.all.sdk34)
+    robolectricCompileSdk(libs.robolectric.android.all.sdk35)
     testImplementation(libs.androidx.test.core)
 }
