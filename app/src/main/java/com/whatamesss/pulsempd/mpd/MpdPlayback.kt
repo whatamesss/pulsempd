@@ -14,10 +14,9 @@ object MpdPlayback {
     /**
      * Maps an Android media key to the MPD command it should run.
      *
-     * Most TV remotes send the same `KEYCODE_MEDIA_PLAY_PAUSE` for both their
-     * Play and Pause buttons, so that key toggles between playing and stopped
-     * (not paused). Remotes that do send dedicated play/pause codes keep the
-     * direct behaviour.
+     * Most TV remotes send the same play/pause or play key for their single
+     * Play/Stop button, so both toggle between playing and stopped (not
+     * paused) using MPD's state. A dedicated Pause key pauses directly.
      *
      * Remotes also differ a lot in which keycodes their transport buttons send,
      * so several aliases are accepted: track skip shows up as next/previous,
@@ -26,10 +25,10 @@ object MpdPlayback {
      * consumed as well when the accessibility key filter is active.
      */
     fun commandFor(keyCode: Int): Command? = when (keyCode) {
-        KeyEvent.KEYCODE_MEDIA_PLAY -> Command.PLAY
-        KeyEvent.KEYCODE_MEDIA_PAUSE -> Command.PAUSE
+        KeyEvent.KEYCODE_MEDIA_PLAY,
         KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE,
         KeyEvent.KEYCODE_HEADSETHOOK -> Command.TOGGLE
+        KeyEvent.KEYCODE_MEDIA_PAUSE -> Command.PAUSE
         KeyEvent.KEYCODE_MEDIA_STOP,
         KeyEvent.KEYCODE_MEDIA_EJECT,
         KeyEvent.KEYCODE_MEDIA_CLOSE -> Command.STOP

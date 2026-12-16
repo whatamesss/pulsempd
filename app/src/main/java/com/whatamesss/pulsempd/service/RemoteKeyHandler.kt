@@ -17,7 +17,6 @@ internal object RemoteKeyHandler {
         val action: Int,
         val keyCode: Int,
         val downTime: Long,
-        val eventTime: Long,
     )
 
     private data class HandledEvent(val id: EventId, val at: Long)
@@ -49,7 +48,7 @@ internal object RemoteKeyHandler {
         dispatch: (MpdPlayback.Command) -> Boolean,
     ): Boolean = synchronized(lock) {
         val now = nowMs()
-        val id = EventId(event.action, event.keyCode, event.downTime, event.eventTime)
+        val id = EventId(event.action, event.keyCode, event.downTime)
         when {
             isDuplicateLocked(id, now) -> true
             event.repeatCount > 0 -> isPressedLocked(event.keyCode, event.downTime, now)
@@ -63,7 +62,7 @@ internal object RemoteKeyHandler {
         dispatch: (MpdPlayback.Command) -> Boolean,
     ): Boolean = synchronized(lock) {
         val now = nowMs()
-        val id = EventId(event.action, event.keyCode, event.downTime, event.eventTime)
+        val id = EventId(event.action, event.keyCode, event.downTime)
         when {
             isDuplicateLocked(id, now) -> true
             consumePressedLocked(event.keyCode, event.downTime, now) -> {

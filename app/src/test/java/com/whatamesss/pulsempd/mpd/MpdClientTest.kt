@@ -85,7 +85,10 @@ class MpdClientTest {
 
     @Test
     fun mediaKeysMapToTransportCommands() {
-        assertEquals(MpdPlayback.Command.PLAY, MpdPlayback.commandFor(KeyEvent.KEYCODE_MEDIA_PLAY))
+        assertEquals(
+            MpdPlayback.Command.TOGGLE,
+            MpdPlayback.commandFor(KeyEvent.KEYCODE_MEDIA_PLAY)
+        )
         assertEquals(
             MpdPlayback.Command.TOGGLE,
             MpdPlayback.commandFor(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE)

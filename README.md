@@ -219,7 +219,7 @@ server is running:
 
 | Remote button | MPD command |
 | --- | --- |
-| Play | `play` |
+| Play / Play-pause | toggles between `play` and `stop` |
 | Pause | `pause 1` |
 | Stop | `stop` |
 | Fast-forward / Next / Channel + | `next` |
@@ -227,8 +227,9 @@ server is running:
 
 Remotes report these buttons under different keycodes, so several aliases are
 accepted: skip, step, fast-forward/rewind, and the channel/page buttons all
-map to next/previous. Many remotes send the same play/pause key for both buttons; that
-key toggles between playing and stopped, using MPD's own state. TV remotes
+map to next/previous. Many remotes send the same play/pause or play key for
+their single Play/Stop button; that key toggles between playing and stopped,
+using MPD's own state. TV remotes
 deliver the buttons as ordinary key events to the focused window, so the main
 screen handles them directly; an Android media session and a media-button
 broadcast receiver are kept active as the background and Bluetooth fallback.

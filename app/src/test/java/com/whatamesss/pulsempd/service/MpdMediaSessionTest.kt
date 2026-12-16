@@ -120,6 +120,34 @@ class MpdMediaSessionTest {
     }
 
     @Test
+    fun mediaButtonPlayKeyTogglesOnceForDownAndUp() {
+        FakeMpdServer().use { mpd ->
+            val context = ApplicationProvider.getApplicationContext<Context>()
+            MpdPreferences.save(context, MpdPreferences.Config("127.0.0.1", mpd.port, "Android"))
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+            val session = MpdMediaSession(context, scope)
+            try {
+                session.activate()
+                idleMain()
+                val callbacks = callbacks(session)
+                val down = KeyEvent(7_500, 7_500, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MEDIA_PLAY, 0)
+                val up = KeyEvent(7_500, 7_550, KeyEvent.ACTION_UP, KeyEvent.KEYCODE_MEDIA_PLAY, 0)
+                val downIntent = Intent(Intent.ACTION_MEDIA_BUTTON).putExtra(Intent.EXTRA_KEY_EVENT, down)
+                val upIntent = Intent(Intent.ACTION_MEDIA_BUTTON).putExtra(Intent.EXTRA_KEY_EVENT, up)
+
+                assertTrue(callbacks.onMediaButtonEvent(downIntent))
+                mpd.awaitCommand("stop")
+                assertTrue(callbacks.onMediaButtonEvent(upIntent))
+                Thread.sleep(150)
+                assertEquals(1, mpd.commands.count { it == "stop" })
+            } finally {
+                session.release()
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
     fun mediaButtonPlayPauseHandlesUpOnlyEventInBackground() {
         FakeMpdServer().use { mpd ->
             val context = ApplicationProvider.getApplicationContext<Context>()
