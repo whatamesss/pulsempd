@@ -33,7 +33,7 @@ internal object RemoteKeyHandler {
 
     fun handle(
         event: KeyEvent,
-        dispatch: (MpdPlayback.Command) -> Boolean = RemoteKeyDispatcher::dispatchBackground,
+        dispatch: (MpdPlayback.Command) -> Boolean,
     ): Boolean {
         val command = MpdPlayback.commandFor(event.keyCode) ?: return false
         return when (event.action) {

@@ -19,6 +19,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
+import org.junit.After
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -28,11 +29,18 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import com.whatamesss.pulsempd.R
 import com.whatamesss.pulsempd.mpd.MpdPreferences
+import java.util.concurrent.TimeUnit
 import com.whatamesss.pulsempd.service.PulseAudioService
+import com.whatamesss.pulsempd.service.RemoteKeyDispatcher
 import com.whatamesss.pulsempd.service.ServerState
 
 @RunWith(RobolectricTestRunner::class)
 class MainActivityTest {
+
+    @After
+    fun resetRemoteDispatcher() {
+        RemoteKeyDispatcher.resetForTests()
+    }
 
     @Before
     fun useLightMode() {
@@ -399,6 +407,78 @@ class MainActivityTest {
         val up = KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_MEDIA_PLAY)
         assertTrue(activity.dispatchKeyEvent(down))
         assertTrue(activity.dispatchKeyEvent(up))
+    }
+
+    @Test
+    fun remoteNextKeyPressShowsPressedButtonWhileHeld() {
+        val activity = Robolectric.buildActivity(MainActivity::class.java).setup().get()
+        val next = activity.view<Button>(R.id.btnNext)
+        val down = KeyEvent(
+            20_000, 20_000, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_CHANNEL_UP, 0
+        )
+        val up = KeyEvent(
+            20_000, 20_050, KeyEvent.ACTION_UP, KeyEvent.KEYCODE_CHANNEL_UP, 0
+        )
+
+        assertTrue(activity.dispatchKeyEvent(down))
+        idleMain()
+        assertTrue(next.isPressed)
+
+        assertTrue(activity.dispatchKeyEvent(up))
+        idleMain()
+        assertFalse(next.isPressed)
+    }
+
+    @Test
+    fun remotePlayKeyHighlightsPlaybackButton() {
+        val activity = Robolectric.buildActivity(MainActivity::class.java).setup().get()
+        val playback = activity.view<Button>(R.id.btnPlayback)
+        val down = KeyEvent(
+            21_000, 21_000, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MEDIA_PLAY, 0
+        )
+        val up = KeyEvent(
+            21_000, 21_050, KeyEvent.ACTION_UP, KeyEvent.KEYCODE_MEDIA_PLAY, 0
+        )
+
+        assertTrue(activity.dispatchKeyEvent(down))
+        idleMain()
+        assertTrue(playback.isPressed)
+
+        assertTrue(activity.dispatchKeyEvent(up))
+        idleMain()
+        assertFalse(playback.isPressed)
+    }
+
+    @Test
+    fun remotePressWithoutUpReleaseFlashesAndTimesOut() {
+        val activity = Robolectric.buildActivity(MainActivity::class.java).setup().get()
+        val prev = activity.view<Button>(R.id.btnPrev)
+        val down = KeyEvent(
+            22_000, 22_000, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_CHANNEL_DOWN, 0
+        )
+
+        assertTrue(activity.dispatchKeyEvent(down))
+        idleMain()
+        assertTrue(prev.isPressed)
+
+        shadowOf(Looper.getMainLooper()).idleFor(900, TimeUnit.MILLISECONDS)
+        assertFalse(prev.isPressed)
+    }
+
+    @Test
+    fun upOnlyRemotePressFlashesButton() {
+        val activity = Robolectric.buildActivity(MainActivity::class.java).setup().get()
+        val next = activity.view<Button>(R.id.btnNext)
+        val up = KeyEvent(
+            23_000, 23_050, KeyEvent.ACTION_UP, KeyEvent.KEYCODE_MEDIA_NEXT, 0
+        )
+
+        assertTrue(activity.dispatchKeyEvent(up))
+        idleMain()
+        assertTrue(next.isPressed)
+
+        shadowOf(Looper.getMainLooper()).idleFor(200, TimeUnit.MILLISECONDS)
+        assertFalse(next.isPressed)
     }
 
     private fun resetMpdPreferences(context: Context) {

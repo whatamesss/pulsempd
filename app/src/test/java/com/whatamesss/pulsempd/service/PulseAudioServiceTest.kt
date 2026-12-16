@@ -7,6 +7,7 @@ import android.os.Looper
 import androidx.test.core.app.ApplicationProvider
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Before
@@ -37,6 +38,36 @@ class PulseAudioServiceTest {
 
         assertEquals(Service.START_STICKY, service.onStartCommand(startIntent, 0, 1))
         service.stopServer()
+    }
+
+    @Test
+    fun repeatedStartRequestKeepsForegroundNotification() {
+        val service = Robolectric.buildService(PulseAudioService::class.java).create().get()
+        service.startServer(0)
+        try {
+            val firstNotification = shadowOf(service).lastForegroundNotification
+            assertNotNull(firstNotification)
+
+            val repeated = Intent(service, PulseAudioService::class.java)
+                .setAction(PulseAudioService.ACTION_START)
+                .putExtra(PulseAudioService.EXTRA_PORT, 0)
+            assertEquals(Service.START_STICKY, service.onStartCommand(repeated, 0, 2))
+
+            assertNotSame(firstNotification, shadowOf(service).lastForegroundNotification)
+        } finally {
+            service.stopServer()
+        }
+    }
+
+    @Test
+    fun destroyDoesNotStopTheStickyServiceItself() {
+        val service = Robolectric.buildService(PulseAudioService::class.java).create().get()
+        service.startServer(0)
+        Thread.sleep(150)
+        service.onDestroy()
+
+        assertTrue(service.state is ServerState.Idle)
+        assertTrue(!shadowOf(service).isStoppedBySelf)
     }
 
     @Test
@@ -219,6 +250,21 @@ class PulseAudioServiceTest {
         try {
             service.onTaskRemoved(Intent())
             assertTrue(service.state is ServerState.Starting || service.state is ServerState.Running)
+        } finally {
+            service.stopServer()
+        }
+    }
+
+    @Test
+    fun taskRemovedKeepsActiveServerEvenWithoutRunFlag() {
+        val service = Robolectric.buildService(PulseAudioService::class.java).create().get()
+        service.startServer(0)
+        Thread.sleep(100)
+        try {
+            ServerRunState.markStopped(service)
+            service.onTaskRemoved(Intent())
+            assertTrue(service.state is ServerState.Starting || service.state is ServerState.Running)
+            assertTrue(!shadowOf(service).isStoppedBySelf)
         } finally {
             service.stopServer()
         }

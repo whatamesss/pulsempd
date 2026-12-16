@@ -1,10 +1,12 @@
 package com.whatamesss.pulsempd.service
 
 import android.accessibilityservice.AccessibilityService
+import android.accessibilityservice.AccessibilityServiceInfo
 import android.content.Intent
 import android.util.Log
 import android.view.KeyEvent
 import android.view.accessibility.AccessibilityEvent
+import com.whatamesss.pulsempd.mpd.MpdPlayback
 
 private const val TAG = "RemoteKeyService"
 
@@ -13,6 +15,10 @@ private const val TAG = "RemoteKeyService"
  * only to the foreground window. It only consumes transport keys while the
  * server is running and the main screen is in the background; every other key
  * is left alone.
+ *
+ * This is the only pre-dispatch route for channel keys: Kodi maps channel
+ * up/down to Page Up/Page Down and consumes them as navigation, while an
+ * Android MediaSession only receives the standard `KEYCODE_MEDIA_*` keys.
  */
 class RemoteKeyAccessibilityService : AccessibilityService() {
     override fun onCreate() {
@@ -22,14 +28,42 @@ class RemoteKeyAccessibilityService : AccessibilityService() {
 
     override fun onServiceConnected() {
         super.onServiceConnected()
-        Log.i(TAG, "accessibility key filter bound")
+        val info = serviceInfo
+        if (info != null) {
+            if (info.flags and AccessibilityServiceInfo.FLAG_REQUEST_FILTER_KEY_EVENTS == 0) {
+                info.flags = info.flags or
+                    AccessibilityServiceInfo.FLAG_REQUEST_FILTER_KEY_EVENTS
+                serviceInfo = info
+            }
+            val canFilter = info.capabilities and
+                AccessibilityServiceInfo.CAPABILITY_CAN_REQUEST_FILTER_KEY_EVENTS != 0
+            Log.i(
+                TAG,
+                "accessibility key filter bound; key filter=$canFilter flags=0x" +
+                    info.flags.toString(16),
+            )
+        } else {
+            Log.i(TAG, "accessibility key filter bound")
+        }
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) = Unit
 
     override fun onInterrupt() = Unit
 
-    public override fun onKeyEvent(event: KeyEvent): Boolean = RemoteKeyHandler.handle(event)
+    public override fun onKeyEvent(event: KeyEvent): Boolean {
+        val mapped = MpdPlayback.commandFor(event.keyCode) != null
+        val handled = RemoteKeyHandler.handle(event) { command ->
+            RemoteKeyDispatcher.dispatchBackground(command, this)
+        }
+        if (mapped && !handled) logLeftForForeground(event)
+        return handled
+    }
+
+    private fun logLeftForForeground(event: KeyEvent) {
+        if (event.action != KeyEvent.ACTION_DOWN || event.repeatCount != 0) return
+        Log.d(TAG, "left ${KeyEvent.keyCodeToString(event.keyCode)} for foreground")
+    }
 
     override fun onUnbind(intent: Intent?): Boolean {
         Log.i(TAG, "accessibility key filter unbound")

@@ -21,6 +21,8 @@ class RemoteButtonReceiver : BroadcastReceiver() {
             Intent.EXTRA_KEY_EVENT,
             KeyEvent::class.java,
         ) ?: return
-        RemoteKeyHandler.handle(event)
+        RemoteKeyHandler.handle(event) { command ->
+            RemoteKeyDispatcher.dispatchBackground(command, context)
+        }
     }
 }

@@ -87,6 +87,7 @@ class PulseAudioService : LifecycleService() {
     private lateinit var mediaSession: MpdMediaSession
     private val mediaButtonReceiver = RemoteButtonReceiver()
     private var wakeLock: PowerManager.WakeLock? = null
+    private var lastNotificationText = "Starting…"
 
     /**
      * `adb reboot` and a normal power-off do not reliably call `onDestroy`, so
@@ -110,6 +111,7 @@ class PulseAudioService : LifecycleService() {
 
     override fun onCreate() {
         super.onCreate()
+        Log.i(TAG, "Service created")
         createNotificationChannel()
         registerShutdownReceiver()
         registerMediaButtonReceiver()
@@ -121,6 +123,7 @@ class PulseAudioService : LifecycleService() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         super.onStartCommand(intent, flags, startId)
+        Log.i(TAG, "onStartCommand action=${intent?.action} startId=$startId")
         when (intent?.action) {
             ACTION_START -> {
                 val port = intent.getIntExtra(EXTRA_PORT, DEFAULT_PORT)
@@ -133,6 +136,7 @@ class PulseAudioService : LifecycleService() {
                 if (ServerRunState.isWanted(this)) {
                     startServer(ServerRunState.port(this))
                 } else {
+                    Log.i(TAG, "Sticky restart with server unwanted; stopping")
                     stopSelf()
                 }
             }
@@ -148,11 +152,17 @@ class PulseAudioService : LifecycleService() {
     override fun onDestroy() {
         // Do not clear ServerRunState here: a system-initiated destroy must be
         // able to resume on the next sticky restart. Wait briefly for the MPD
-        // disable because the process may not survive past onDestroy.
+        // disable because the process may not survive past onDestroy. Do not
+        // call stopSelf() here either: that would tell the system this stop was
+        // intentional and suppress the sticky restart.
+        Log.i(
+            TAG,
+            "Service destroying (wanted=${ServerRunState.isWanted(this)}, state=$state)",
+        )
         unregisterShutdownReceiver()
         unregisterMediaButtonReceiver()
         RemoteKeyDispatcher.unregister(this)
-        stopServerInternal(awaitMpdDisable = true)
+        stopServerInternal(awaitMpdDisable = true, stopService = false)
         mediaSession.release()
         super.onDestroy()
     }
@@ -163,7 +173,10 @@ class PulseAudioService : LifecycleService() {
      * Stop (or shutdown) ends playback.
      */
     override fun onTaskRemoved(rootIntent: Intent?) {
-        if (ServerRunState.isWanted(this)) {
+        val active = state is ServerState.Starting ||
+            state is ServerState.Running ||
+            state is ServerState.ClientConnected
+        if (ServerRunState.isWanted(this) || active) {
             Log.i(TAG, "Task removed; keeping the server and MPD running")
         } else {
             Log.i(TAG, "Task removed with server stopped; exiting")
@@ -217,7 +230,14 @@ class PulseAudioService : LifecycleService() {
     // ─── Server control ───────────────────────────────────────────────────────
 
     fun startServer(port: Int = DEFAULT_PORT) {
-        if (serverJob?.isActive == true) return
+        if (serverJob?.isActive == true) {
+            // A repeated startForegroundService()/startService() call still
+            // requires a startForeground() in this onStartCommand; otherwise
+            // Android kills the service a few seconds later for not entering
+            // the foreground.
+            enterForeground(lastNotificationText)
+            return
+        }
         activePort = port
         ServerRunState.markStarted(this, port)
         state = ServerState.Starting
@@ -352,7 +372,10 @@ class PulseAudioService : LifecycleService() {
         stopServerInternal()
     }
 
-    private fun stopServerInternal(awaitMpdDisable: Boolean = false) {
+    private fun stopServerInternal(
+        awaitMpdDisable: Boolean = false,
+        stopService: Boolean = true,
+    ) {
         val job = serverJob
         serverJob = null
         job?.cancel()
@@ -373,12 +396,13 @@ class PulseAudioService : LifecycleService() {
 
         state = ServerState.Idle
         stopForeground(STOP_FOREGROUND_REMOVE)
-        stopSelf()
+        if (stopService) stopSelf()
     }
 
     // ─── Background survival ─────────────────────────────────────────────────
 
     private fun enterForeground(text: String): Boolean {
+        lastNotificationText = text
         val notification = buildNotification(text)
         return try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
@@ -495,6 +519,7 @@ class PulseAudioService : LifecycleService() {
     }
 
     private fun updateNotification(text: String) {
+        lastNotificationText = text
         val mgr = getSystemService(NotificationManager::class.java)
         mgr.notify(NOTIF_ID, buildNotification(text))
     }

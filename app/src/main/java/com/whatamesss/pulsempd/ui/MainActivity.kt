@@ -25,10 +25,13 @@ import com.whatamesss.pulsempd.mpd.MpdPlayback
 import com.whatamesss.pulsempd.mpd.MpdPreferences
 import com.whatamesss.pulsempd.proto.PAConst
 import com.whatamesss.pulsempd.service.PulseAudioService
+import com.whatamesss.pulsempd.service.RemoteKeyDispatcher
 import com.whatamesss.pulsempd.service.ServerState
 
 private const val REQUEST_PERMISSIONS = 100
 private const val TAG = "MainActivity"
+private const val REMOTE_PRESS_HOLD_MS = 800L
+private const val REMOTE_PRESS_FLASH_MS = 140L
 
 class MainActivity : AppCompatActivity() {
 
@@ -39,6 +42,9 @@ class MainActivity : AppCompatActivity() {
     private lateinit var addressDisplay: LocalAddressDisplay
     private lateinit var nowPlaying: NowPlayingRow
     private val mediaKeysDown = mutableSetOf<Int>()
+    private val remoteFeedback by lazy {
+        RemoteButtonFeedback(binding.btnPlayback, binding.btnPrev, binding.btnNext)
+    }
 
     private val connection = object : ServiceConnection {
         override fun onServiceConnected(name: ComponentName?, binder: IBinder?) {
@@ -155,6 +161,8 @@ class MainActivity : AppCompatActivity() {
 
     override fun onPause() {
         service?.uiVisible = false
+        RemoteKeyDispatcher.setUiVisible(false)
+        remoteFeedback.clear()
         applyBuffer(this, binding.etBuffer)
         MpdConfigUi.save(this, binding)
         nowPlaying.stop()
@@ -164,6 +172,7 @@ class MainActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         service?.uiVisible = true
+        RemoteKeyDispatcher.setUiVisible(true)
         nowPlaying.update(serverState)
     }
 
@@ -187,12 +196,18 @@ class MainActivity : AppCompatActivity() {
                     if (event.repeatCount == 0) {
                         mediaKeysDown.add(event.keyCode)
                         service?.sendRemoteCommand(command)
+                        remoteFeedback.show(command, REMOTE_PRESS_HOLD_MS)
+                    } else {
+                        remoteFeedback.show(command, REMOTE_PRESS_HOLD_MS)
                     }
                 }
                 KeyEvent.ACTION_UP -> {
                     // Ignore the up event when the down event was handled.
-                    if (!mediaKeysDown.remove(event.keyCode)) {
+                    if (mediaKeysDown.remove(event.keyCode)) {
+                        remoteFeedback.release(command)
+                    } else {
                         service?.sendRemoteCommand(command)
+                        remoteFeedback.show(command, REMOTE_PRESS_FLASH_MS)
                     }
                 }
             }
@@ -203,6 +218,8 @@ class MainActivity : AppCompatActivity() {
 
     override fun onDestroy() {
         service?.uiVisible = false
+        RemoteKeyDispatcher.setUiVisible(false)
+        remoteFeedback.clear()
         nowPlaying.stop()
         if (bound) {
             service?.stateListener = null

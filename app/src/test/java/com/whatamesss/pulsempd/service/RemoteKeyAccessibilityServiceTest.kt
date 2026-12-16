@@ -8,7 +8,9 @@ import com.whatamesss.pulsempd.mpd.FakeMpdServer
 import com.whatamesss.pulsempd.mpd.MpdPreferences
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.After
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -16,6 +18,17 @@ import org.robolectric.RobolectricTestRunner
 
 @RunWith(RobolectricTestRunner::class)
 class RemoteKeyAccessibilityServiceTest {
+
+    @Before
+    fun clearDispatcher() {
+        RemoteKeyDispatcher.resetForTests()
+    }
+
+    @After
+    fun resetDispatcher() {
+        RemoteKeyDispatcher.resetForTests()
+        ServerRunState.markStopped(ApplicationProvider.getApplicationContext())
+    }
 
     @Test
     fun forwardsTransportKeysWhileServerRunsInBackground() {
@@ -123,6 +136,67 @@ class RemoteKeyAccessibilityServiceTest {
             RemoteButtonReceiver().onReceive(service, intent)
 
             mpd.awaitCommand("stop")
+        }
+    }
+
+    @Test
+    fun forwardsChannelKeysToMpdWhileServiceIsRestarting() {
+        FakeMpdServer().use { mpd ->
+            val context = ApplicationProvider.getApplicationContext<Context>()
+            MpdPreferences.save(
+                context,
+                MpdPreferences.Config("127.0.0.1", mpd.port, "Android")
+            )
+            ServerRunState.markStarted(context, 4713)
+            RemoteKeyDispatcher.resetForTests()
+            val remote = accessibilityService()
+
+            assertTrue(remote.onKeyEvent(
+                keyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_CHANNEL_UP, 9_000)
+            ))
+            mpd.awaitCommand("next")
+
+            assertTrue(remote.onKeyEvent(
+                keyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_CHANNEL_DOWN, 9_100)
+            ))
+            mpd.awaitCommand("previous")
+        }
+    }
+
+    @Test
+    fun fallbackLeavesKeysAloneWhenServerIsNotWanted() {
+        FakeMpdServer().use { mpd ->
+            val context = ApplicationProvider.getApplicationContext<Context>()
+            MpdPreferences.save(
+                context,
+                MpdPreferences.Config("127.0.0.1", mpd.port, "Android")
+            )
+            ServerRunState.markStopped(context)
+            RemoteKeyDispatcher.resetForTests()
+            val remote = accessibilityService()
+
+            assertFalse(remote.onKeyEvent(
+                keyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_CHANNEL_UP, 9_200)
+            ))
+        }
+    }
+
+    @Test
+    fun fallbackLeavesKeysAloneWhileActivityIsVisible() {
+        FakeMpdServer().use { mpd ->
+            val context = ApplicationProvider.getApplicationContext<Context>()
+            MpdPreferences.save(
+                context,
+                MpdPreferences.Config("127.0.0.1", mpd.port, "Android")
+            )
+            ServerRunState.markStarted(context, 4713)
+            RemoteKeyDispatcher.resetForTests()
+            RemoteKeyDispatcher.setUiVisible(true)
+            val remote = accessibilityService()
+
+            assertFalse(remote.onKeyEvent(
+                keyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_CHANNEL_UP, 9_300)
+            ))
         }
     }
 
