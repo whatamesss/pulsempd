@@ -65,14 +65,8 @@ internal object RemoteKeyDispatcher {
 
     private fun consumeLive(current: PulseAudioService, command: MpdPlayback.Command): Boolean =
         when {
-            current.uiVisible || uiVisible -> {
-                Log.d(TAG, "left $command for foreground: app visible")
-                false
-            }
-            !isConfigured(current) -> {
-                Log.d(TAG, "left $command for foreground: MPD not configured")
-                false
-            }
+            current.uiVisible || uiVisible -> false
+            !isConfigured(current) -> false
             else -> {
                 current.sendRemoteCommand(command)
                 true
@@ -86,16 +80,10 @@ internal object RemoteKeyDispatcher {
         val appContext = context?.applicationContext
         val active = appContext != null && !uiVisible && ServerRunState.isWanted(appContext)
         val config = if (active) loadConfig(appContext!!) else null
-        if (config == null) {
-            val reason = if (active) "MPD not configured" else "server not active"
-            Log.d(TAG, "left $command for foreground: $reason")
-            return false
-        }
+        if (config == null) return false
 
-        Log.i(TAG, "remote $command sent while service is restarting")
         fallbackScope.launch {
             MpdPlayback.perform(config, command)
-                .onSuccess { Log.i(TAG, "MPD $command sent") }
                 .onFailure { Log.w(TAG, "MPD $command failed", it) }
         }
         return true

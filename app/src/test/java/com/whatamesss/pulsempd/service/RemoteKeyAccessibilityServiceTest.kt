@@ -138,24 +138,6 @@ class RemoteKeyAccessibilityServiceTest {
     }
 
     @Test
-    fun samePressFromDifferentPathsIsSentOnceEvenWithDifferentEventTime() {
-        withRunningServer { service, mpd ->
-            service.uiVisible = false
-            val remote = accessibilityService()
-            val down = keyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MEDIA_PLAY, 3_500)
-            val copy = KeyEvent(3_500, 3_520, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MEDIA_PLAY, 0)
-            val intent = Intent(Intent.ACTION_MEDIA_BUTTON)
-                .putExtra(Intent.EXTRA_KEY_EVENT, copy)
-
-            assertTrue(remote.onKeyEvent(down))
-            RemoteButtonReceiver().onReceive(service, intent)
-            mpd.awaitCommand("stop")
-            Thread.sleep(150)
-            assertEquals(1, mpd.commands.count { it == "stop" })
-        }
-    }
-
-    @Test
     fun repeatedDownWithoutUpStillTogglesEveryPress() {
         withRunningServer { service, mpd ->
             service.uiVisible = false

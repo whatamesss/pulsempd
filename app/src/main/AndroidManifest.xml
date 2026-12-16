@@ -47,11 +47,11 @@
         <!-- Optional fallback for TV firmwares that deliver remote transport
              keys only to the foreground window. Only transport/channel keys
              are consumed, and only while the main screen is in the background
-             and MPD is configured. Kept non-directBootAware: TV firmware that
-             binds direct-boot services while the user is still locked leaves
-             a dead binding and never retries until the package is force-stopped. -->
+             and MPD is configured. directBootAware lets Android 14 TV firmware
+             bind the filter at boot before the user unlocks the device. -->
         <service
             android:name=".service.RemoteKeyAccessibilityService"
+            android:directBootAware="true"
             android:exported="true"
             android:label="@string/remote_key_accessibility_label"
             android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">

@@ -52,26 +52,22 @@ class MpdMediaSession(
          * send an automatic stop/pause right as the app leaves the screen, so
          * only those commands are briefly ignored during the transition.
          */
-        override fun onPlay() = transport("play", MpdPlayback.Command.PLAY)
+        override fun onPlay() = transport(MpdPlayback.Command.PLAY)
 
-        override fun onPause() = transport("pause", MpdPlayback.Command.PAUSE)
+        override fun onPause() = transport(MpdPlayback.Command.PAUSE)
 
-        override fun onStop() = transport("stop", MpdPlayback.Command.STOP)
+        override fun onStop() = transport(MpdPlayback.Command.STOP)
 
-        override fun onSkipToNext() = transport("next", MpdPlayback.Command.NEXT)
+        override fun onSkipToNext() = transport(MpdPlayback.Command.NEXT)
 
-        override fun onSkipToPrevious() = transport("previous", MpdPlayback.Command.PREVIOUS)
+        override fun onSkipToPrevious() = transport(MpdPlayback.Command.PREVIOUS)
 
-        override fun onFastForward() = transport("fast-forward", MpdPlayback.Command.NEXT)
+        override fun onFastForward() = transport(MpdPlayback.Command.NEXT)
 
-        override fun onRewind() = transport("rewind", MpdPlayback.Command.PREVIOUS)
+        override fun onRewind() = transport(MpdPlayback.Command.PREVIOUS)
 
-        private fun transport(name: String, command: MpdPlayback.Command) {
-            if (isTransitionStop(command)) {
-                Log.i(TAG, "ignoring $name during background transition")
-                return
-            }
-            Log.i(TAG, "transport $name")
+        private fun transport(command: MpdPlayback.Command) {
+            if (isTransitionStop(command)) return
             dispatch(command)
         }
 
@@ -92,9 +88,6 @@ class MpdMediaSession(
                 Intent.EXTRA_KEY_EVENT,
                 KeyEvent::class.java,
             )
-            if (event?.action == KeyEvent.ACTION_DOWN) {
-                Log.i(TAG, "media button ${KeyEvent.keyCodeToString(event.keyCode)}")
-            }
             val handled = event != null && RemoteKeyHandler.handle(event) { command ->
                 dispatch(command)
                 true
@@ -185,7 +178,6 @@ class MpdMediaSession(
                 }
                 if (!session.isActive) {
                     session.isActive = true
-                    Log.i(TAG, "media session active for background remote")
                 }
                 val nowPlaying = withContext(Dispatchers.IO) {
                     MpdClient.nowPlaying(config).getOrNull()
@@ -221,7 +213,6 @@ class MpdMediaSession(
         stateFor(command, currentPlaybackState)?.let(::setState)
         scope.launch(Dispatchers.IO) {
             MpdPlayback.perform(config, command)
-                .onSuccess { Log.i(TAG, "MPD $command sent") }
                 .onFailure { Log.w(TAG, "MPD $command failed", it) }
         }
     }
@@ -249,12 +240,10 @@ class MpdMediaSession(
                         .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
                         .build()
                 )
-                .setOnAudioFocusChangeListener { change ->
-                    Log.i(TAG, "audio focus changed: $change")
-                }
+                .setOnAudioFocusChangeListener { }
                 .build()
             focusRequest = request
-            Log.i(TAG, "requested audio focus: ${manager.requestAudioFocus(request)}")
+            manager.requestAudioFocus(request)
         }
     }
 

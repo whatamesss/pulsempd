@@ -98,8 +98,6 @@ class AudioPlayer(
         playbackPaused = false
         track?.play()
         applyVolume()
-
-        Log.i(TAG, "AudioTrack started: rate=$sampleRate ch=$channels paFormat=$paFormat bufSize=$bufSize")
     }
 
     /**
@@ -117,8 +115,6 @@ class AudioPlayer(
         pcmQueue = PcmAudioQueue(capacity)
 
         playbackJob = scope.launch(Dispatchers.IO) {
-            Log.i(TAG, "Buffered playback started: capacity=$capacity bytes")
-
             try {
                 while (isActive) {
                     val pcm = awaitPcm() ?: continue
@@ -127,7 +123,6 @@ class AudioPlayer(
             } catch (e: InterruptedException) {
                 // Expected during shutdown.
             } finally {
-                Log.i(TAG, "Buffered playback worker stopped")
                 if (releasePending) releaseTrack()
             }
         }
@@ -375,7 +370,6 @@ class AudioPlayer(
             job.cancel()
             if (job.isCompleted) releaseTrack()
         }
-        Log.i(TAG, "AudioTrack stopped")
     }
 
     private fun stopWorker() {

@@ -99,7 +99,6 @@ class PulseAudioService : LifecycleService() {
         override fun onReceive(context: Context, intent: Intent) {
             when (intent.action) {
                 Intent.ACTION_SHUTDOWN, Intent.ACTION_REBOOT -> {
-                    Log.i(TAG, "${intent.action}: stopping the server and disabling MPD")
                     runCatching { stopServerInternal(awaitMpdDisable = true) }
                         .onFailure { Log.w(TAG, "Shutdown cleanup failed", it) }
                 }
@@ -111,7 +110,6 @@ class PulseAudioService : LifecycleService() {
 
     override fun onCreate() {
         super.onCreate()
-        Log.i(TAG, "Service created")
         createNotificationChannel()
         registerShutdownReceiver()
         registerMediaButtonReceiver()
@@ -127,7 +125,6 @@ class PulseAudioService : LifecycleService() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         super.onStartCommand(intent, flags, startId)
-        Log.i(TAG, "onStartCommand action=${intent?.action} startId=$startId")
         when (intent?.action) {
             ACTION_START -> {
                 val port = intent.getIntExtra(EXTRA_PORT, DEFAULT_PORT)
@@ -140,7 +137,6 @@ class PulseAudioService : LifecycleService() {
                 if (ServerRunState.isWanted(this)) {
                     startServer(ServerRunState.port(this))
                 } else {
-                    Log.i(TAG, "Sticky restart with server unwanted; stopping")
                     stopSelf()
                 }
             }
@@ -159,10 +155,6 @@ class PulseAudioService : LifecycleService() {
         // disable because the process may not survive past onDestroy. Do not
         // call stopSelf() here either: that would tell the system this stop was
         // intentional and suppress the sticky restart.
-        Log.i(
-            TAG,
-            "Service destroying (wanted=${ServerRunState.isWanted(this)}, state=$state)",
-        )
         unregisterShutdownReceiver()
         unregisterMediaButtonReceiver()
         RemoteKeyDispatcher.unregister(this)
@@ -180,10 +172,7 @@ class PulseAudioService : LifecycleService() {
         val active = state is ServerState.Starting ||
             state is ServerState.Running ||
             state is ServerState.ClientConnected
-        if (ServerRunState.isWanted(this) || active) {
-            Log.i(TAG, "Task removed; keeping the server and MPD running")
-        } else {
-            Log.i(TAG, "Task removed with server stopped; exiting")
+        if (!(ServerRunState.isWanted(this) || active)) {
             stopServerInternal()
         }
     }
@@ -259,7 +248,6 @@ class PulseAudioService : LifecycleService() {
                 val ip = getLocalIpAddress()
                 state = ServerState.Running(activePort, ip)
                 updateNotification("Listening on $ip:$activePort")
-                Log.i(TAG, "Server listening on $ip:$activePort")
                 // Enable MPD only once this socket is listening, and retry if
                 // the network or the MPD host is not reachable yet (common
                 // right after a boot).
@@ -313,7 +301,6 @@ class PulseAudioService : LifecycleService() {
                 runCatching { client.close() }
             } else {
                 client.tcpNoDelay = true
-                Log.i(TAG, "Client connected: ${client.inetAddress.hostAddress}")
 
                 // Run the handler in a child scope so stopping the server
                 // cancels it and closes the socket.
@@ -353,7 +340,6 @@ class PulseAudioService : LifecycleService() {
             null
         }
         val resolved = rate?.takeIf { it in MIN_OUTPUT_RATE..MAX_OUTPUT_RATE } ?: FALLBACK_OUTPUT_RATE
-        Log.i(TAG, "Native output rate: ${rate ?: "unknown"} -> using $resolved Hz")
         return resolved
     }
 
@@ -457,7 +443,6 @@ class PulseAudioService : LifecycleService() {
     }
 
     private fun onStatus(msg: String) {
-        Log.i(TAG, msg)
         when {
             msg.startsWith("Client connected") -> {
                 val ip = msg.substringAfter(": ")

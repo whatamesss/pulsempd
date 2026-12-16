@@ -188,9 +188,6 @@ class MainActivity : AppCompatActivity() {
      * not fall through to another app.
      */
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
-        if (event.action == KeyEvent.ACTION_DOWN) {
-            Log.i(TAG, "remote key ${KeyEvent.keyCodeToString(event.keyCode)}")
-        }
         val command = MpdPlayback.commandFor(event.keyCode)
         if (command != null) {
             when (event.action) {
@@ -230,7 +227,6 @@ class MainActivity : AppCompatActivity() {
         if (!config.isConfigured) return
         lifecycleScope.launch(Dispatchers.IO) {
             MpdPlayback.perform(config, command)
-                .onSuccess { Log.i(TAG, "MPD $command sent") }
                 .onFailure { Log.w(TAG, "MPD $command failed", it) }
         }
     }

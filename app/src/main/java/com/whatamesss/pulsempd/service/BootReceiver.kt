@@ -18,27 +18,16 @@ private const val TAG = "BootReceiver"
  *
  * ACTION_BOOT_COMPLETED is one of the broadcasts that may start a foreground
  * service from the background on Android 12 and later. Some TV firmware still
- * blocks the broadcast for apps it does not list in its own startup manager;
- * the log lines below make that visible in logcat.
+ * blocks the broadcast for apps it does not list in its own startup manager.
  */
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val shouldStart = when (intent.action) {
-            Intent.ACTION_BOOT_COMPLETED -> {
-                val enabled = StartupPreferences.isEnabled(context)
-                Log.i(TAG, "BOOT_COMPLETED received (start at boot=$enabled)")
-                enabled
-            }
-            Intent.ACTION_MY_PACKAGE_REPLACED -> {
+            Intent.ACTION_BOOT_COMPLETED -> StartupPreferences.isEnabled(context)
+            Intent.ACTION_MY_PACKAGE_REPLACED ->
                 // An update kills the process; resume if the user left it running.
-                val wanted = ServerRunState.isWanted(context)
-                Log.i(TAG, "App updated (server was running=$wanted)")
-                wanted
-            }
-            else -> {
-                Log.d(TAG, "Ignoring ${intent.action}")
-                false
-            }
+                ServerRunState.isWanted(context)
+            else -> false
         }
         if (!shouldStart) {
             disableStaleMpdOutput(context)
@@ -51,7 +40,6 @@ class BootReceiver : BroadcastReceiver() {
             .putExtra(PulseAudioService.EXTRA_PORT, port)
 
         runCatching { ContextCompat.startForegroundService(context, start) }
-            .onSuccess { Log.i(TAG, "Server start requested on port $port") }
             .onFailure { Log.w(TAG, "Could not start the server", it) }
     }
 

@@ -168,7 +168,6 @@ class MpdOutputController(
                     delay(CONFIG_RETRY_MS)
                 }
             } else if (setEnabled(config, enabled = true).isSuccess) {
-                Log.i(TAG, "MPD output '${config.outputName}' enabled")
                 done = true
             } else {
                 if (!warned) {

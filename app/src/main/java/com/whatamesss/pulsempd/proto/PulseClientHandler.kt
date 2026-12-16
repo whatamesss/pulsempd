@@ -114,8 +114,6 @@ class PulseClientHandler(
         val command = r.readU32().toInt()
         val tag     = r.readU32()
 
-        Log.d(TAG, "CMD $command tag=$tag")
-
         when (command) {
             PACommand.AUTH                  -> handleAuth(r, tag)
             PACommand.SET_CLIENT_NAME       -> handleSetClientName(r, tag)
@@ -176,7 +174,6 @@ class PulseClientHandler(
             PACommand.EXIT                  -> { socket.close() }
             // Unsupported commands: send ERROR with PA_ERR_COMMAND
             else -> {
-                Log.d(TAG, "Unsupported command $command, sending error")
                 sendError(tag, PAError.COMMAND)
             }
         }
@@ -192,8 +189,6 @@ class PulseClientHandler(
         // Negotiate: use the lower of client and server version.
         // The client will cap itself to our advertised version for subsequent messages.
         clientVersion = minOf(remoteVersion, PAConst.PROTOCOL_VERSION)
-
-        Log.i(TAG, "AUTH: remote version=$remoteVersion negotiated version=$clientVersion")
 
         // Reply: our server version, no SHM flag bits set
         val w = TagStructWriter()
@@ -258,12 +253,6 @@ class PulseClientHandler(
             val nFormats = r.readU8()
             repeat(nFormats) { r.readFormatInfo() }
         }
-
-        Log.i(
-            TAG,
-            "CREATE_PLAYBACK: format=${formatName(format)}($format) ch=$channels " +
-                "rate=$rate corked=$corked buffer=${bufferMillis}ms"
-        )
 
         val actualRate   = if (rate > 0 && rate <= 192000) rate.toInt() else sinkRate
         val actualFormat = format
@@ -352,7 +341,6 @@ class PulseClientHandler(
     }
 
     private fun rejectRecordStream(tag: Long) {
-        Log.i(TAG, "CREATE_RECORD rejected: playback-only server")
         sendError(tag, PAError.NOT_SUPPORTED)
     }
 
@@ -365,7 +353,6 @@ class PulseClientHandler(
         ServerAudioState.sinkVolume.set(maxVol)
         val gain = sinkGain()
         audioPlayer?.setVolume(gain)
-        Log.i(TAG, "SET_SINK_VOLUME: pa_vol=$maxVol gain=$gain")
         sendReply(tag)
         sendSubscribeEvent(PASubscription.FACILITY_SINK, 0)
     }
@@ -376,7 +363,6 @@ class PulseClientHandler(
         val mute = r.readBoolean()
         ServerAudioState.sinkMuted.set(mute)
         audioPlayer?.setMute(mute)
-        Log.i(TAG, "SET_SINK_MUTE: mute=$mute")
         sendReply(tag)
         sendSubscribeEvent(PASubscription.FACILITY_SINK, 0)
     }
@@ -400,7 +386,6 @@ class PulseClientHandler(
         } else {
             audioPlayer?.resume()
         }
-        Log.i(TAG, "Playback ${if (cork) "corked" else "uncorked"}")
         sendReply(tag)
     }
 
@@ -531,8 +516,7 @@ class PulseClientHandler(
     }
 
     private fun handleLookupSink(r: TagStructReader, tag: Long) {
-        val name = r.readString()
-        Log.d(TAG, "LOOKUP_SINK name=$name")
+        r.readString()  // sink name
         val w = TagStructWriter()
         w.writeU32(PACommand.REPLY.toLong())
         w.writeU32(tag)

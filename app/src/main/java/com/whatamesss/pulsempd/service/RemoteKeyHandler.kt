@@ -1,10 +1,7 @@
 package com.whatamesss.pulsempd.service
 
-import android.util.Log
 import android.view.KeyEvent
 import com.whatamesss.pulsempd.mpd.MpdPlayback
-
-private const val TAG = "RemoteKey"
 
 /**
  * Turns remote transport key events into MPD commands while the main screen is
@@ -17,6 +14,7 @@ internal object RemoteKeyHandler {
         val action: Int,
         val keyCode: Int,
         val downTime: Long,
+        val eventTime: Long,
     )
 
     private data class HandledEvent(val id: EventId, val at: Long)
@@ -48,7 +46,7 @@ internal object RemoteKeyHandler {
         dispatch: (MpdPlayback.Command) -> Boolean,
     ): Boolean = synchronized(lock) {
         val now = nowMs()
-        val id = EventId(event.action, event.keyCode, event.downTime)
+        val id = EventId(event.action, event.keyCode, event.downTime, event.eventTime)
         when {
             isDuplicateLocked(id, now) -> true
             event.repeatCount > 0 -> isPressedLocked(event.keyCode, event.downTime, now)
@@ -62,14 +60,14 @@ internal object RemoteKeyHandler {
         dispatch: (MpdPlayback.Command) -> Boolean,
     ): Boolean = synchronized(lock) {
         val now = nowMs()
-        val id = EventId(event.action, event.keyCode, event.downTime)
+        val id = EventId(event.action, event.keyCode, event.downTime, event.eventTime)
         when {
             isDuplicateLocked(id, now) -> true
             consumePressedLocked(event.keyCode, event.downTime, now) -> {
                 rememberLocked(id, now)
                 true
             }
-            else -> dispatchUpLocked(event, command, id, now, dispatch)
+            else -> dispatchUpLocked(command, id, now, dispatch)
         }
     }
 
@@ -84,13 +82,11 @@ internal object RemoteKeyHandler {
         if (handled) {
             pressedKeys[event.keyCode] = PressedEvent(event.downTime, now)
             rememberLocked(id, now)
-            Log.i(TAG, "remote ${KeyEvent.keyCodeToString(event.keyCode)}")
         }
         return handled
     }
 
     private fun dispatchUpLocked(
-        event: KeyEvent,
         command: MpdPlayback.Command,
         id: EventId,
         now: Long,
@@ -101,7 +97,6 @@ internal object RemoteKeyHandler {
         val handled = dispatch(command)
         if (handled) {
             rememberLocked(id, now)
-            Log.i(TAG, "remote ${KeyEvent.keyCodeToString(event.keyCode)}")
         }
         return handled
     }

@@ -117,9 +117,7 @@ The **Start at boot** checkbox starts the server automatically after a reboot.
 Some TV firmware blocks auto-start for sideloaded apps; if the server does not
 come back after a reboot, enable PulseMPD in the TV's auto-start or startup
 manager as well. A full reboot is required — TVs that use a fast-boot/standby
-mode may not send the boot broadcast. The app logs what it receives under the
-`BootReceiver` tag, so `adb logcat -s BootReceiver` shows whether the broadcast
-arrived at all.
+mode may not send the boot broadcast.
 
 ## Setup
 
@@ -252,8 +250,7 @@ apps. The accessibility service does not start the server on its own, and
 exiting the app with the server stopped releases remote control. If the service is still listed as
 enabled on the TV but keys continue to reach the foreground app after an app
 update, turn the service off and on again (or reboot the TV) so the system
-rebinds it; `adb logcat -s RemoteKeyService RemoteKey` shows whether it bound
-and which remote keys were handled. On Android 13/14, a sideloaded APK may
+rebinds it. On Android 13/14, a sideloaded APK may
 also need restricted settings allowed before the accessibility toggle can be
 used (**App info → Allow restricted settings**, or
 `adb shell appops set com.whatamesss.pulsempd ACCESS_RESTRICTED_SETTINGS allow`).
