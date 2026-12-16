@@ -63,24 +63,34 @@ internal object RemoteKeyDispatcher {
         return consumeLive(current, command)
     }
 
-    private fun consumeLive(current: PulseAudioService, command: MpdPlayback.Command): Boolean {
-        if (current.uiVisible || uiVisible || !MpdPreferences.load(current).isConfigured) {
-            return false
+    private fun consumeLive(current: PulseAudioService, command: MpdPlayback.Command): Boolean =
+        when {
+            current.uiVisible || uiVisible -> {
+                Log.d(TAG, "left $command for foreground: app visible")
+                false
+            }
+            !isConfigured(current) -> {
+                Log.d(TAG, "left $command for foreground: MPD not configured")
+                false
+            }
+            else -> {
+                current.sendRemoteCommand(command)
+                true
+            }
         }
-        current.sendRemoteCommand(command)
-        return true
-    }
 
     private fun dispatchFallback(
         command: MpdPlayback.Command,
         context: Context?,
     ): Boolean {
         val appContext = context?.applicationContext
-        val config = appContext
-            ?.takeIf { !uiVisible && ServerRunState.isWanted(it) }
-            ?.let { MpdPreferences.load(it) }
-            ?.takeIf { it.isConfigured }
-        if (config == null) return false
+        val active = appContext != null && !uiVisible && ServerRunState.isWanted(appContext)
+        val config = if (active) loadConfig(appContext!!) else null
+        if (config == null) {
+            val reason = if (active) "MPD not configured" else "server not active"
+            Log.d(TAG, "left $command for foreground: $reason")
+            return false
+        }
 
         Log.i(TAG, "remote $command sent while service is restarting")
         fallbackScope.launch {
@@ -90,4 +100,11 @@ internal object RemoteKeyDispatcher {
         }
         return true
     }
+
+    private fun isConfigured(context: Context): Boolean = loadConfig(context) != null
+
+    private fun loadConfig(context: Context): MpdPreferences.Config? =
+        runCatching { MpdPreferences.load(context) }
+            .getOrNull()
+            ?.takeIf { it.isConfigured }
 }

@@ -226,8 +226,8 @@ server is running:
 | Rewind / Previous / Channel − | `previous` |
 
 Remotes report these buttons under different keycodes, so several aliases are
-accepted: skip, step, fast-forward/rewind, and the channel buttons all map to
-next/previous. Many remotes send the same play/pause key for both buttons; that
+accepted: skip, step, fast-forward/rewind, and the channel/page buttons all
+map to next/previous. Many remotes send the same play/pause key for both buttons; that
 key toggles between playing and stopped, using MPD's own state. TV remotes
 deliver the buttons as ordinary key events to the focused window, so the main
 screen handles them directly; an Android media session and a media-button
@@ -252,7 +252,10 @@ exiting the app with the server stopped releases remote control. If the service 
 enabled on the TV but keys continue to reach the foreground app after an app
 update, turn the service off and on again (or reboot the TV) so the system
 rebinds it; `adb logcat -s RemoteKeyService RemoteKey` shows whether it bound
-and which remote keys were handled.
+and which remote keys were handled. On Android 13/14, a sideloaded APK may
+also need restricted settings allowed before the accessibility toggle can be
+used (**App info → Allow restricted settings**, or
+`adb shell appops set com.whatamesss.pulsempd ACCESS_RESTRICTED_SETTINGS allow`).
 
 If a sideloaded build hides or restricts that toggle, the service can also be
 enabled over adb:

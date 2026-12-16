@@ -56,13 +56,17 @@ class RemoteKeyAccessibilityService : AccessibilityService() {
         val handled = RemoteKeyHandler.handle(event) { command ->
             RemoteKeyDispatcher.dispatchBackground(command, this)
         }
-        if (mapped && !handled) logLeftForForeground(event)
+        if (mapped) logKey(event, handled)
         return handled
     }
 
-    private fun logLeftForForeground(event: KeyEvent) {
+    private fun logKey(event: KeyEvent, handled: Boolean) {
         if (event.action != KeyEvent.ACTION_DOWN || event.repeatCount != 0) return
-        Log.d(TAG, "left ${KeyEvent.keyCodeToString(event.keyCode)} for foreground")
+        Log.i(
+            TAG,
+            "${KeyEvent.keyCodeToString(event.keyCode)} source=0x" +
+                event.source.toString(16) + " handled=$handled",
+        )
     }
 
     override fun onUnbind(intent: Intent?): Boolean {

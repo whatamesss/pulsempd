@@ -105,6 +105,10 @@ class MpdClientTest {
             MpdPlayback.commandFor(KeyEvent.KEYCODE_CHANNEL_UP)
         )
         assertEquals(
+            MpdPlayback.Command.NEXT,
+            MpdPlayback.commandFor(KeyEvent.KEYCODE_PAGE_UP)
+        )
+        assertEquals(
             MpdPlayback.Command.PREVIOUS,
             MpdPlayback.commandFor(KeyEvent.KEYCODE_MEDIA_REWIND)
         )
@@ -115,6 +119,10 @@ class MpdClientTest {
         assertEquals(
             MpdPlayback.Command.PREVIOUS,
             MpdPlayback.commandFor(KeyEvent.KEYCODE_CHANNEL_DOWN)
+        )
+        assertEquals(
+            MpdPlayback.Command.PREVIOUS,
+            MpdPlayback.commandFor(KeyEvent.KEYCODE_PAGE_DOWN)
         )
         assertNull(MpdPlayback.commandFor(KeyEvent.KEYCODE_VOLUME_UP))
     }

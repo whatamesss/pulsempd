@@ -21,7 +21,9 @@ object MpdPlayback {
      *
      * Remotes also differ a lot in which keycodes their transport buttons send,
      * so several aliases are accepted: track skip shows up as next/previous,
-     * skip, step, fast-forward/rewind, or the channel buttons.
+     * skip, step, fast-forward/rewind, or the channel/page buttons. Kodi maps
+     * both channel and page keys to page navigation, so page keys need to be
+     * consumed as well when the accessibility key filter is active.
      */
     fun commandFor(keyCode: Int): Command? = when (keyCode) {
         KeyEvent.KEYCODE_MEDIA_PLAY -> Command.PLAY
@@ -35,12 +37,14 @@ object MpdPlayback {
         KeyEvent.KEYCODE_MEDIA_FAST_FORWARD,
         KeyEvent.KEYCODE_MEDIA_SKIP_FORWARD,
         KeyEvent.KEYCODE_MEDIA_STEP_FORWARD,
-        KeyEvent.KEYCODE_CHANNEL_UP -> Command.NEXT
+        KeyEvent.KEYCODE_CHANNEL_UP,
+        KeyEvent.KEYCODE_PAGE_UP -> Command.NEXT
         KeyEvent.KEYCODE_MEDIA_PREVIOUS,
         KeyEvent.KEYCODE_MEDIA_REWIND,
         KeyEvent.KEYCODE_MEDIA_SKIP_BACKWARD,
         KeyEvent.KEYCODE_MEDIA_STEP_BACKWARD,
-        KeyEvent.KEYCODE_CHANNEL_DOWN -> Command.PREVIOUS
+        KeyEvent.KEYCODE_CHANNEL_DOWN,
+        KeyEvent.KEYCODE_PAGE_DOWN -> Command.PREVIOUS
         else -> null
     }
 
