@@ -130,6 +130,29 @@ class MpdClientTest {
         assertNull(MpdPlayback.commandFor(KeyEvent.KEYCODE_VOLUME_UP))
     }
 
+    @Test
+    fun hisenseTimeshiftKeyMapsToToggle() {
+        assertEquals(
+            MpdPlayback.Command.TOGGLE,
+            MpdPlayback.commandFor(298, timeshiftKeyCode = 298, keyCodeName = "KEYCODE_TIMESHIFT"),
+        )
+        assertEquals(
+            MpdPlayback.Command.TOGGLE,
+            MpdPlayback.commandFor(
+                298,
+                timeshiftKeyCode = -1,
+                keyCodeName = "KEYCODE_TIMESHIFT",
+            ),
+        )
+        assertNull(
+            MpdPlayback.commandFor(
+                298,
+                timeshiftKeyCode = -1,
+                keyCodeName = "KEYCODE_FEATURED_APP_2",
+            )
+        )
+    }
+
     private fun withFakeMpd(
         state: String = "play",
         block: (Int, CopyOnWriteArrayList<String>) -> Unit,

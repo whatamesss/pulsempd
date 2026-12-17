@@ -12,6 +12,19 @@ object MpdPlayback {
     enum class Command { PLAY, PAUSE, TOGGLE, STOP, NEXT, PREVIOUS }
 
     /**
+     * Hisense TVs report the remote's Play button as vendor keycode 298, which
+     * `KeyEvent.keyCodeToString()` names `KEYCODE_TIMESHIFT`, in addition to
+     * [KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE]. The constant is not part of the
+     * public SDK, so it is matched by name as well; firmware does not always
+     * resolve `keyCodeFromString("KEYCODE_TIMESHIFT")` to the number it
+     * reports from `keyCodeToString()` (for example 333 instead of 298 here).
+     */
+    internal val timeshiftKeyCode: Int = runCatching {
+        KeyEvent.keyCodeFromString(TIMESHIFT_KEY_NAME)
+    }.getOrDefault(KeyEvent.KEYCODE_UNKNOWN)
+        .takeIf { it != KeyEvent.KEYCODE_UNKNOWN } ?: -1
+
+    /**
      * Maps an Android media key to the MPD command it should run.
      *
      * Most TV remotes send the same play/pause or play key for their single
@@ -24,7 +37,11 @@ object MpdPlayback {
      * both channel and page keys to page navigation, so page keys need to be
      * consumed as well when the accessibility key filter is active.
      */
-    fun commandFor(keyCode: Int): Command? = when (keyCode) {
+    fun commandFor(
+        keyCode: Int,
+        timeshiftKeyCode: Int = this.timeshiftKeyCode,
+        keyCodeName: String? = null,
+    ): Command? = when (keyCode) {
         KeyEvent.KEYCODE_MEDIA_PLAY,
         KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE,
         KeyEvent.KEYCODE_HEADSETHOOK -> Command.TOGGLE
@@ -44,8 +61,26 @@ object MpdPlayback {
         KeyEvent.KEYCODE_MEDIA_STEP_BACKWARD,
         KeyEvent.KEYCODE_CHANNEL_DOWN,
         KeyEvent.KEYCODE_PAGE_DOWN -> Command.PREVIOUS
-        else -> null
+        else -> if (isTimeshiftKey(keyCode, timeshiftKeyCode, keyCodeName)) {
+            Command.TOGGLE
+        } else {
+            null
+        }
     }
+
+    private fun isTimeshiftKey(
+        keyCode: Int,
+        timeshiftKeyCode: Int,
+        keyCodeName: String?,
+    ): Boolean {
+        if (timeshiftKeyCode >= 0 && keyCode == timeshiftKeyCode) return true
+        val name = keyCodeName ?: runCatching {
+            KeyEvent.keyCodeToString(keyCode)
+        }.getOrNull()
+        return name == TIMESHIFT_KEY_NAME
+    }
+
+    private const val TIMESHIFT_KEY_NAME = "KEYCODE_TIMESHIFT"
 
     fun perform(config: MpdPreferences.Config, command: Command): Result<Unit> =
         when (command) {

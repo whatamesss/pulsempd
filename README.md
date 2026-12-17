@@ -255,6 +255,20 @@ also need restricted settings allowed before the accessibility toggle can be
 used (**App info → Allow restricted settings**, or
 `adb shell appops set com.whatamesss.pulsempd ACCESS_RESTRICTED_SETTINGS allow`).
 
+#### Debugging remote keycodes
+
+To find what a remote actually sends, temporarily log every `KeyEvent` at the
+activity, media session, media-button receiver, and accessibility service
+(keycode name/number from `KeyEvent.keyCodeToString`, action, and repeat count)
+and render the last few events in a non-touchable `TYPE_APPLICATION_OVERLAY`
+window. This works over Kodi and when logcat does not (common on TV firmware).
+Test each button with PulseMPD foregrounded and backgrounded; remove the
+diagnostics afterwards. Hisense's Play button was found this way: it sends
+`KEYCODE_MEDIA_PLAY_PAUSE` to the foreground activity and vendor
+`KEYCODE_TIMESHIFT` (298) to the background filter. Vendor keys absent from the
+public SDK are matched by the name reported by `KeyEvent.keyCodeToString()`
+(or resolved with `KeyEvent.keyCodeFromString()` where the firmware supports it).
+
 If a sideloaded build hides or restricts that toggle, the service can also be
 enabled over adb:
 
