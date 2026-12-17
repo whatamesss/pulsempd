@@ -5,6 +5,10 @@ maintained at [whatamesss/pulsempd](https://github.com/whatamesss/pulsempd). It 
 PulseAudio native-protocol server on Android so Linux machines can play audio through
 the phone or TV — no root, no native libraries, and no PulseAudio installed on Android.
 
+## Screenshot
+
+<img src="docs/screenshots/pulsempd.png" width="720" alt="The main screen on Android TV: PULSEAUDIO STATUS showing Client: mpd 16:44.1k and LOCAL ADDRESS, NOW PLAYING line, MPD Control Play/Stop, Prev/Next, port, MPD server and output fields, audio buffer field, Dark switch, Start at boot checkbox, and the Stop button">
+
 Compared with upstream:
 
 - **Playback only** — microphone capture and the `RECORD_AUDIO` permission are gone;
