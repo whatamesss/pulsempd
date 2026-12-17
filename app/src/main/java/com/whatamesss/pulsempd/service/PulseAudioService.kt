@@ -99,6 +99,9 @@ class PulseAudioService : LifecycleService() {
         override fun onReceive(context: Context, intent: Intent) {
             when (intent.action) {
                 Intent.ACTION_SHUTDOWN, Intent.ACTION_REBOOT -> {
+                    // Release the key filter before power off so it is not
+                    // enabled (or rebound) at the next boot.
+                    AccessibilitySession.disarm(this@PulseAudioService)
                     runCatching { stopServerInternal(awaitMpdDisable = true) }
                         .onFailure { Log.w(TAG, "Shutdown cleanup failed", it) }
                 }
@@ -173,6 +176,7 @@ class PulseAudioService : LifecycleService() {
             state is ServerState.Running ||
             state is ServerState.ClientConnected
         if (!(ServerRunState.isWanted(this) || active)) {
+            AccessibilitySession.disarm(this)
             stopServerInternal()
         }
     }

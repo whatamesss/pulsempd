@@ -26,6 +26,7 @@ import com.whatamesss.pulsempd.databinding.ActivityMainBinding
 import com.whatamesss.pulsempd.mpd.MpdPlayback
 import com.whatamesss.pulsempd.mpd.MpdPreferences
 import com.whatamesss.pulsempd.proto.PAConst
+import com.whatamesss.pulsempd.service.AccessibilitySession
 import com.whatamesss.pulsempd.service.PulseAudioService
 import com.whatamesss.pulsempd.service.RemoteKeyDispatcher
 import com.whatamesss.pulsempd.service.ServerState
@@ -76,6 +77,10 @@ class MainActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         binding = ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
+        // Arm remote key handling for this app session, even with the server
+        // stopped. It stays armed while backgrounded and is released on exit
+        // with the server stopped or on shutdown; never at boot.
+        AccessibilitySession.arm(this)
         installBackBehavior(this) { (service?.state ?: serverState).isServerActive() }
         addressDisplay = LocalAddressDisplay(
             lifecycleScope,
@@ -236,6 +241,12 @@ class MainActivity : AppCompatActivity() {
         RemoteKeyDispatcher.setUiVisible(false)
         remoteFeedback.clear()
         nowPlaying.stop()
+        if (isFinishing &&
+            !isChangingConfigurations &&
+            !(service?.state ?: serverState).isServerActive()
+        ) {
+            AccessibilitySession.disarm(this)
+        }
         if (bound) {
             service?.stateListener = null
             unbindService(connection)

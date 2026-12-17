@@ -1,0 +1,164 @@
+package com.whatamesss.pulsempd.service
+
+import android.Manifest
+import android.content.Context
+import android.provider.Settings
+import androidx.test.core.app.ApplicationProvider
+import io.mockk.mockk
+import io.mockk.verify
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+
+@RunWith(RobolectricTestRunner::class)
+class AccessibilitySessionTest {
+
+    private val app: Context get() = ApplicationProvider.getApplicationContext()
+
+    @Before
+    fun resetState() {
+        AccessibilitySession.resetForTests()
+        app.getSharedPreferences("pulsempd_accessibility", Context.MODE_PRIVATE)
+            .edit()
+            .clear()
+            .commit()
+        Settings.Secure.putString(
+            app.contentResolver,
+            Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES,
+            ""
+        )
+        Settings.Secure.putInt(
+            app.contentResolver,
+            Settings.Secure.ACCESSIBILITY_ENABLED,
+            0
+        )
+        Settings.Global.putInt(
+            app.contentResolver,
+            Settings.Global.BOOT_COUNT,
+            100
+        )
+        shadowOf(app as android.app.Application)
+            .grantPermissions(Manifest.permission.WRITE_SECURE_SETTINGS)
+    }
+
+    @After
+    fun clearState() {
+        AccessibilitySession.resetForTests()
+    }
+
+    @Test
+    fun armAddsSelfAndPreservesOtherServices() {
+        Settings.Secure.putString(
+            app.contentResolver,
+            Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES,
+            "com.other/.TalkBack"
+        )
+
+        AccessibilitySession.arm(app)
+
+        assertEquals(
+            "com.other/.TalkBack:$SELF",
+            enabledServices()
+        )
+        assertEquals(1, accessibilityEnabled())
+        assertTrue(AccessibilitySession.isArmed(app))
+    }
+
+    @Test
+    fun armDoesNotDuplicateItsComponent() {
+        AccessibilitySession.arm(app)
+        AccessibilitySession.arm(app)
+
+        assertEquals(SELF, enabledServices())
+    }
+
+    @Test
+    fun disarmRemovesOnlySelfAndKeepsOthersEnabled() {
+        Settings.Secure.putString(
+            app.contentResolver,
+            Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES,
+            "com.first/.A:$SELF:com.last/.B"
+        )
+        Settings.Secure.putInt(
+            app.contentResolver,
+            Settings.Secure.ACCESSIBILITY_ENABLED,
+            1
+        )
+
+        AccessibilitySession.disarm(app)
+
+        assertEquals("com.first/.A:com.last/.B", enabledServices())
+        assertEquals(1, accessibilityEnabled())
+        assertFalse(AccessibilitySession.isArmed(app))
+    }
+
+    @Test
+    fun disarmLastServiceTurnsAccessibilityOff() {
+        AccessibilitySession.arm(app)
+
+        AccessibilitySession.disarm(app)
+
+        assertEquals("", enabledServices())
+        assertEquals(0, accessibilityEnabled())
+        assertFalse(AccessibilitySession.isArmed(app))
+    }
+
+    @Test
+    fun staleSessionIsNotArmedAfterReboot() {
+        AccessibilitySession.arm(app)
+        Settings.Global.putInt(
+            app.contentResolver,
+            Settings.Global.BOOT_COUNT,
+            101
+        )
+
+        assertFalse(AccessibilitySession.isArmed(app))
+    }
+
+    @Test
+    fun staleBindingDisarmsWithoutPermission() {
+        shadowOf(app as android.app.Application)
+            .denyPermissions(Manifest.permission.WRITE_SECURE_SETTINGS)
+        val service = mockk<RemoteKeyAccessibilityService>(relaxed = true)
+
+        AccessibilitySession.onServiceConnected(service, app)
+
+        verify(exactly = 1) { service.disarmKeyFilter() }
+        verify(exactly = 1) { service.disableSelf() }
+    }
+
+    @Test
+    fun armedBindingRequestsKeyFilter() {
+        AccessibilitySession.arm(app)
+        val service = mockk<RemoteKeyAccessibilityService>(relaxed = true)
+
+        AccessibilitySession.onServiceConnected(service, app)
+
+        verify(exactly = 1) { service.armKeyFilter() }
+        verify(exactly = 0) { service.disableSelf() }
+    }
+
+    private fun enabledServices(): String =
+        Settings.Secure.getString(
+            app.contentResolver,
+            Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
+        ).orEmpty()
+
+    private fun accessibilityEnabled(): Int =
+        Settings.Secure.getInt(
+            app.contentResolver,
+            Settings.Secure.ACCESSIBILITY_ENABLED,
+            0
+        )
+
+    private companion object {
+        const val SELF =
+            "com.whatamesss.pulsempd/com.whatamesss.pulsempd.service.RemoteKeyAccessibilityService"
+    }
+}

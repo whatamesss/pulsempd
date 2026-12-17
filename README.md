@@ -235,23 +235,36 @@ While MPD is playing, the media session holds media audio focus so the TV
 silences or pauses Kodi instead of mixing Kodi's navigation sounds with the
 music; focus is released when MPD stops or pauses. Each press is forwarded once
 even if more than one of these paths sees it. Commands are sent whenever MPD is
-configured, even while the PulseAudio server is stopped. Exiting the app while
-the server is stopped releases the media session and remote control; when the
-server is running it stays in the background and keeps remote control active.
+configured, even while the PulseAudio server is stopped. Leaving the app with
+Home keeps remote control active in the background. Backing out with the
+server running leaves the server in the background with remote control; backing
+out with the server stopped fully exits and releases remote control.
 
 A full-screen app like Kodi receives remote transport keys first and may
 consume them itself. To make PulseMPD take those keys while it is in the
-background, enable the **PulseMPD remote control** accessibility service
-(**Settings → Accessibility**, wording varies by vendor; on Google TV it may be
-under **System → Accessibility**). While enabled, it consumes only transport
-media keys, and only while PulseMPD is in the background and MPD is configured,
-whether or not the server is running; all other keys pass through to other
-apps. The accessibility service does not start the server on its own, and
-exiting the app with the server stopped releases remote control. If the service is still listed as
-enabled on the TV but keys continue to reach the foreground app after an app
-update, turn the service off and on again (or reboot the TV) so the system
-rebinds it. On Android 13/14, a sideloaded APK may
-also need restricted settings allowed before the accessibility toggle can be
+background, PulseMPD uses an optional accessibility key filter. It needs a
+one-time permission grant over adb:
+
+```bash
+adb shell pm grant com.whatamesss.pulsempd android.permission.WRITE_SECURE_SETTINGS
+```
+
+With that grant, launching the app enables its **PulseMPD remote control**
+accessibility service (even while the PulseAudio server is stopped); it stays
+active while the app is backgrounded or the server runs, consumes only
+transport media keys while MPD is configured, and leaves all other keys alone.
+Other enabled accessibility services are preserved. It is never armed at boot:
+shutdown releases it, and after an unclean shutdown the boot receiver removes
+any stale entry and the app ignores it until launched again. Backing out with
+the server stopped (or removing the task then) releases the service so the app
+can fully exit.
+
+Re-run the `pm grant` command after uninstalling and reinstalling. Without the
+grant, the app can still be enabled manually in **Settings → Accessibility**
+(wording varies by vendor; on Google TV it may be under **System →
+Accessibility**), but it must be enabled manually after launching PulseMPD each
+session and cannot re-enable itself. On Android 13/14, a sideloaded APK may also
+need restricted settings allowed before a manual accessibility toggle can be
 used (**App info → Allow restricted settings**, or
 `adb shell appops set com.whatamesss.pulsempd ACCESS_RESTRICTED_SETTINGS allow`).
 
@@ -268,30 +281,6 @@ diagnostics afterwards. Hisense's Play button was found this way: it sends
 `KEYCODE_TIMESHIFT` (298) to the background filter. Vendor keys absent from the
 public SDK are matched by the name reported by `KeyEvent.keyCodeToString()`
 (or resolved with `KeyEvent.keyCodeFromString()` where the firmware supports it).
-
-If a sideloaded build hides or restricts that toggle, the service can also be
-enabled over adb:
-
-```bash
-adb shell settings put secure enabled_accessibility_services \
-  com.whatamesss.pulsempd/com.whatamesss.pulsempd.service.RemoteKeyAccessibilityService
-adb shell settings put secure accessibility_enabled 1
-```
-
-That command replaces any other enabled accessibility services. Check
-`adb shell settings get secure enabled_accessibility_services` first and
-preserve existing entries, which are colon-separated.
-
-The accessibility toggle is owned by Android Settings; PulseMPD never writes or
-locks that setting. If the TV's Settings switch will not turn it back off after
-an adb update or reboot, the service can be removed over adb too. Check the
-current value first and preserve any other enabled services; if PulseMPD is the
-only one, clear it with:
-
-```bash
-adb shell settings delete secure enabled_accessibility_services
-adb shell settings put secure accessibility_enabled 0
-```
 
 ### On-screen controls
 

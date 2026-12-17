@@ -19,14 +19,27 @@ class RemoteKeyAccessibilityService : AccessibilityService() {
 
     override fun onServiceConnected() {
         super.onServiceConnected()
-        val info = serviceInfo
-        if (info != null &&
-            info.flags and AccessibilityServiceInfo.FLAG_REQUEST_FILTER_KEY_EVENTS == 0
-        ) {
-            info.flags = info.flags or
-                AccessibilityServiceInfo.FLAG_REQUEST_FILTER_KEY_EVENTS
-            serviceInfo = info
-        }
+        AccessibilitySession.onServiceConnected(this)
+    }
+
+    override fun onDestroy() {
+        AccessibilitySession.onServiceDestroyed(this)
+        super.onDestroy()
+    }
+
+    /** Requests key filtering only while the app session is armed. */
+    internal fun armKeyFilter() {
+        val info = serviceInfo ?: return
+        if (info.flags and AccessibilityServiceInfo.FLAG_REQUEST_FILTER_KEY_EVENTS != 0) return
+        info.flags = info.flags or AccessibilityServiceInfo.FLAG_REQUEST_FILTER_KEY_EVENTS
+        serviceInfo = info
+    }
+
+    internal fun disarmKeyFilter() {
+        val info = serviceInfo ?: return
+        if (info.flags and AccessibilityServiceInfo.FLAG_REQUEST_FILTER_KEY_EVENTS == 0) return
+        info.flags = info.flags and AccessibilityServiceInfo.FLAG_REQUEST_FILTER_KEY_EVENTS.inv()
+        serviceInfo = info
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) = Unit

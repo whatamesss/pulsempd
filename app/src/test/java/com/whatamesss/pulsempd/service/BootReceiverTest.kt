@@ -1,8 +1,10 @@
 package com.whatamesss.pulsempd.service
 
+import android.Manifest
 import android.app.Application
 import android.content.Context
 import android.content.Intent
+import android.provider.Settings
 import androidx.test.core.app.ApplicationProvider
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -96,5 +98,40 @@ class BootReceiverTest {
         BootReceiver().onReceive(app, Intent(Intent.ACTION_MY_PACKAGE_REPLACED))
 
         assertNull(shadowOf(app).nextStartedService)
+    }
+
+    @Test
+    fun bootDisarmsStaleAccessibilityFilterAndPreservesOthers() {
+        shadowOf(app).grantPermissions(Manifest.permission.WRITE_SECURE_SETTINGS)
+        StartupPreferences.setEnabled(app, true)
+        Settings.Secure.putString(
+            app.contentResolver,
+            Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES,
+            "com.whatamesss.pulsempd/com.whatamesss.pulsempd.service.RemoteKeyAccessibilityService:com.other/.A"
+        )
+        Settings.Secure.putInt(
+            app.contentResolver,
+            Settings.Secure.ACCESSIBILITY_ENABLED,
+            1
+        )
+
+        BootReceiver().onReceive(app, Intent(Intent.ACTION_BOOT_COMPLETED))
+
+        assertEquals(
+            "com.other/.A",
+            Settings.Secure.getString(
+                app.contentResolver,
+                Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
+            )
+        )
+        assertEquals(
+            1,
+            Settings.Secure.getInt(
+                app.contentResolver,
+                Settings.Secure.ACCESSIBILITY_ENABLED,
+                0
+            )
+        )
+        assertNotNull(shadowOf(app).nextStartedService)
     }
 }

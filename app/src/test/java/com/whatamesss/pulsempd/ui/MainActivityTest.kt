@@ -31,6 +31,7 @@ import com.whatamesss.pulsempd.R
 import com.whatamesss.pulsempd.mpd.FakeMpdServer
 import com.whatamesss.pulsempd.mpd.MpdPreferences
 import java.util.concurrent.TimeUnit
+import com.whatamesss.pulsempd.service.AccessibilitySession
 import com.whatamesss.pulsempd.service.PulseAudioService
 import com.whatamesss.pulsempd.service.RemoteKeyDispatcher
 import com.whatamesss.pulsempd.service.ServerState
@@ -41,6 +42,7 @@ class MainActivityTest {
     @After
     fun resetRemoteDispatcher() {
         RemoteKeyDispatcher.resetForTests()
+        AccessibilitySession.resetForTests()
     }
 
     @Before
@@ -430,6 +432,53 @@ class MainActivityTest {
     }
 
     @Test
+    fun launchArmsAccessibilityFilterAndBackOutReleasesItWhenServerStopped() {
+        val context = ApplicationProvider.getApplicationContext<Context>() as android.app.Application
+        shadowOf(context).grantPermissions(android.Manifest.permission.WRITE_SECURE_SETTINGS)
+        Settings.Secure.putString(
+            context.contentResolver,
+            Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES,
+            ""
+        )
+        Settings.Global.putInt(context.contentResolver, Settings.Global.BOOT_COUNT, 7)
+        AccessibilitySession.resetForTests()
+        val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
+        val activity = controller.get()
+        invokeOnStateChanged(activity, ServerState.Idle)
+        idleMain()
+        assertTrue(enabledAccessibilityServices(context).contains(SELF))
+
+        activity.onBackPressedDispatcher.onBackPressed()
+        idleMain()
+        controller.pause().stop().destroy()
+
+        assertFalse(enabledAccessibilityServices(context).contains(SELF))
+        assertFalse(AccessibilitySession.isArmed(context))
+    }
+
+    @Test
+    fun backWithRunningServerKeepsAccessibilityFilterArmed() {
+        val context = ApplicationProvider.getApplicationContext<Context>() as android.app.Application
+        shadowOf(context).grantPermissions(android.Manifest.permission.WRITE_SECURE_SETTINGS)
+        Settings.Secure.putString(
+            context.contentResolver,
+            Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES,
+            ""
+        )
+        Settings.Global.putInt(context.contentResolver, Settings.Global.BOOT_COUNT, 8)
+        AccessibilitySession.resetForTests()
+        val activity = Robolectric.buildActivity(MainActivity::class.java).setup().get()
+        invokeOnStateChanged(activity, ServerState.Running(port = 4713, ip = "127.0.0.1"))
+        idleMain()
+
+        activity.onBackPressedDispatcher.onBackPressed()
+        idleMain()
+
+        assertTrue(enabledAccessibilityServices(context).contains(SELF))
+        assertTrue(AccessibilitySession.isArmed(context))
+    }
+
+    @Test
     fun mediaKeysAreConsumedWhileTheActivityIsOnScreen() {
         val activity = Robolectric.buildActivity(MainActivity::class.java).setup().get()
 
@@ -544,4 +593,15 @@ class MainActivityTest {
     }
 
     private inline fun <reified T> MainActivity.view(id: Int): T = findViewById(id)
+
+    private fun enabledAccessibilityServices(context: Context): String =
+        Settings.Secure.getString(
+            context.contentResolver,
+            Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
+        ).orEmpty()
+
+    private companion object {
+        const val SELF =
+            "com.whatamesss.pulsempd/com.whatamesss.pulsempd.service.RemoteKeyAccessibilityService"
+    }
 }

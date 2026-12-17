@@ -1,11 +1,15 @@
 package com.whatamesss.pulsempd.service
 
+import android.Manifest
+import android.app.Application
 import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.os.Looper
+import android.provider.Settings
 import androidx.test.core.app.ApplicationProvider
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertTrue
@@ -28,6 +32,7 @@ class PulseAudioServiceTest {
     @Before
     fun clearRunState() {
         ServerRunState.markStopped(ApplicationProvider.getApplicationContext<Context>())
+        AccessibilitySession.resetForTests()
     }
 
     @Test
@@ -270,6 +275,47 @@ class PulseAudioServiceTest {
     }
 
     @Test
+    fun shutdownBroadcastDisarmsAccessibilityFilter() {
+        val context = ApplicationProvider.getApplicationContext<Context>() as Application
+        shadowOf(context).grantPermissions(Manifest.permission.WRITE_SECURE_SETTINGS)
+        Settings.Secure.putString(
+            context.contentResolver,
+            Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES,
+            ""
+        )
+        Settings.Global.putInt(context.contentResolver, Settings.Global.BOOT_COUNT, 9)
+        AccessibilitySession.arm(context)
+        assertTrue(enabledAccessibilityServices(context).contains(SELF))
+        withRunningMpdService { service, mpd ->
+            service.sendBroadcast(Intent(Intent.ACTION_SHUTDOWN))
+            shadowOf(Looper.getMainLooper()).idle()
+
+            mpd.awaitCommand("disableoutput 1")
+            assertFalse(enabledAccessibilityServices(context).contains(SELF))
+            assertFalse(AccessibilitySession.isArmed(context))
+        }
+    }
+
+    @Test
+    fun taskRemovedDisarmsAccessibilityFilterWhenServerStopped() {
+        val context = ApplicationProvider.getApplicationContext<Context>() as Application
+        shadowOf(context).grantPermissions(Manifest.permission.WRITE_SECURE_SETTINGS)
+        Settings.Secure.putString(
+            context.contentResolver,
+            Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES,
+            ""
+        )
+        Settings.Global.putInt(context.contentResolver, Settings.Global.BOOT_COUNT, 10)
+        AccessibilitySession.arm(context)
+        val service = Robolectric.buildService(PulseAudioService::class.java).create().get()
+
+        service.onTaskRemoved(Intent())
+
+        assertFalse(enabledAccessibilityServices(context).contains(SELF))
+        assertFalse(AccessibilitySession.isArmed(context))
+    }
+
+    @Test
     fun taskRemovedKeepsRunningWhenServerWasStarted() {
         val service = Robolectric.buildService(PulseAudioService::class.java).create().get()
         service.startServer(0)
@@ -418,5 +464,16 @@ class PulseAudioServiceTest {
         val f = target.javaClass.getDeclaredField(name)
         f.isAccessible = true
         return f.get(target)
+    }
+
+    private fun enabledAccessibilityServices(context: Context): String =
+        Settings.Secure.getString(
+            context.contentResolver,
+            Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
+        ).orEmpty()
+
+    private companion object {
+        const val SELF =
+            "com.whatamesss.pulsempd/com.whatamesss.pulsempd.service.RemoteKeyAccessibilityService"
     }
 }
