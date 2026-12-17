@@ -153,7 +153,7 @@ server running keeps the server and remote control running; backing out with the
 stopped fully exits and releases remote control.
 
 To take transport keys while another full-screen app like Kodi is in front, PulseMPD
-uses an optional accessibility key filter. Grant it once over adb:
+uses an optional accessibility key filter. Grant it over adb:
 
 ```bash
 adb shell pm grant com.whatamesss.pulsempd android.permission.WRITE_SECURE_SETTINGS
@@ -166,7 +166,9 @@ MPD is configured, and preserves other enabled accessibility services. It is nev
 armed at boot: shutdown releases it, and after an unclean shutdown the boot receiver
 removes any stale entry and the app ignores it until launched again. Backing out with
 the server stopped releases the service so the app fully exits. Re-run the `pm grant`
-command after uninstalling and reinstalling.
+command after uninstalling and reinstalling. Some devices clear the grant on reboot;
+if background control stops after a reboot, re-run the grant before launching PulseMPD,
+or enable the service manually as below.
 
 Without the grant, the app can still be enabled manually in **Settings → Accessibility**
 (on Google TV it may be under **System → Accessibility**), but it must be enabled
