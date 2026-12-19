@@ -18,6 +18,9 @@ import java.util.concurrent.TimeUnit
  * Keeps the configured MPD output in sync with the server lifecycle: enabled
  * while the PulseAudio server is listening, disabled the moment it stops.
  *
+ * Losing audio focus temporarily suppresses the output without stopping the
+ * PulseAudio server. The next focus gain restores it.
+ *
  * Commands run on a private IO scope instead of the service lifecycle, so a
  * slow or unreachable MPD host cannot block the Stop button or cancel the
  * disable when the service shuts down.
@@ -30,6 +33,7 @@ import java.util.concurrent.TimeUnit
  * interactive stops; [disableBlocking] waits briefly so the command still runs
  * when the process is about to die (for example in `onDestroy`).
  */
+@Suppress("TooManyFunctions")
 class MpdOutputController(
     private val context: Context,
 ) {
@@ -39,31 +43,64 @@ class MpdOutputController(
     @Volatile
     private var active = false
 
+    @Volatile
+    private var focusSuppressed = false
+
+    private val canEnable: Boolean
+        get() = active && !focusSuppressed
+
     private var retryJob: Job? = null
     private var disableJob: Job? = null
 
     @Synchronized
-    fun enable() {
+    fun enable(onEnabled: (() -> Unit)? = null) {
         active = true
         retryJob?.cancel()
-        retryJob = scope.launch {
-            // A pending disable must finish first so it cannot turn the output
-            // back off after we enable it.
-            disableJob?.join()
-            retryEnable()
-        }
+        retryJob = null
+        if (focusSuppressed) return
+        scheduleEnableLocked(onEnabled)
     }
 
     /** Disables the output without waiting for the MPD host. */
     @Synchronized
     fun disable() {
-        if (!active && disableJob == null) return
+        val wasActive = active
         active = false
+        focusSuppressed = false
+        retryJob?.cancel()
+        retryJob = null
+        if (!wasActive && disableJob == null) return
+        val config = MpdPreferences.load(context)
+        if (!config.isConfigured) return
+        scheduleDisableLocked(config)
+    }
+
+    /**
+     * Losing audio focus disables the output while the server keeps running.
+     * The caller restores it through [restoreAfterFocus] when focus returns.
+     * With no running server there is nothing to suppress, and remembering a
+     * loss here would leave the output disabled on the next manual start.
+     */
+    @Synchronized
+    fun suppressForFocus() {
+        if (!active || focusSuppressed) return
+        focusSuppressed = true
         retryJob?.cancel()
         retryJob = null
         val config = MpdPreferences.load(context)
         if (!config.isConfigured) return
-        disableJob = scope.launch { performDisable(config) }
+        scheduleDisableLocked(config)
+    }
+
+    /**
+     * Focus is available again: re-enable the output if the server is still
+     * running and invoke [onEnabled] once MPD accepted the command.
+     */
+    @Synchronized
+    fun restoreAfterFocus(onEnabled: (() -> Unit)? = null) {
+        focusSuppressed = false
+        if (!active) return
+        scheduleEnableLocked(onEnabled)
     }
 
     /**
@@ -83,10 +120,15 @@ class MpdOutputController(
             return
         }
         active = false
+        focusSuppressed = false
         retryJob?.cancel()
         retryJob = null
         if (disableJob == null) {
-            disableJob = scope.launch { performDisable(config) }
+            val previous = disableJob
+            disableJob = scope.launch {
+                previous?.join()
+                performDisable(config)
+            }
         }
     }
 
@@ -104,6 +146,7 @@ class MpdOutputController(
             return
         }
         active = false
+        focusSuppressed = false
         retryJob?.cancel()
         retryJob = null
         val previous = disableJob
@@ -123,10 +166,12 @@ class MpdOutputController(
      */
     @Synchronized
     fun disableBlocking(timeoutMs: Long = SHUTDOWN_TIMEOUT_MS) {
-        if (!active && disableJob == null) return
+        val wasActive = active
         active = false
+        focusSuppressed = false
         retryJob?.cancel()
         retryJob = null
+        if (!wasActive && disableJob == null) return
         val config = MpdPreferences.load(context)
         if (!config.isConfigured) return
 
@@ -140,35 +185,43 @@ class MpdOutputController(
         runCatching { latch.await(timeoutMs, TimeUnit.MILLISECONDS) }
     }
 
+    private fun scheduleEnableLocked(onEnabled: (() -> Unit)?) {
+        retryJob?.cancel()
+        val previous = disableJob
+        retryJob = scope.launch {
+            // A pending disable must finish first so it cannot turn the output
+            // back off after we enable it.
+            previous?.join()
+            retryEnable(onEnabled)
+        }
+    }
+
+    private fun scheduleDisableLocked(config: MpdPreferences.Config) {
+        val previous = disableJob
+        disableJob = scope.launch {
+            previous?.join()
+            performDisable(config)
+        }
+    }
+
     private suspend fun performDisable(config: MpdPreferences.Config) {
         setEnabled(config, enabled = false).onFailure {
             Log.w(TAG, "MPD disable failed for '${config.outputName}'", it)
         }
     }
 
-    private suspend fun CoroutineScope.retryEnable() {
+    private suspend fun CoroutineScope.retryEnable(onEnabled: (() -> Unit)?) {
         var delayMs = INITIAL_RETRY_MS
         var warned = false
-        var done = false
         val deadline = System.currentTimeMillis() + RETRY_WINDOW_MS
+        var running = true
 
-        while (isActive && active && !done) {
+        while (isActive && canEnable && running) {
             val config = MpdPreferences.load(context)
             if (!config.isConfigured) {
-                // On a fresh install the zero-config output name is resolved
-                // in the background after the server has already started.
-                // Keep watching until that one-time offer is saved; once the
-                // defaults were applied, an empty config is the user's choice
-                // to leave MPD switched off.
-                if (MpdPreferences.defaultsApplied(context) ||
-                    System.currentTimeMillis() >= deadline
-                ) {
-                    done = true
-                } else {
-                    delay(CONFIG_RETRY_MS)
-                }
-            } else if (setEnabled(config, enabled = true).isSuccess) {
-                done = true
+                running = waitForConfig(deadline)
+            } else if (tryEnableOutput(config, onEnabled)) {
+                running = false
             } else {
                 if (!warned) {
                     Log.w(TAG, "MPD output '${config.outputName}' not reachable yet; retrying")
@@ -176,7 +229,7 @@ class MpdOutputController(
                 }
                 if (System.currentTimeMillis() >= deadline) {
                     Log.w(TAG, "Giving up on MPD output '${config.outputName}' for now")
-                    done = true
+                    running = false
                 } else {
                     delay(delayMs)
                     delayMs = (delayMs * 2).coerceAtMost(MAX_RETRY_MS)
@@ -185,13 +238,46 @@ class MpdOutputController(
         }
     }
 
+    /**
+     * On a fresh install the zero-config output name is resolved in the
+     * background after the server has already started. Keep watching until
+     * that one-time offer is saved; once the defaults were applied, an empty
+     * config is the user's choice to leave MPD switched off.
+     */
+    private suspend fun waitForConfig(deadline: Long): Boolean {
+        if (MpdPreferences.defaultsApplied(context) ||
+            System.currentTimeMillis() >= deadline
+        ) {
+            return false
+        }
+        delay(CONFIG_RETRY_MS)
+        return true
+    }
+
+    private suspend fun CoroutineScope.tryEnableOutput(
+        config: MpdPreferences.Config,
+        onEnabled: (() -> Unit)?,
+    ): Boolean {
+        val enabled = setEnabled(config, enabled = true).isSuccess
+        if (enabled && isActive && canEnable) invokeEnabled(onEnabled)
+        return enabled
+    }
+
+    private fun invokeEnabled(onEnabled: (() -> Unit)?) {
+        onEnabled?.let { callback ->
+            runCatching { callback() }.onFailure {
+                Log.w(TAG, "MPD enable callback failed", it)
+            }
+        }
+    }
+
     private suspend fun setEnabled(
         config: MpdPreferences.Config,
         enabled: Boolean,
     ): Result<Unit> = mutex.withLock {
-        // A retry that was already in flight when the server stopped must not
-        // re-enable the output after the disable command.
-        if (enabled && !active) return@withLock Result.success(Unit)
+        // A retry that was already in flight when the server stopped or focus
+        // was lost must not re-enable the output afterwards.
+        if (enabled && !canEnable) return@withLock Result.success(Unit)
         MpdClient.setOutputEnabled(config, enabled).onSuccess {
             // Persisted so a later process can clean up after a hard kill.
             if (enabled) MpdOutputState.markEnabled(context) else MpdOutputState.markDisabled(context)

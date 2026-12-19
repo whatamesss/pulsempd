@@ -113,11 +113,11 @@ audio_output {
 }
 ```
 
-The output is enabled when the server starts and disabled when it stops. While
-the server is listening, a **now playing** line shows the current track, artist,
-elapsed/total time, and playback state, read from MPD every few seconds. The line is
-hidden when MPD is not configured, and the app never contacts MPD while the server is
-stopped.
+The output is enabled when the server starts and disabled when it stops or another app
+takes audio focus; losing focus does not stop the PulseAudio server. While the server is
+listening, a **now playing** line shows the current track, artist, elapsed/total time,
+and playback state, read from MPD every few seconds. The line is hidden when MPD is not
+configured, and the app never contacts MPD while the server is stopped.
 
 The optional [`scripts/pinger.sh`](scripts/pinger.sh) monitors enabled outputs whose
 name is a hostname, pinging twice and disabling an output if both fail. Set `MPD_HOST`
@@ -147,10 +147,10 @@ Transport keys go to the focused window, with an Android media session and
 media-button receiver as background and Bluetooth fallbacks. While MPD plays, the media
 session holds audio focus so the TV silences or pauses Kodi rather than mixing Kodi's
 sounds with the music; focus is released when MPD stops or pauses. If another app such
-as Kodi takes over the TV's audio while MPD is playing, PulseMPD mutes its own output
-and keeps MPD running, then requests focus again when the other app stops so the music
-resumes. Commands work
-whenever MPD is configured, even with the PulseAudio server stopped. Leaving the app
+as Kodi takes over the TV's audio while MPD is playing, PulseMPD disables the configured
+MPD output without stopping the PulseAudio server, then re-enables it and resumes MPD
+playback once focus returns. Commands work whenever MPD is configured, even with the
+PulseAudio server stopped. Leaving the app
 with **Home** keeps remote control active in the background. Backing out with the
 server running keeps the server and remote control running; backing out with the server
 stopped fully exits and releases remote control.

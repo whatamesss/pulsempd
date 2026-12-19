@@ -2,6 +2,7 @@ package com.whatamesss.pulsempd.mpd
 
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -143,6 +144,84 @@ class MpdOutputControllerTest {
                 mpd.commands.none { it.startsWith("enableoutput") }
             )
         }
+    }
+
+    @Test
+    fun focusSuppressionDisablesAndRestoreEnablesOutput() {
+        FakeMpdServer().use { mpd ->
+            saveConfig(mpd)
+            val controller = MpdOutputController(context)
+            controller.enable()
+            mpd.awaitCommand("enableoutput 1")
+
+            controller.suppressForFocus()
+            mpd.awaitCommand("disableoutput 1")
+
+            var restored = false
+            controller.restoreAfterFocus { restored = true }
+            awaitCondition("output was not re-enabled") {
+                mpd.commands.count { it == "enableoutput 1" } >= 2
+            }
+            awaitCondition("restore callback was not invoked") { restored }
+        }
+    }
+
+    @Test
+    fun focusSuppressionWhileStoppedDoesNotBlockNextStart() {
+        FakeMpdServer().use { mpd ->
+            saveConfig(mpd)
+            val controller = MpdOutputController(context)
+            controller.suppressForFocus()
+            controller.enable()
+
+            mpd.awaitCommand("enableoutput 1")
+        }
+    }
+
+    @Test
+    fun serverStopClearsFocusSuppressionSoRestartReEnablesOutput() {
+        FakeMpdServer().use { mpd ->
+            saveConfig(mpd)
+            val controller = MpdOutputController(context)
+            controller.enable()
+            mpd.awaitCommand("enableoutput 1")
+
+            controller.suppressForFocus()
+            mpd.awaitCommand("disableoutput 1")
+            controller.disable()
+
+            controller.enable()
+            awaitCondition("output was not re-enabled after restart") {
+                mpd.commands.count { it == "enableoutput 1" } >= 2
+            }
+        }
+    }
+
+    @Test
+    fun stoppingServerWhileFocusSuppressedIsNotUndoneByFocusRestore() {
+        FakeMpdServer().use { mpd ->
+            saveConfig(mpd)
+            val controller = MpdOutputController(context)
+            controller.enable()
+            mpd.awaitCommand("enableoutput 1")
+
+            controller.suppressForFocus()
+            mpd.awaitCommand("disableoutput 1")
+            controller.disableBlocking()
+            controller.restoreAfterFocus()
+
+            Thread.sleep(400)
+            assertEquals(1, mpd.commands.count { it == "enableoutput 1" })
+        }
+    }
+
+    private fun awaitCondition(message: String, timeoutMs: Long = 10_000, condition: () -> Boolean) {
+        val deadline = System.currentTimeMillis() + timeoutMs
+        while (System.currentTimeMillis() < deadline) {
+            if (condition()) return
+            Thread.sleep(20)
+        }
+        throw AssertionError(message)
     }
 
     private fun clearPreferences() {

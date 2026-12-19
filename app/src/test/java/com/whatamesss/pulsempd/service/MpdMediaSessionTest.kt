@@ -404,6 +404,113 @@ class MpdMediaSessionTest {
         }
     }
 
+    @Test
+    fun focusLossSuppressesOutputAndRestoresAfterMpdAutoPause() {
+        FakeMpdServer().use { mpd ->
+            val context = ApplicationProvider.getApplicationContext<Context>()
+            MpdPreferences.save(context, MpdPreferences.Config("127.0.0.1", mpd.port, "Android"))
+            val audioManager = context.getSystemService(AudioManager::class.java)
+            val shadowAudio = shadowOf(audioManager)
+            shadowAudio.setIsMusicActive(false)
+            val events = mutableListOf<String>()
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+            val session = MpdMediaSession(
+                context,
+                scope,
+                onFocusLost = { resume -> events += "lost:$resume" },
+                onFocusRestored = { resume -> events += "restored:$resume" },
+                onFocusResumeCancelled = { events += "cancelled" },
+            )
+            try {
+                session.activate()
+                val first = awaitFocusRequest(shadowAudio)
+                idleMain()
+
+                shadowAudio.setIsMusicActive(true)
+                first.listener.onAudioFocusChange(AudioManager.AUDIOFOCUS_LOSS)
+                idleMain()
+                assertEquals(listOf("lost:true"), events)
+                assertFalse(PlaybackFocus.global.isEnabled())
+
+                // MPD pauses when its only output is disabled. That must not
+                // abandon focus recovery while the other app still owns audio.
+                mpd.playbackState = "pause"
+                advanceMain(5_500)
+                assertEquals(listOf("lost:true"), events)
+                assertTrue(shadowAudio.lastAudioFocusRequest.audioFocusRequest === first.audioFocusRequest)
+
+                shadowAudio.setIsMusicActive(false)
+                val second = awaitNewFocusRequest(shadowAudio, first.audioFocusRequest)
+                idleMain()
+                assertTrue("events=$events", "restored:true" in events)
+                assertFalse("events=$events", "cancelled" in events)
+                assertTrue(PlaybackFocus.global.isEnabled())
+
+                // While the service re-enables the output, a paused poll must
+                // keep the restored focus and resume window alive.
+                advanceMain(1_000)
+                assertFalse("events=$events", "cancelled" in events)
+                session.onFocusResumeCompleted()
+                idleMain()
+                assertTrue(PlaybackFocus.global.isEnabled())
+
+                // Stopping during a later focus loss cancels the pending
+                // resume but still leaves focus handling consistent.
+                shadowAudio.setIsMusicActive(true)
+                second.listener.onAudioFocusChange(AudioManager.AUDIOFOCUS_LOSS)
+                idleMain()
+                session.dispatch(MpdPlayback.Command.STOP)
+                idleMain()
+                assertTrue("events=$events", "cancelled" in events)
+                assertFalse(PlaybackFocus.global.isEnabled())
+            } finally {
+                session.release()
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun transientFocusLossSuppressesOutputAndRestoresOnGain() {
+        FakeMpdServer().use { mpd ->
+            val context = ApplicationProvider.getApplicationContext<Context>()
+            MpdPreferences.save(context, MpdPreferences.Config("127.0.0.1", mpd.port, "Android"))
+            val audioManager = context.getSystemService(AudioManager::class.java)
+            val shadowAudio = shadowOf(audioManager)
+            val events = mutableListOf<String>()
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+            val session = MpdMediaSession(
+                context,
+                scope,
+                onFocusLost = { resume -> events += "lost:$resume" },
+                onFocusRestored = { resume -> events += "restored:$resume" },
+                onFocusResumeCancelled = { events += "cancelled" },
+            )
+            try {
+                session.activate()
+                val first = awaitFocusRequest(shadowAudio)
+                idleMain()
+
+                first.listener.onAudioFocusChange(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT)
+                idleMain()
+                assertEquals(listOf("lost:true"), events)
+                assertFalse(PlaybackFocus.global.isEnabled())
+
+                first.listener.onAudioFocusChange(AudioManager.AUDIOFOCUS_GAIN)
+                idleMain()
+                assertTrue("events=$events", "restored:true" in events)
+                assertTrue(PlaybackFocus.global.isEnabled())
+
+                session.onFocusResumeCompleted()
+                idleMain()
+                assertTrue(PlaybackFocus.global.isEnabled())
+            } finally {
+                session.release()
+                scope.cancel()
+            }
+        }
+    }
+
     private fun awaitFocusRequest(
         shadowAudio: ShadowAudioManager,
     ): ShadowAudioManager.AudioFocusRequest {

@@ -46,6 +46,9 @@ import com.whatamesss.pulsempd.ui.MainActivity
 class MpdMediaSession(
     private val context: Context,
     private val scope: CoroutineScope,
+    private val onFocusLost: (Boolean) -> Unit = {},
+    private val onFocusRestored: (Boolean) -> Unit = {},
+    private val onFocusResumeCancelled: () -> Unit = {},
     private val clock: () -> Long = { SystemClock.uptimeMillis() },
 ) {
     private val callbacks = object : MediaSession.Callback() {
@@ -143,6 +146,10 @@ class MpdMediaSession(
     private var focusSuppressed = false
     private var mdpPlaying = false
     private var focusRetryJob: Job? = null
+    private var outputFocusSuppressed = false
+    private var resumeAfterFocusGain = false
+    private var awaitingFocusResume = false
+    private var focusResumeDeadline = 0L
 
     private val audioFocusListener = AudioManager.OnAudioFocusChangeListener { change ->
         onMain { onAudioFocusChange(change) }
@@ -167,9 +174,32 @@ class MpdMediaSession(
         stopFocusRetry()
         mdpPlaying = false
         focusSuppressed = false
+        val hadOutputSuppression =
+            outputFocusSuppressed || resumeAfterFocusGain || awaitingFocusResume
+        outputFocusSuppressed = false
+        resumeAfterFocusGain = false
+        awaitingFocusResume = false
+        focusResumeDeadline = 0L
+        if (hadOutputSuppression) onFocusResumeCancelled()
         abandonFocus()
         PlaybackFocus.global.setEnabled(false)
         session.release()
+    }
+
+    /**
+     * Called on the main thread after the service re-enabled MPD's output and
+     * sent the command that resumes playback. Keeps local playback and focus
+     * active until either this completes or the short resume window expires.
+     */
+    fun onFocusResumeCompleted() = onMain {
+        if (!awaitingFocusResume) return@onMain
+        awaitingFocusResume = false
+        focusResumeDeadline = 0L
+        mdpPlaying = true
+        currentPlaybackState = PlaybackState.STATE_PLAYING
+        session.setPlaybackState(playbackState(PlaybackState.STATE_PLAYING))
+        stopFocusRetry()
+        PlaybackFocus.global.setEnabled(focusHeld)
     }
 
     /** Keeps the advertised playback state current so background keys route here. */
@@ -224,6 +254,14 @@ class MpdMediaSession(
         val config = MpdPreferences.load(context)
         if (!config.isConfigured) return@onMain
 
+        if (commandStopsPlayback(command, currentPlaybackState)) {
+            cancelFocusResume()
+        } else if (commandStartsPlayback(command, currentPlaybackState) &&
+            outputFocusSuppressed
+        ) {
+            suppressOutputForFocus(resume = true)
+        }
+
         stateFor(command, currentPlaybackState)?.let(::setState)
         scope.launch(Dispatchers.IO) {
             MpdPlayback.perform(config, command)
@@ -234,39 +272,78 @@ class MpdMediaSession(
     private fun setState(state: Int) {
         currentPlaybackState = state
         session.setPlaybackState(playbackState(state))
-        updateAudioFocus(state == PlaybackState.STATE_PLAYING)
+        updateAudioFocus(state)
     }
 
     /**
-     * Holds media audio focus while MPD is playing, gets out of the way while
-     * another app owns the audio stack, and requests focus again once that app
-     * stops. The local AudioTrack is muted/restarted through [PlaybackFocus]
-     * without stopping MPD or stalling the PulseAudio stream.
+     * Holds media audio focus while MPD is playing, disables the configured
+     * MPD output while another app owns the audio stack, and restores it when
+     * focus returns. The local AudioTrack is muted/restarted through
+     * [PlaybackFocus] without stopping the PulseAudio server.
      */
-    private fun updateAudioFocus(playing: Boolean) {
-        mdpPlaying = playing
-        if (!playing) {
-            stopFocusRetry()
-            focusSuppressed = false
-            abandonFocus()
-        } else {
-            when {
-                focusHeld -> stopFocusRetry()
-                focusRequest != null -> Unit // delayed request or transient loss
-                focusSuppressed -> scheduleFocusRetry()
-                !requestFocus() -> scheduleFocusRetry()
-            }
+    private fun updateAudioFocus(state: Int) {
+        mdpPlaying = state == PlaybackState.STATE_PLAYING
+        cancelExpiredFocusResume(state)
+        when {
+            awaitingFocusResume -> ensureFocusForResume()
+            mdpPlaying -> updatePlayingFocus()
+            outputFocusSuppressed && resumeAfterFocusGain &&
+                state == PlaybackState.STATE_PAUSED -> updateSuppressedPauseFocus()
+            else -> releaseFocus()
         }
-        PlaybackFocus.global.setEnabled(playing && focusHeld)
+        PlaybackFocus.global.setEnabled(focusHeld && wantsFocus())
+    }
+
+    private fun cancelExpiredFocusResume(state: Int) {
+        if (!awaitingFocusResume) return
+        if (state == PlaybackState.STATE_STOPPED || clock() >= focusResumeDeadline) {
+            cancelFocusResume()
+        }
+    }
+
+    private fun ensureFocusForResume() {
+        // Focus returned and the service is re-enabling MPD's output and
+        // resuming playback. Keep focus and local playback alive even while
+        // MPD briefly reports its automatic pause.
+        if (focusHeld || focusRequest != null || focusSuppressed) return
+        if (!requestFocus()) scheduleFocusRetry()
+    }
+
+    private fun updatePlayingFocus() {
+        if (focusHeld) {
+            stopFocusRetry()
+        } else if (focusRequest != null) {
+            // Delayed request or transient loss; wait for its callback.
+        } else if (focusSuppressed || !requestFocus()) {
+            scheduleFocusRetry()
+        }
+    }
+
+    private fun updateSuppressedPauseFocus() {
+        // MPD paused because the configured output was disabled while another
+        // app has focus. Keep waiting for focus to return.
+        if (focusHeld) return
+        if (focusRequest != null) return
+        if (focusSuppressed || !requestFocus()) scheduleFocusRetry()
+    }
+
+    private fun releaseFocus() {
+        cancelFocusResume()
+        stopFocusRetry()
+        if (!outputFocusSuppressed) {
+            focusSuppressed = false
+        } else if (!focusHeld) {
+            // Keep waiting for focus before re-enabling the output on a later
+            // play command.
+            focusSuppressed = true
+        }
+        abandonFocus()
     }
 
     /** Returns true when a focus request is active (granted or delayed). */
     private fun requestFocus(): Boolean {
         val manager = audioManager ?: run {
-            focusHeld = true
-            focusSuppressed = false
-            stopFocusRetry()
-            PlaybackFocus.global.setEnabled(mdpPlaying)
+            onFocusAcquired()
             return true
         }
         val request = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
@@ -285,10 +362,7 @@ class MpdMediaSession(
             .getOrDefault(AudioManager.AUDIOFOCUS_REQUEST_FAILED)
         return when (result) {
             AudioManager.AUDIOFOCUS_REQUEST_GRANTED -> {
-                focusHeld = true
-                focusSuppressed = false
-                stopFocusRetry()
-                PlaybackFocus.global.setEnabled(mdpPlaying)
+                onFocusAcquired()
                 true
             }
             AudioManager.AUDIOFOCUS_REQUEST_DELAYED -> {
@@ -307,46 +381,96 @@ class MpdMediaSession(
         }
     }
 
+    private fun onFocusAcquired() {
+        focusHeld = true
+        focusSuppressed = false
+        stopFocusRetry()
+        if (!outputFocusSuppressed) {
+            PlaybackFocus.global.setEnabled(mdpPlaying || awaitingFocusResume)
+            return
+        }
+        val resume = resumeAfterFocusGain
+        outputFocusSuppressed = false
+        resumeAfterFocusGain = false
+        awaitingFocusResume = resume
+        focusResumeDeadline = if (resume) {
+            clock() + FOCUS_RESUME_TIMEOUT_MS
+        } else {
+            0L
+        }
+        PlaybackFocus.global.setEnabled(mdpPlaying || resume)
+        onFocusRestored(resume)
+    }
+
     private fun onAudioFocusChange(change: Int) {
         when (change) {
-            AudioManager.AUDIOFOCUS_GAIN -> {
-                focusHeld = true
-                focusSuppressed = false
-                stopFocusRetry()
-                PlaybackFocus.global.setEnabled(mdpPlaying)
-            }
+            AudioManager.AUDIOFOCUS_GAIN -> onFocusAcquired()
             AudioManager.AUDIOFOCUS_LOSS -> {
+                val resume = mdpPlaying ||
+                    awaitingFocusResume ||
+                    (outputFocusSuppressed && resumeAfterFocusGain)
                 focusHeld = false
                 focusSuppressed = true
+                awaitingFocusResume = false
+                focusResumeDeadline = 0L
                 abandonFocus()
+                suppressOutputForFocus(resume)
                 PlaybackFocus.global.setEnabled(false)
-                if (mdpPlaying) scheduleFocusRetry()
+                if (resume) scheduleFocusRetry()
             }
             AudioManager.AUDIOFOCUS_LOSS_TRANSIENT,
             AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> {
+                val resume = mdpPlaying ||
+                    awaitingFocusResume ||
+                    (outputFocusSuppressed && resumeAfterFocusGain)
                 focusHeld = false
+                awaitingFocusResume = false
+                focusResumeDeadline = 0L
+                suppressOutputForFocus(resume)
                 PlaybackFocus.global.setEnabled(false)
             }
         }
     }
 
+    private fun suppressOutputForFocus(resume: Boolean) {
+        if (!outputFocusSuppressed) {
+            outputFocusSuppressed = true
+            resumeAfterFocusGain = resume
+            onFocusLost(resume)
+        } else if (resume && !resumeAfterFocusGain) {
+            resumeAfterFocusGain = true
+            onFocusLost(true)
+        }
+    }
+
+    private fun cancelFocusResume() {
+        val hadResume = resumeAfterFocusGain || awaitingFocusResume
+        resumeAfterFocusGain = false
+        awaitingFocusResume = false
+        focusResumeDeadline = 0L
+        if (hadResume) onFocusResumeCancelled()
+    }
+
+    private fun wantsFocus(): Boolean =
+        mdpPlaying ||
+            awaitingFocusResume ||
+            (outputFocusSuppressed && resumeAfterFocusGain)
+
     /**
      * A permanent loss removed our request from the system. Wait until other
      * media playback is silent before asking again, so MPD does not steal
-     * focus back while Kodi is still playing.
+     * focus back while Kodi is still playing. MPD may report its automatic
+     * pause after its output was disabled; [wantsFocus] keeps the retry alive
+     * so focus is restored once the other app releases it.
      */
     private fun scheduleFocusRetry() {
         if (focusRetryJob?.isActive == true) return
         focusRetryJob = scope.launch {
             while (isActive) {
                 delay(FOCUS_RETRY_MS)
-                if (!mdpPlaying || focusHeld || focusRequest != null) return@launch
+                if (!wantsFocus() || focusHeld || focusRequest != null) return@launch
                 val manager = audioManager
-                if (manager == null) {
-                    requestFocus()
-                    return@launch
-                }
-                if (manager.isMusicActive) continue
+                if (manager != null && manager.isMusicActive) continue
                 if (requestFocus()) return@launch
                 delay(FOCUS_FAILED_RETRY_MS)
             }
@@ -374,6 +498,7 @@ class MpdMediaSession(
         const val BACKGROUND_TRANSITION_MS = 2_000L
         const val FOCUS_RETRY_MS = 250L
         const val FOCUS_FAILED_RETRY_MS = 1_000L
+        const val FOCUS_RESUME_TIMEOUT_MS = 15_000L
     }
 }
 
@@ -397,6 +522,25 @@ private fun NowPlaying.State.toPlaybackState(): Int = when (this) {
     NowPlaying.State.PAUSE -> PlaybackState.STATE_PAUSED
     NowPlaying.State.STOP -> PlaybackState.STATE_STOPPED
 }
+
+private fun commandStopsPlayback(command: MpdPlayback.Command, currentState: Int): Boolean =
+    when (command) {
+        MpdPlayback.Command.STOP,
+        MpdPlayback.Command.PAUSE -> true
+        MpdPlayback.Command.TOGGLE ->
+            currentState == PlaybackState.STATE_PLAYING ||
+                currentState == PlaybackState.STATE_PAUSED
+        else -> false
+    }
+
+private fun commandStartsPlayback(command: MpdPlayback.Command, currentState: Int): Boolean =
+    when (command) {
+        MpdPlayback.Command.PLAY -> true
+        MpdPlayback.Command.TOGGLE ->
+            currentState != PlaybackState.STATE_PLAYING &&
+                currentState != PlaybackState.STATE_PAUSED
+        else -> false
+    }
 
 private fun stateFor(command: MpdPlayback.Command, currentState: Int): Int? = when (command) {
     MpdPlayback.Command.PLAY -> PlaybackState.STATE_PLAYING

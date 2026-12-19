@@ -5,9 +5,11 @@ import android.app.Application
 import android.app.Service
 import android.content.Context
 import android.content.Intent
+import android.media.AudioManager
 import android.os.Looper
 import android.provider.Settings
 import androidx.test.core.app.ApplicationProvider
+import com.whatamesss.pulsempd.audio.PlaybackFocus
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -34,6 +36,7 @@ class PulseAudioServiceTest {
     fun clearRunState() {
         ServerRunState.markStopped(ApplicationProvider.getApplicationContext<Context>())
         AccessibilitySession.resetForTests()
+        PlaybackFocus.global.resetForTests()
     }
 
     @Test
@@ -425,6 +428,98 @@ class PulseAudioServiceTest {
             mpd.awaitCommand("disableoutput 1")
             assertTrue(service.state is ServerState.Error)
         }
+    }
+
+    @Test
+    fun bindingResumesWantedServerAfterProcessRestart() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        MpdPreferences.save(context, MpdPreferences.Config("", MpdPreferences.DEFAULT_PORT, ""))
+        MpdPreferences.markDefaultsApplied(context)
+        val service = Robolectric.buildService(PulseAudioService::class.java).create().get()
+        ServerRunState.markStarted(service, 0)
+        try {
+            val binder = service.onBind(Intent(service, PulseAudioService::class.java))
+            assertTrue(binder is PulseAudioService.LocalBinder)
+            awaitCondition("Wanted server did not resume") {
+                service.state is ServerState.Starting || service.state is ServerState.Running
+            }
+        } finally {
+            service.stopServer()
+        }
+    }
+
+    @Test
+    fun focusLossDisablesMpdOutputWithoutStoppingServerAndFocusRestoresPlayback() {
+        withRunningMpdService { service, mpd ->
+            val audioManager = service.getSystemService(AudioManager::class.java)
+            val shadowAudio = shadowOf(audioManager)
+            shadowAudio.setIsMusicActive(false)
+
+            awaitCondition("Media session did not request audio focus") {
+                shadowOf(Looper.getMainLooper()).idleFor(100, TimeUnit.MILLISECONDS)
+                Thread.sleep(20)
+                shadowAudio.lastAudioFocusRequest != null
+            }
+            val lostRequest = shadowAudio.lastAudioFocusRequest!!.audioFocusRequest
+            val first = shadowAudio.lastAudioFocusRequest!!
+
+            shadowAudio.setIsMusicActive(true)
+            first.listener.onAudioFocusChange(AudioManager.AUDIOFOCUS_LOSS)
+            shadowOf(Looper.getMainLooper()).idle()
+            mpd.awaitCommand("disableoutput 1")
+
+            val socket = getPrivateField(service, "serverSocket") as ServerSocket
+            assertFalse(socket.isClosed)
+            assertTrue(
+                "Server state should remain running: ${service.state}",
+                service.state is ServerState.Running ||
+                    service.state is ServerState.ClientConnected
+            )
+
+            // MPD pauses itself when all outputs are disabled; focus returns
+            // and the service re-enables the output and resumes playback.
+            mpd.playbackState = "pause"
+            shadowAudio.setIsMusicActive(false)
+            awaitCondition("Media session did not reacquire audio focus") {
+                shadowOf(Looper.getMainLooper()).idleFor(100, TimeUnit.MILLISECONDS)
+                Thread.sleep(20)
+                shadowAudio.lastAudioFocusRequest?.audioFocusRequest !== lostRequest
+            }
+            awaitCondition("MPD output was not re-enabled") {
+                shadowOf(Looper.getMainLooper()).idleFor(100, TimeUnit.MILLISECONDS)
+                Thread.sleep(20)
+                mpd.commands.count { it == "enableoutput 1" } >= 2
+            }
+            mpd.awaitCommand("play")
+            assertFalse(service.state is ServerState.Idle)
+        }
+    }
+
+    @Test
+    fun clientDisconnectDoesNotOverwriteServerError() {
+        val service = Robolectric.buildService(PulseAudioService::class.java).create().get()
+        setPrivateField(service, "state", ServerState.Error("broken"))
+        setPrivateField(service, "serverSocket", null)
+
+        invokeOnStatus(service, "Client disconnected")
+
+        ServerSocket(0).use { open ->
+            setPrivateField(service, "serverSocket", open)
+            invokeOnStatus(service, "Client disconnected")
+        }
+
+        val state = service.state
+        assertTrue(state is ServerState.Error)
+        assertEquals("broken", (state as ServerState.Error).message)
+    }
+
+    private fun awaitCondition(message: String, timeoutMs: Long = 10_000, condition: () -> Boolean) {
+        val deadline = System.currentTimeMillis() + timeoutMs
+        while (System.currentTimeMillis() < deadline) {
+            if (condition()) return
+            Thread.sleep(20)
+        }
+        fail(message)
     }
 
     /**

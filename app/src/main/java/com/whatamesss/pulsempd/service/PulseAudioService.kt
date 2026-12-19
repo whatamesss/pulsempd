@@ -22,6 +22,7 @@ import androidx.lifecycle.lifecycleScope
 import com.whatamesss.pulsempd.R
 import com.whatamesss.pulsempd.mpd.MpdOutputController
 import com.whatamesss.pulsempd.mpd.MpdPlayback
+import com.whatamesss.pulsempd.mpd.MpdPreferences
 import com.whatamesss.pulsempd.proto.PAConst
 import com.whatamesss.pulsempd.proto.PulseClientHandler
 import com.whatamesss.pulsempd.ui.BufferPreferences
@@ -29,6 +30,7 @@ import com.whatamesss.pulsempd.ui.MainActivity
 import kotlinx.coroutines.*
 import java.net.ServerSocket
 import java.net.Socket
+import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.AtomicReference
 
 private const val TAG             = "PulseAudioService"
@@ -83,6 +85,9 @@ class PulseAudioService : LifecycleService() {
     // The native protocol multiplexes all streams for a client over one socket.
     // Allow a single client at a time so two devices cannot fight over playback.
     private val activeClient = AtomicReference<Socket?>(null)
+    private val focusResumeToken = AtomicLong(0L)
+    @Volatile
+    private var focusResumeJob: Job? = null
     private val mpdOutput by lazy { MpdOutputController(this) }
     private lateinit var mediaSession: MpdMediaSession
     private val mediaButtonReceiver = RemoteButtonReceiver()
@@ -119,7 +124,18 @@ class PulseAudioService : LifecycleService() {
         createNotificationChannel()
         registerShutdownReceiver()
         registerMediaButtonReceiver()
-        mediaSession = MpdMediaSession(this, lifecycleScope)
+        mediaSession = MpdMediaSession(
+            this,
+            lifecycleScope,
+            onFocusLost = { _ ->
+                // Losing focus only disables the MPD output; the PulseAudio
+                // server stays up so the client remains connected.
+                cancelFocusResume()
+                mpdOutput.suppressForFocus()
+            },
+            onFocusRestored = ::restoreMpdAfterFocus,
+            onFocusResumeCancelled = ::cancelFocusResume,
+        )
         RemoteKeyDispatcher.register(this)
         // Keep remote control available while the app is alive, even when the
         // PulseAudio server is stopped. Releasing the session on service
@@ -156,6 +172,16 @@ class PulseAudioService : LifecycleService() {
 
     override fun onBind(intent: Intent): IBinder {
         super.onBind(intent)
+        // A process killed while the server was running can be recreated by
+        // an activity binding before Android delivers the sticky restart.
+        // Resume the wanted server here so the UI does not show "Server
+        // stopped" while MPD still expects the tunnel.
+        if (state is ServerState.Idle &&
+            serverJob?.isActive != true &&
+            ServerRunState.isWanted(this)
+        ) {
+            startServer(ServerRunState.port(this))
+        }
         return binder
     }
 
@@ -373,6 +399,7 @@ class PulseAudioService : LifecycleService() {
         awaitMpdDisable: Boolean = false,
         stopService: Boolean = true,
     ) {
+        cancelFocusResume()
         val job = serverJob
         serverJob = null
         job?.cancel()
@@ -393,6 +420,41 @@ class PulseAudioService : LifecycleService() {
         state = ServerState.Idle
         stopForeground(STOP_FOREGROUND_REMOVE)
         if (stopService) stopSelf()
+    }
+
+    /**
+     * Focus returned: re-enable the configured output, and once MPD accepted
+     * that command resume playback if MPD paused itself when its only output
+     * was disabled. The token lets stop/pause cancel a pending resume.
+     */
+    private fun restoreMpdAfterFocus(resume: Boolean) {
+        val token = focusResumeToken.incrementAndGet()
+        focusResumeJob?.cancel()
+        focusResumeJob = null
+        mpdOutput.restoreAfterFocus {
+            if (!resume || focusResumeToken.get() != token) return@restoreAfterFocus
+            val job = lifecycleScope.launch(Dispatchers.IO) {
+                if (focusResumeToken.get() != token) return@launch
+                val config = MpdPreferences.load(this@PulseAudioService)
+                if (!config.isConfigured) return@launch
+                MpdPlayback.play(config)
+                    .onSuccess {
+                        if (focusResumeToken.get() == token) {
+                            mediaSession.onFocusResumeCompleted()
+                        }
+                    }
+                    .onFailure {
+                        Log.w(TAG, "Could not resume MPD after focus returned", it)
+                    }
+            }
+            focusResumeJob = job
+        }
+    }
+
+    private fun cancelFocusResume() {
+        focusResumeToken.incrementAndGet()
+        focusResumeJob?.cancel()
+        focusResumeJob = null
     }
 
     // ─── Background survival ─────────────────────────────────────────────────
@@ -461,15 +523,21 @@ class PulseAudioService : LifecycleService() {
                 updateNotification("Connected: $ip")
             }
             msg.startsWith("Client disconnected") -> {
-                val runningState = serverSocket?.let {
-                    ServerState.Running(activePort, getLocalIpAddress())
-                } ?: ServerState.Idle
-                state = runningState
-                updateNotification(
-                    if (runningState is ServerState.Running)
-                        "Listening on ${runningState.ip}:${runningState.port}"
-                    else "Idle"
-                )
+                val socket = serverSocket
+                when {
+                    // Do not overwrite a real server error when the client
+                    // handler reports its cleanup just after the error path.
+                    state is ServerState.Error -> Unit
+                    socket != null && !socket.isClosed -> {
+                        val running = ServerState.Running(activePort, getLocalIpAddress())
+                        state = running
+                        updateNotification("Listening on ${running.ip}:${running.port}")
+                    }
+                    else -> {
+                        state = ServerState.Idle
+                        updateNotification("Idle")
+                    }
+                }
             }
             else -> updateNotification(msg)
         }
