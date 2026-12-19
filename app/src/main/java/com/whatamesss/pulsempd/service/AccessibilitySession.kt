@@ -45,6 +45,14 @@ private const val BOOT_BIND_GRACE_MS = 10_000L
 private const val REBIND_DELAY_MS = 300L
 
 /**
+ * Give the system time to bind an already-enabled service after a process
+ * restart before rewriting the setting. Removing and re-adding the component
+ * while a bind is still in flight can leave some TV firmwares stuck with a
+ * dead accessibility binding.
+ */
+private const val CONNECTION_CHECK_DELAY_MS = 3_000L
+
+/**
  * Owns the optional accessibility key filter for the current app session.
  *
  * Launching the app or starting the server arms the service by adding its own
@@ -60,6 +68,9 @@ internal object AccessibilitySession {
     @Volatile
     private var connected = WeakReference<RemoteKeyAccessibilityService>(null)
 
+    @Volatile
+    private var recoveryCheck: Runnable? = null
+
     fun arm(context: Context) {
         val app = context.applicationContext
         AccessibilityState.saveState(
@@ -69,24 +80,28 @@ internal object AccessibilitySession {
         )
         val service = connected.get()
         service?.armKeyFilter()
-        AccessibilitySettings.addSelf(app, forceRebind = service == null)
+        AccessibilitySettings.addSelf(app)
+        if (service != null) cancelConnectionRecovery() else scheduleConnectionRecovery(app)
     }
 
     /**
      * Restores the key filter after the process is recreated while the session
      * is still armed (for example after the system kills the process). At boot
      * the boot receiver clears the session first, so this never arms at boot.
+     * An entry the system already knows about is left alone while it binds.
      */
     fun restore(context: Context) {
         val app = context.applicationContext
         if (!isArmed(app)) return
         val service = connected.get()
         service?.armKeyFilter()
-        AccessibilitySettings.addSelf(app, forceRebind = service == null)
+        AccessibilitySettings.addSelf(app)
+        if (service != null) cancelConnectionRecovery() else scheduleConnectionRecovery(app)
     }
 
     fun disarm(context: Context) {
         val app = context.applicationContext
+        cancelConnectionRecovery()
         AccessibilityState.saveState(app, armed = false, bootCount = null)
         connected.get()?.disarmKeyFilter()
         if (!AccessibilitySettings.removeSelf(app)) {
@@ -94,6 +109,23 @@ internal object AccessibilitySession {
             // own component from the system's enabled list.
             connected.get()?.disableSelf()
         }
+    }
+
+    private fun scheduleConnectionRecovery(context: Context) {
+        val app = context.applicationContext
+        cancelConnectionRecovery()
+        val check = Runnable {
+            recoveryCheck = null
+            if (!isArmed(app) || connected.get() != null) return@Runnable
+            AccessibilitySettings.addSelf(app, forceRebind = true)
+        }
+        recoveryCheck = check
+        Handler(Looper.getMainLooper()).postDelayed(check, CONNECTION_CHECK_DELAY_MS)
+    }
+
+    private fun cancelConnectionRecovery() {
+        recoveryCheck?.let { Handler(Looper.getMainLooper()).removeCallbacks(it) }
+        recoveryCheck = null
     }
 
     /**
@@ -131,6 +163,7 @@ internal object AccessibilitySession {
         context: Context = service.applicationContext,
     ) {
         connected = WeakReference(service)
+        cancelConnectionRecovery()
         if (isArmed(context)) {
             service.armKeyFilter()
             return
@@ -159,11 +192,18 @@ internal object AccessibilitySession {
         service.armKeyFilter()
     }
 
-    fun onServiceDestroyed(service: RemoteKeyAccessibilityService) {
-        if (connected.get() === service) connected.clear()
+    fun onServiceDestroyed(
+        service: RemoteKeyAccessibilityService,
+        context: Context = service.applicationContext,
+    ) {
+        if (connected.get() === service) {
+            connected.clear()
+            if (isArmed(context)) scheduleConnectionRecovery(context)
+        }
     }
 
     internal fun resetForTests() {
+        cancelConnectionRecovery()
         connected.clear()
     }
 }

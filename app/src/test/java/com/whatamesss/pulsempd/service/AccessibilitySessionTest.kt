@@ -114,26 +114,46 @@ class AccessibilitySessionTest {
     }
 
     @Test
-    fun armRewritesExistingEntryWhenServiceIsNotConnected() {
+    fun armLeavesExistingEntryAloneWhileSystemBinds() {
         Settings.Secure.putString(
             app.contentResolver,
             Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES,
             "com.other/.TalkBack:$SELF"
         )
         val observed = mutableListOf<String>()
-        val observer = object : ContentObserver(Handler(Looper.getMainLooper())) {
-            override fun onChange(selfChange: Boolean) {
-                observed.add(enabledServices())
-            }
-        }
-        app.contentResolver.registerContentObserver(
-            Settings.Secure.getUriFor(Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES),
-            false,
-            observer
-        )
+        val observer = observeEnabledServices(observed)
         try {
             AccessibilitySession.arm(app)
-            shadowOf(Looper.getMainLooper()).idleFor(1, TimeUnit.SECONDS)
+            shadowOf(Looper.getMainLooper()).idleFor(2, TimeUnit.SECONDS)
+            assertEquals(emptyList<String>(), observed)
+
+            val service = mockk<RemoteKeyAccessibilityService>(relaxed = true)
+            AccessibilitySession.onServiceConnected(service, app)
+            shadowOf(Looper.getMainLooper()).idleFor(5, TimeUnit.SECONDS)
+
+            assertEquals(emptyList<String>(), observed)
+            verify(exactly = 1) { service.armKeyFilter() }
+            assertEquals("com.other/.TalkBack:$SELF", enabledServices())
+        } finally {
+            app.contentResolver.unregisterContentObserver(observer)
+        }
+    }
+
+    @Test
+    fun armRebindsExistingEntryWhenServiceNeverConnects() {
+        Settings.Secure.putString(
+            app.contentResolver,
+            Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES,
+            "com.other/.TalkBack:$SELF"
+        )
+        val observed = mutableListOf<String>()
+        val observer = observeEnabledServices(observed)
+        try {
+            AccessibilitySession.arm(app)
+            shadowOf(Looper.getMainLooper()).idleFor(2, TimeUnit.SECONDS)
+            assertEquals(emptyList<String>(), observed)
+
+            shadowOf(Looper.getMainLooper()).idleFor(2, TimeUnit.SECONDS)
         } finally {
             app.contentResolver.unregisterContentObserver(observer)
         }
@@ -144,6 +164,63 @@ class AccessibilitySessionTest {
             observed.size
         )
         assertEquals("com.other/.TalkBack:$SELF", enabledServices())
+    }
+
+    @Test
+    fun restoreWaitsForSystemToBindBeforeForcingRebind() {
+        AccessibilitySession.arm(app)
+        AccessibilitySession.resetForTests()
+        val observed = mutableListOf<String>()
+        val observer = observeEnabledServices(observed)
+        try {
+            AccessibilitySession.restore(app)
+            shadowOf(Looper.getMainLooper()).idleFor(1, TimeUnit.SECONDS)
+            val service = mockk<RemoteKeyAccessibilityService>(relaxed = true)
+            AccessibilitySession.onServiceConnected(service, app)
+            shadowOf(Looper.getMainLooper()).idleFor(5, TimeUnit.SECONDS)
+
+            assertEquals(emptyList<String>(), observed)
+            verify(exactly = 1) { service.armKeyFilter() }
+        } finally {
+            app.contentResolver.unregisterContentObserver(observer)
+        }
+    }
+
+    @Test
+    fun disarmCancelsPendingConnectionRecovery() {
+        Settings.Secure.putString(
+            app.contentResolver,
+            Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES,
+            SELF
+        )
+
+        AccessibilitySession.arm(app)
+        AccessibilitySession.disarm(app)
+        shadowOf(Looper.getMainLooper()).idleFor(5, TimeUnit.SECONDS)
+
+        assertEquals("", enabledServices())
+    }
+
+    @Test
+    fun serviceDestructionWhileArmedSchedulesFreshBinding() {
+        AccessibilitySession.arm(app)
+        val service = mockk<RemoteKeyAccessibilityService>(relaxed = true)
+        AccessibilitySession.onServiceConnected(service, app)
+        val observed = mutableListOf<String>()
+        val observer = observeEnabledServices(observed)
+        try {
+            AccessibilitySession.onServiceDestroyed(service, app)
+            shadowOf(Looper.getMainLooper()).idleFor(2, TimeUnit.SECONDS)
+            assertEquals(emptyList<String>(), observed)
+
+            shadowOf(Looper.getMainLooper()).idleFor(2, TimeUnit.SECONDS)
+        } finally {
+            app.contentResolver.unregisterContentObserver(observer)
+        }
+
+        assertEquals(2, observed.size)
+        assertEquals(SELF, enabledServices())
+        assertTrue(AccessibilitySession.isArmed(app))
     }
 
     @Test
@@ -310,6 +387,20 @@ class AccessibilitySessionTest {
 
         verify(exactly = 1) { service.armKeyFilter() }
         verify(exactly = 0) { service.disableSelf() }
+    }
+
+    private fun observeEnabledServices(observed: MutableList<String>): ContentObserver {
+        val observer = object : ContentObserver(Handler(Looper.getMainLooper())) {
+            override fun onChange(selfChange: Boolean) {
+                observed.add(enabledServices())
+            }
+        }
+        app.contentResolver.registerContentObserver(
+            Settings.Secure.getUriFor(Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES),
+            false,
+            observer
+        )
+        return observer
     }
 
     private fun enabledServices(): String =
