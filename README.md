@@ -166,17 +166,18 @@ With that grant, launching the app enables the **PulseMPD remote control**
 accessibility service, even with the PulseAudio server stopped. It stays active while
 the app is backgrounded or the server runs, consumes only transport media keys while
 MPD is configured, and preserves other enabled accessibility services. It is never
-armed at boot: shutdown releases it, and after an unclean shutdown the boot receiver
-removes any stale entry and the app ignores it until launched again. Backing out with
-the server stopped releases the service so the app fully exits. Re-run the `pm grant`
+armed at boot: shutdown releases it, and after an unclean shutdown or an app update a
+stale entry is removed or disabled instead of being armed. Backing out with the
+server stopped releases the service so the app fully exits. Re-run the `pm grant`
 command after uninstalling and reinstalling. Some devices clear the grant on reboot;
 if background control stops after a reboot, re-run the grant before launching PulseMPD,
 or enable the service manually as below.
 
-Without the grant, the app can still be enabled manually in **Settings → Accessibility**
-(on Google TV it may be under **System → Accessibility**), but it must be enabled
-manually after launching PulseMPD each session and cannot re-enable itself. On Android
-13/14, a sideloaded APK may also need restricted settings allowed (**App info → Allow
+Without the grant, launching the app cannot enable the service by itself, but you can
+enable **PulseMPD remote control** manually in **Settings → Accessibility** (on Google
+TV it may be under **System → Accessibility**). It then works normally until it is
+released on shutdown or when backing out with the server stopped. On Android 13/14, a
+sideloaded APK may also need restricted settings allowed (**App info → Allow
 restricted settings**, or
 `adb shell appops set com.whatamesss.pulsempd ACCESS_RESTRICTED_SETTINGS allow`).
 

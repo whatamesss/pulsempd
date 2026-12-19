@@ -25,6 +25,7 @@ import com.whatamesss.pulsempd.mpd.MpdPlayback
 import com.whatamesss.pulsempd.mpd.MpdPreferences
 import java.net.ServerSocket
 import java.net.Socket
+import java.util.concurrent.TimeUnit
 
 @RunWith(RobolectricTestRunner::class)
 class PulseAudioServiceTest {
@@ -104,10 +105,11 @@ class PulseAudioServiceTest {
         val restarted = Robolectric.buildService(PulseAudioService::class.java).create().get()
         restarted.onStartCommand(null, 0, 1)
         assertTrue(restarted.state is ServerState.Idle)
+        assertTrue(shadowOf(restarted).isStoppedBySelf)
     }
 
     @Test
-    fun stickyRestartWithServerStoppedReleasesAccessibilityFilter() {
+    fun stickyRestartWithServerStoppedKeepsArmedAccessibilityForBackgroundKeys() {
         val context = ApplicationProvider.getApplicationContext<Application>()
         shadowOf(context).grantPermissions(Manifest.permission.WRITE_SECURE_SETTINGS)
         Settings.Secure.putString(
@@ -122,14 +124,15 @@ class PulseAudioServiceTest {
 
         val restarted = Robolectric.buildService(PulseAudioService::class.java).create().get()
         restarted.onStartCommand(null, 0, 1)
+        shadowOf(Looper.getMainLooper()).idleFor(400, TimeUnit.MILLISECONDS)
 
-        assertFalse(AccessibilitySession.isArmed(context))
-        assertFalse(enabledAccessibilityServices(context).contains(SELF))
-        assertTrue(shadowOf(restarted).isStoppedBySelf)
+        assertTrue(AccessibilitySession.isArmed(context))
+        assertTrue(enabledAccessibilityServices(context).contains(SELF))
+        assertFalse(shadowOf(restarted).isStoppedBySelf)
     }
 
     @Test
-    fun destroyWithServerStoppedReleasesAccessibilityFilter() {
+    fun destroyWithServerStoppedKeepsAccessibilityFilterArmed() {
         val context = ApplicationProvider.getApplicationContext<Application>()
         shadowOf(context).grantPermissions(Manifest.permission.WRITE_SECURE_SETTINGS)
         Settings.Secure.putString(
@@ -142,10 +145,11 @@ class PulseAudioServiceTest {
         AccessibilitySession.arm(context)
 
         val service = Robolectric.buildService(PulseAudioService::class.java).create().get()
+        shadowOf(Looper.getMainLooper()).idleFor(400, TimeUnit.MILLISECONDS)
         service.onDestroy()
 
-        assertFalse(AccessibilitySession.isArmed(context))
-        assertFalse(enabledAccessibilityServices(context).contains(SELF))
+        assertTrue(AccessibilitySession.isArmed(context))
+        assertTrue(enabledAccessibilityServices(context).contains(SELF))
     }
 
     @Test

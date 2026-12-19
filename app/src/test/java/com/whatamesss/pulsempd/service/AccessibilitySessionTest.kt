@@ -15,6 +15,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
+import org.robolectric.shadows.ShadowSystemClock
 import android.accessibilityservice.AccessibilityServiceInfo
 import android.database.ContentObserver
 import android.os.Handler
@@ -227,6 +228,77 @@ class AccessibilitySessionTest {
 
         verify(exactly = 1) { service.disarmKeyFilter() }
         verify(exactly = 1) { service.disableSelf() }
+    }
+
+    @Test
+    fun manualEnableAfterBootIsAcceptedWhenNoStaleEntryExists() {
+        Settings.Global.putInt(app.contentResolver, Settings.Global.BOOT_COUNT, 20)
+        AccessibilitySession.onBoot(app)
+        val service = mockk<RemoteKeyAccessibilityService>(relaxed = true)
+
+        AccessibilitySession.onServiceConnected(service, app)
+
+        assertTrue(AccessibilitySession.isArmed(app))
+        verify(exactly = 1) { service.armKeyFilter() }
+        verify(exactly = 0) { service.disableSelf() }
+    }
+
+    @Test
+    fun manualRetryAfterStaleAutoDisableIsAccepted() {
+        Settings.Global.putInt(app.contentResolver, Settings.Global.BOOT_COUNT, 21)
+        Settings.Secure.putString(
+            app.contentResolver,
+            Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES,
+            SELF
+        )
+        shadowOf(app as android.app.Application)
+            .denyPermissions(Manifest.permission.WRITE_SECURE_SETTINGS)
+        AccessibilitySession.onBoot(app)
+
+        val stale = mockk<RemoteKeyAccessibilityService>(relaxed = true)
+        AccessibilitySession.onServiceConnected(stale, app)
+        verify(exactly = 1) { stale.disableSelf() }
+        assertFalse(AccessibilitySession.isArmed(app))
+
+        val manual = mockk<RemoteKeyAccessibilityService>(relaxed = true)
+        AccessibilitySession.onServiceConnected(manual, app)
+        assertTrue(AccessibilitySession.isArmed(app))
+        verify(exactly = 1) { manual.armKeyFilter() }
+        verify(exactly = 0) { manual.disableSelf() }
+    }
+
+    @Test
+    fun manualEnableLongAfterBootIsAcceptedWithoutBootReceiver() {
+        Settings.Global.putInt(app.contentResolver, Settings.Global.BOOT_COUNT, 22)
+        ShadowSystemClock.advanceBy(10, TimeUnit.MINUTES)
+        val service = mockk<RemoteKeyAccessibilityService>(relaxed = true)
+
+        AccessibilitySession.onServiceConnected(service, app)
+
+        assertTrue(AccessibilitySession.isArmed(app))
+        verify(exactly = 1) { service.armKeyFilter() }
+        verify(exactly = 0) { service.disableSelf() }
+    }
+
+    @Test
+    fun manualEnableAfterBootGraceIsAcceptedEvenWithStaleEntry() {
+        Settings.Global.putInt(app.contentResolver, Settings.Global.BOOT_COUNT, 23)
+        Settings.Secure.putString(
+            app.contentResolver,
+            Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES,
+            SELF
+        )
+        shadowOf(app as android.app.Application)
+            .denyPermissions(Manifest.permission.WRITE_SECURE_SETTINGS)
+        AccessibilitySession.onBoot(app)
+        ShadowSystemClock.advanceBy(30, TimeUnit.SECONDS)
+        val service = mockk<RemoteKeyAccessibilityService>(relaxed = true)
+
+        AccessibilitySession.onServiceConnected(service, app)
+
+        assertTrue(AccessibilitySession.isArmed(app))
+        verify(exactly = 1) { service.armKeyFilter() }
+        verify(exactly = 0) { service.disableSelf() }
     }
 
     @Test

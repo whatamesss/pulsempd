@@ -4,9 +4,11 @@ import android.Manifest
 import android.annotation.SuppressLint
 import android.content.ComponentName
 import android.content.Context
+import android.content.SharedPreferences
 import android.content.pm.PackageManager
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.provider.Settings
 import android.util.Log
 import androidx.core.content.ContextCompat
@@ -15,6 +17,25 @@ import java.lang.ref.WeakReference
 private const val PREFS_NAME = "pulsempd_accessibility"
 private const val KEY_ARMED = "armed"
 private const val KEY_BOOT_COUNT = "boot_count"
+private const val KEY_UPDATE_TIME = "update_time"
+private const val KEY_BOOT_OBSERVED = "boot_observed"
+private const val KEY_BOOT_OBSERVED_AT = "boot_observed_at"
+private const val KEY_STALE_AT_BOOT = "stale_at_boot"
+private const val KEY_AUTO_DISABLED_BOOT = "auto_disabled_boot"
+
+/**
+ * The system binds enabled accessibility services during boot. A bind this
+ * soon after boot (or before the boot/update receiver has run) is the stale
+ * entry, not a manual enable from the TV settings.
+ */
+private const val BOOT_BIND_WINDOW_MS = 120_000L
+
+/**
+ * After the boot/update receiver ran with an entry it could not remove, a
+ * bind within this short grace period is still the system catching up. A
+ * later bind is the user enabling the service from settings.
+ */
+private const val BOOT_BIND_GRACE_MS = 10_000L
 
 /**
  * Long enough for the accessibility manager to observe the removal before the
@@ -41,7 +62,11 @@ internal object AccessibilitySession {
 
     fun arm(context: Context) {
         val app = context.applicationContext
-        saveState(app, armed = true, bootCount = currentBootCount(app))
+        AccessibilityState.saveState(
+            app,
+            armed = true,
+            bootCount = AccessibilityState.currentBootCount(app),
+        )
         val service = connected.get()
         service?.armKeyFilter()
         AccessibilitySettings.addSelf(app, forceRebind = service == null)
@@ -62,7 +87,7 @@ internal object AccessibilitySession {
 
     fun disarm(context: Context) {
         val app = context.applicationContext
-        saveState(app, armed = false, bootCount = null)
+        AccessibilityState.saveState(app, armed = false, bootCount = null)
         connected.get()?.disarmKeyFilter()
         if (!AccessibilitySettings.removeSelf(app)) {
             // Without WRITE_SECURE_SETTINGS the service can still remove its
@@ -71,11 +96,34 @@ internal object AccessibilitySession {
         }
     }
 
+    /**
+     * Called at boot and after an app update. A stale enabled entry from an
+     * unclean shutdown is removed so the service never starts filtering keys
+     * by itself. The boot marker lets a later explicit enable from the TV's
+     * accessibility settings stick instead of being mistaken for that stale
+     * entry and immediately disabled again.
+     */
+    fun onBoot(context: Context) {
+        val app = context.applicationContext
+        val boot = AccessibilityState.currentBootCount(app)
+        val observedAt = SystemClock.elapsedRealtime()
+        disarm(app)
+        // Check after the cleanup attempt: with WRITE_SECURE_SETTINGS the
+        // stale entry is already gone and a later connection is a manual
+        // enable. Without it, the entry survives and the first connection is
+        // still treated as stale.
+        val stale = AccessibilitySettings.isSelfEnabled(app)
+        AccessibilityState.recordBoot(app, boot, observedAt, stale)
+    }
+
     fun isArmed(context: Context): Boolean {
         val app = context.applicationContext
-        val prefs = prefs(app)
+        val prefs = AccessibilityState.prefs(app)
         return prefs.getBoolean(KEY_ARMED, false) &&
-            prefs.getInt(KEY_BOOT_COUNT, Int.MIN_VALUE) == currentBootCount(app)
+            prefs.getInt(KEY_BOOT_COUNT, Int.MIN_VALUE) ==
+            AccessibilityState.currentBootCount(app) &&
+            prefs.getLong(KEY_UPDATE_TIME, -1L) ==
+            AccessibilityState.currentUpdateTime(app)
     }
 
     fun onServiceConnected(
@@ -85,11 +133,30 @@ internal object AccessibilitySession {
         connected = WeakReference(service)
         if (isArmed(context)) {
             service.armKeyFilter()
-        } else {
-            // The enabled setting survived an unclean shutdown or was toggled
-            // manually before the app launched: never filter keys from boot.
-            disarm(context)
+            return
         }
+
+        val app = context.applicationContext
+        val boot = AccessibilityState.currentBootCount(app)
+        val state = AccessibilityState.prefs(app)
+        val autoDisabled = state.contains(KEY_AUTO_DISABLED_BOOT) &&
+            state.getInt(KEY_AUTO_DISABLED_BOOT, Int.MIN_VALUE) == boot
+        if (!autoDisabled && AccessibilityState.isBootBinding(app, boot)) {
+            // The system bound the service from an enabled entry that
+            // survived an unclean shutdown, app update, or before the receiver
+            // could inspect it. Disable it once; a second connection in the
+            // same boot is the user explicitly turning it back on, which must
+            // be allowed.
+            AccessibilityState.markAutoDisabled(app, boot)
+            disarm(app)
+            return
+        }
+
+        // The user enabled the service from Settings after boot/update (or
+        // retried after the stale binding was disabled). Treat that as the
+        // armed session so the toggle does not immediately snap back off.
+        AccessibilityState.saveState(app, armed = true, bootCount = boot)
+        service.armKeyFilter()
     }
 
     fun onServiceDestroyed(service: RemoteKeyAccessibilityService) {
@@ -99,23 +166,13 @@ internal object AccessibilitySession {
     internal fun resetForTests() {
         connected.clear()
     }
+}
 
-    @SuppressLint("ApplySharedPref")
-    private fun saveState(context: Context, armed: Boolean, bootCount: Int?) {
-        val editor = prefs(context).edit()
-            .putBoolean(KEY_ARMED, armed)
-        if (bootCount == null) {
-            editor.remove(KEY_BOOT_COUNT)
-        } else {
-            editor.putInt(KEY_BOOT_COUNT, bootCount)
-        }
-        editor.commit()
-    }
-
-    private fun prefs(context: Context) =
+private object AccessibilityState {
+    fun prefs(context: Context): SharedPreferences =
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
-    private fun currentBootCount(context: Context): Int =
+    fun currentBootCount(context: Context): Int =
         runCatching {
             Settings.Global.getInt(
                 context.contentResolver,
@@ -123,6 +180,61 @@ internal object AccessibilitySession {
                 Int.MIN_VALUE
             )
         }.getOrDefault(Int.MIN_VALUE)
+
+    fun currentUpdateTime(context: Context): Long =
+        runCatching {
+            context.packageManager.getPackageInfo(context.packageName, 0).lastUpdateTime
+        }.getOrDefault(Long.MIN_VALUE)
+
+    @SuppressLint("ApplySharedPref")
+    fun saveState(context: Context, armed: Boolean, bootCount: Int?) {
+        val editor = prefs(context).edit()
+            .putBoolean(KEY_ARMED, armed)
+        if (bootCount == null) {
+            editor.remove(KEY_BOOT_COUNT)
+        } else {
+            editor.putInt(KEY_BOOT_COUNT, bootCount)
+            editor.putLong(KEY_UPDATE_TIME, currentUpdateTime(context))
+        }
+        editor.commit()
+    }
+
+    @SuppressLint("ApplySharedPref")
+    fun recordBoot(context: Context, boot: Int, observedAt: Long, stale: Boolean) {
+        prefs(context).edit()
+            .putInt(KEY_BOOT_OBSERVED, boot)
+            .putLong(KEY_BOOT_OBSERVED_AT, observedAt)
+            .putBoolean(KEY_STALE_AT_BOOT, stale)
+            .putLong(KEY_UPDATE_TIME, currentUpdateTime(context))
+            .commit()
+    }
+
+    @SuppressLint("ApplySharedPref")
+    fun markAutoDisabled(context: Context, boot: Int) {
+        prefs(context).edit()
+            .putInt(KEY_AUTO_DISABLED_BOOT, boot)
+            .commit()
+    }
+
+    fun isBootBinding(context: Context, boot: Int): Boolean {
+        val state = prefs(context)
+        val elapsed = SystemClock.elapsedRealtime()
+        val observed = state.contains(KEY_BOOT_OBSERVED) &&
+            state.getInt(KEY_BOOT_OBSERVED, Int.MIN_VALUE) == boot
+        val stale = state.getBoolean(KEY_STALE_AT_BOOT, false)
+        val observedAt = state.getLong(KEY_BOOT_OBSERVED_AT, -1L)
+        val withinGrace = observedAt >= 0 &&
+            elapsed - observedAt in 0..BOOT_BIND_GRACE_MS
+        val updatePending =
+            state.getLong(KEY_UPDATE_TIME, Long.MIN_VALUE) != currentUpdateTime(context)
+        val updateAge = System.currentTimeMillis() - currentUpdateTime(context)
+        val updateBinding = updatePending && updateAge in 0..BOOT_BIND_WINDOW_MS
+        return updateBinding || if (observed) {
+            stale && withinGrace
+        } else {
+            elapsed < BOOT_BIND_WINDOW_MS
+        }
+    }
 }
 
 private object AccessibilitySettings {
@@ -213,6 +325,16 @@ private object AccessibilitySettings {
             false
         }
     }
+
+    /** Whether this service is still listed as an enabled accessibility service. */
+    fun isSelfEnabled(context: Context): Boolean = runCatching {
+        entriesOf(
+            Settings.Secure.getString(
+                context.contentResolver,
+                Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
+            )
+        ).any { isSelf(context, it) }
+    }.getOrDefault(true)
 
     private fun entriesOf(setting: String?): List<String> =
         setting.orEmpty()

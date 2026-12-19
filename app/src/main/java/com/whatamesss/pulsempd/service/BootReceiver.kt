@@ -25,7 +25,7 @@ class BootReceiver : BroadcastReceiver() {
         // Never arm remote key filtering at boot or after an app update. This
         // also removes a stale accessibility entry left by an unclean
         // shutdown, preserving any other enabled accessibility services.
-        AccessibilitySession.disarm(context)
+        AccessibilitySession.onBoot(context)
         val shouldStart = when (intent.action) {
             Intent.ACTION_BOOT_COMPLETED -> StartupPreferences.isEnabled(context)
             Intent.ACTION_MY_PACKAGE_REPLACED ->
