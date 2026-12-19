@@ -21,6 +21,9 @@ private const val TAG = "AudioPlayer"
 /** Small enough that a flush abandons stale audio quickly. */
 private const val WRITE_CHUNK_BYTES = 4 * 1024
 
+/** Returned by a skipped chunk; real AudioTrack write errors are small negatives. */
+private const val WRITE_SKIPPED = Int.MIN_VALUE
+
 internal fun pcmBytesPerFrame(paFormat: Int, channels: Int): Int = when (paFormat) {
     PASampleFormat.FLOAT32LE, PASampleFormat.FLOAT32BE -> 4 * channels
     PASampleFormat.S32LE, PASampleFormat.S32BE -> 4 * channels
@@ -45,6 +48,13 @@ class AudioPlayer(
     private var track: AudioTrack? = null
     private var playbackJob: Job? = null
     private var pcmQueue: PcmAudioQueue? = null
+
+    /**
+     * Serialises [AudioTrack] writes against pause/flush/stop/volume calls.
+     * Pausing or flushing a track while the writer is blocked inside `write`
+     * can stall the writer (and the protocol read thread) on some devices.
+     */
+    private val trackLock = Any()
 
     @Volatile
     private var playbackPaused = false
@@ -86,18 +96,20 @@ class AudioPlayer(
             .setChannelMask(channelMask)
             .build()
 
-        releasePending = false
-        track = trackFactory(
-            attrs,
-            fmt,
-            bufSize,
-            AudioTrack.MODE_STREAM,
-            AudioManager.AUDIO_SESSION_ID_GENERATE
-        )
+        synchronized(trackLock) {
+            releasePending = false
+            track = trackFactory(
+                attrs,
+                fmt,
+                bufSize,
+                AudioTrack.MODE_STREAM,
+                AudioManager.AUDIO_SESSION_ID_GENERATE
+            )
 
-        playbackPaused = false
-        track?.play()
-        applyVolume()
+            playbackPaused = false
+            track?.play()
+            applyVolume()
+        }
     }
 
     /**
@@ -106,13 +118,14 @@ class AudioPlayer(
      */
     fun startBuffered(scope: CoroutineScope, bufferMillis: Int = 300) {
         stopWorker()
-        if (track == null) start()
+        synchronized(trackLock) { if (track == null) start() }
 
         val capacity = AudioBuffer.bytesForMillis(
             bufferMillis, sampleRate, pcmBytesPerFrame(paFormat, channels)
         )
 
         pcmQueue = PcmAudioQueue(capacity)
+        val workerTrack = synchronized(trackLock) { track }
 
         playbackJob = scope.launch(Dispatchers.IO) {
             try {
@@ -123,7 +136,7 @@ class AudioPlayer(
             } catch (e: InterruptedException) {
                 // Expected during shutdown.
             } finally {
-                if (releasePending) releaseTrack()
+                if (releasePending) releaseTrack(workerTrack)
             }
         }
     }
@@ -142,17 +155,19 @@ class AudioPlayer(
         flushGeneration++
         pcmQueue?.clear()
 
-        track?.let {
-            try {
-                val wasPlaying = it.playState == AudioTrack.PLAYSTATE_PLAYING
-                it.pause()
-                it.flush()
-                if (wasPlaying && !playbackPaused) {
-                    it.play()
+        synchronized(trackLock) {
+            track?.let {
+                try {
+                    val wasPlaying = it.playState == AudioTrack.PLAYSTATE_PLAYING
+                    it.pause()
+                    it.flush()
+                    if (wasPlaying && !playbackPaused) {
+                        it.play()
+                    }
+                    Unit
+                } catch (e: Exception) {
+                    Log.w(TAG, "flush track: ${e.message}")
                 }
-                Unit
-            } catch (e: Exception) {
-                Log.w(TAG, "flush track: ${e.message}")
             }
         }
     }
@@ -170,20 +185,24 @@ class AudioPlayer(
     }
 
     fun pause() {
-        playbackPaused = true
-        try {
-            track?.pause()
-        } catch (e: Exception) {
-            Log.w(TAG, "pause: ${e.message}")
+        synchronized(trackLock) {
+            playbackPaused = true
+            try {
+                track?.pause()
+            } catch (e: Exception) {
+                Log.w(TAG, "pause: ${e.message}")
+            }
         }
     }
 
     fun resume() {
-        playbackPaused = false
-        try {
-            track?.play()
-        } catch (e: Exception) {
-            Log.w(TAG, "resume: ${e.message}")
+        synchronized(trackLock) {
+            playbackPaused = false
+            try {
+                track?.play()
+            } catch (e: Exception) {
+                Log.w(TAG, "resume: ${e.message}")
+            }
         }
     }
 
@@ -199,7 +218,9 @@ class AudioPlayer(
     }
 
     private fun applyVolume() {
-        track?.setVolume(if (muted) 0f else volume)
+        synchronized(trackLock) {
+            track?.setVolume(if (muted) 0f else volume)
+        }
     }
 
     private suspend fun awaitPcm(): ByteArray? {
@@ -300,15 +321,12 @@ class AudioPlayer(
 
     /** Blocking write, called only by the playback worker in buffered mode. */
     fun write(pcm: ByteArray) {
-        val t = track ?: return
-        if (playbackPaused || t.playState != AudioTrack.PLAYSTATE_PLAYING) return
-
         val generation = flushGeneration
         val s16 = toS16(pcm)
         writing = true
 
         try {
-            writeChunks(t, s16, generation)
+            writeChunks(s16, generation)
         } finally {
             writing = false
         }
@@ -318,19 +336,36 @@ class AudioPlayer(
      * Write in small chunks so a flush (or stop) can abandon the remainder of
      * a large network frame within a few milliseconds.
      */
-    private fun writeChunks(track: AudioTrack, pcm: ByteArray, generation: Long) {
+    private fun writeChunks(pcm: ByteArray, generation: Long) {
         var offset = 0
         while (offset < pcm.size &&
             generation == flushGeneration &&
             !releasePending
         ) {
             val length = minOf(WRITE_CHUNK_BYTES, pcm.size - offset)
-            val n = track.write(pcm, offset, length)
+            val n = writeChunk(pcm, offset, length, generation)
+            if (n == WRITE_SKIPPED) return
             if (n <= 0) {
                 if (n < 0) Log.w(TAG, "AudioTrack write error $n")
                 return
             }
             offset += n
+        }
+    }
+
+    private fun writeChunk(
+        pcm: ByteArray,
+        offset: Int,
+        length: Int,
+        generation: Long
+    ): Int = synchronized(trackLock) {
+        val t = track
+        if (generation != flushGeneration || releasePending || playbackPaused) {
+            WRITE_SKIPPED
+        } else if (t == null || t.playState != AudioTrack.PLAYSTATE_PLAYING) {
+            WRITE_SKIPPED
+        } else {
+            t.write(pcm, offset, length)
         }
     }
 
@@ -343,32 +378,36 @@ class AudioPlayer(
      * job as soon as its current native call returns.
      */
     fun stop() {
-        playbackPaused = true
-        releasePending = true
-        flushGeneration++
-        pcmQueue?.clear()
-        pcmQueue = null
+        val job: Job?
+        val expectedTrack: AudioTrack?
+        synchronized(trackLock) {
+            playbackPaused = true
+            releasePending = true
+            flushGeneration++
+            pcmQueue?.clear()
+            pcmQueue = null
 
-        // Silence the output before the writer returns. A worker blocked
-        // inside AudioTrack.write() would otherwise keep playing until its
-        // buffer drains.
-        track?.let {
-            try {
-                it.pause()
-                it.flush()
-            } catch (e: Exception) {
-                Log.w(TAG, "stop track: ${e.message}")
+            // Silence the output before the writer returns. A worker blocked
+            // inside AudioTrack.write() would otherwise keep playing until its
+            // buffer drains.
+            track?.let {
+                try {
+                    it.pause()
+                    it.flush()
+                } catch (e: Exception) {
+                    Log.w(TAG, "stop track: ${e.message}")
+                }
             }
+            expectedTrack = track
+            job = playbackJob
+            playbackJob = null
         }
-
-        val job = playbackJob
-        playbackJob = null
         if (job == null) {
-            releaseTrack()
+            releaseTrack(expectedTrack)
         } else {
-            job.invokeOnCompletion { releaseTrack() }
+            job.invokeOnCompletion { releaseTrack(expectedTrack) }
             job.cancel()
-            if (job.isCompleted) releaseTrack()
+            if (job.isCompleted) releaseTrack(expectedTrack)
         }
     }
 
@@ -376,19 +415,22 @@ class AudioPlayer(
         val job = playbackJob ?: return
         playbackJob = null
         releasePending = true
-        job.invokeOnCompletion { releaseTrack() }
+        val expectedTrack = synchronized(trackLock) { track }
+        job.invokeOnCompletion { releaseTrack(expectedTrack) }
         job.cancel()
     }
 
-    @Synchronized
-    private fun releaseTrack() {
-        val t = track ?: return
-        track = null
-        try {
-            t.stop()
-            t.release()
-        } catch (e: Exception) {
-            Log.w(TAG, "release: ${e.message}")
+    private fun releaseTrack(expected: AudioTrack? = null) {
+        synchronized(trackLock) {
+            val t = track ?: return
+            if (expected != null && t !== expected) return
+            track = null
+            try {
+                t.stop()
+                t.release()
+            } catch (e: Exception) {
+                Log.w(TAG, "release: ${e.message}")
+            }
         }
     }
 }

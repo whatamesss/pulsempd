@@ -12,12 +12,17 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import com.whatamesss.pulsempd.proto.PASampleFormat
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import kotlin.concurrent.thread
 
 @RunWith(RobolectricTestRunner::class)
 class AudioPlayerTest {
@@ -253,6 +258,47 @@ class AudioPlayerTest {
 
         setPrivateTrack(player, track)
         player.stop()
+    }
+
+    @Test
+    fun flushWaitsForInFlightWriteBeforePausingTrack() {
+        val track = mockk<AudioTrack>(relaxed = true)
+        val events = mutableListOf<String>()
+        every { track.playState } returns AudioTrack.PLAYSTATE_PLAYING
+        every { track.pause() } answers { events.add("pause") }
+        every { track.flush() } answers { events.add("flush") }
+        every { track.play() } answers { events.add("play") }
+        val writeEntered = CountDownLatch(1)
+        val releaseWrite = CountDownLatch(1)
+        every { track.write(any<ByteArray>(), any(), any()) } answers {
+            synchronized(events) { events.add("write-start") }
+            writeEntered.countDown()
+            assertTrue(releaseWrite.await(5, TimeUnit.SECONDS))
+            synchronized(events) { events.add("write-end") }
+            4
+        }
+
+        val player = AudioPlayer(44_100, 1, PASampleFormat.S16LE)
+        setPrivateTrack(player, track)
+        val writer = thread { player.write(byteArrayOf(1, 2, 3, 4)) }
+        assertTrue(writeEntered.await(5, TimeUnit.SECONDS))
+        val flusher = thread { player.flush() }
+        val deadline = System.currentTimeMillis() + 2_000
+        while (flusher.state != Thread.State.BLOCKED && System.currentTimeMillis() < deadline) {
+            Thread.sleep(5)
+        }
+        assertEquals(listOf("write-start"), synchronized(events) { events.toList() })
+
+        releaseWrite.countDown()
+        writer.join(5_000)
+        flusher.join(5_000)
+
+        assertFalse(writer.isAlive)
+        assertFalse(flusher.isAlive)
+        assertEquals(
+            listOf("write-start", "write-end", "pause", "flush", "play"),
+            synchronized(events) { events.toList() }
+        )
     }
 
     private fun invokeToS16(player: AudioPlayer, pcm: ByteArray): ByteArray {

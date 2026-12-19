@@ -15,6 +15,10 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
+import android.database.ContentObserver
+import android.os.Handler
+import android.os.Looper
+import java.util.concurrent.TimeUnit
 
 @RunWith(RobolectricTestRunner::class)
 class AccessibilitySessionTest {
@@ -74,8 +78,71 @@ class AccessibilitySessionTest {
     fun armDoesNotDuplicateItsComponent() {
         AccessibilitySession.arm(app)
         AccessibilitySession.arm(app)
+        shadowOf(Looper.getMainLooper()).idleFor(1, TimeUnit.SECONDS)
 
         assertEquals(SELF, enabledServices())
+    }
+
+    @Test
+    fun armRewritesExistingEntryWhenServiceIsNotConnected() {
+        Settings.Secure.putString(
+            app.contentResolver,
+            Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES,
+            "com.other/.TalkBack:$SELF"
+        )
+        val observed = mutableListOf<String>()
+        val observer = object : ContentObserver(Handler(Looper.getMainLooper())) {
+            override fun onChange(selfChange: Boolean) {
+                observed.add(enabledServices())
+            }
+        }
+        app.contentResolver.registerContentObserver(
+            Settings.Secure.getUriFor(Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES),
+            false,
+            observer
+        )
+        try {
+            AccessibilitySession.arm(app)
+            shadowOf(Looper.getMainLooper()).idleFor(1, TimeUnit.SECONDS)
+        } finally {
+            app.contentResolver.unregisterContentObserver(observer)
+        }
+
+        assertEquals(
+            "Expected remove-then-add writes to force a fresh bind, saw $observed",
+            2,
+            observed.size
+        )
+        assertEquals("com.other/.TalkBack:$SELF", enabledServices())
+    }
+
+    @Test
+    fun restoreRearmsAnArmedSessionAfterProcessRestart() {
+        AccessibilitySession.arm(app)
+        Settings.Secure.putString(
+            app.contentResolver,
+            Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES,
+            ""
+        )
+
+        AccessibilitySession.restore(app)
+
+        assertEquals(SELF, enabledServices())
+        assertTrue(AccessibilitySession.isArmed(app))
+    }
+
+    @Test
+    fun restoreLeavesAStaleSessionDisarmed() {
+        Settings.Secure.putString(
+            app.contentResolver,
+            Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES,
+            SELF
+        )
+
+        AccessibilitySession.restore(app)
+
+        assertEquals(SELF, enabledServices())
+        assertFalse(AccessibilitySession.isArmed(app))
     }
 
     @Test

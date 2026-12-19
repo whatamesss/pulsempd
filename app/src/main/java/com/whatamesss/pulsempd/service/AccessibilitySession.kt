@@ -5,6 +5,8 @@ import android.annotation.SuppressLint
 import android.content.ComponentName
 import android.content.Context
 import android.content.pm.PackageManager
+import android.os.Handler
+import android.os.Looper
 import android.provider.Settings
 import android.util.Log
 import androidx.core.content.ContextCompat
@@ -13,6 +15,13 @@ import java.lang.ref.WeakReference
 private const val PREFS_NAME = "pulsempd_accessibility"
 private const val KEY_ARMED = "armed"
 private const val KEY_BOOT_COUNT = "boot_count"
+
+/**
+ * Long enough for the accessibility manager to observe the removal before the
+ * service is re-added. Two immediate writes are coalesced into the original
+ * value, so the system never sees a change and keeps a dead binding.
+ */
+private const val REBIND_DELAY_MS = 300L
 
 /**
  * Owns the optional accessibility key filter for the current app session.
@@ -33,8 +42,22 @@ internal object AccessibilitySession {
     fun arm(context: Context) {
         val app = context.applicationContext
         saveState(app, armed = true, bootCount = currentBootCount(app))
-        connected.get()?.armKeyFilter()
-        AccessibilitySettings.addSelf(app)
+        val service = connected.get()
+        service?.armKeyFilter()
+        AccessibilitySettings.addSelf(app, forceRebind = service == null)
+    }
+
+    /**
+     * Restores the key filter after the process is recreated while the session
+     * is still armed (for example after the system kills the process). At boot
+     * the boot receiver clears the session first, so this never arms at boot.
+     */
+    fun restore(context: Context) {
+        val app = context.applicationContext
+        if (!isArmed(app)) return
+        val service = connected.get()
+        service?.armKeyFilter()
+        AccessibilitySettings.addSelf(app, forceRebind = service == null)
     }
 
     fun disarm(context: Context) {
@@ -106,7 +129,7 @@ private object AccessibilitySettings {
     private const val TAG = "AccessibilitySession"
     private const val COMPONENT_SEPARATOR = ":"
 
-    fun addSelf(context: Context) {
+    fun addSelf(context: Context, forceRebind: Boolean = false) {
         if (!canWriteSecureSettings(context)) return
         val resolver = context.contentResolver
         runCatching {
@@ -128,13 +151,32 @@ private object AccessibilitySettings {
                     1
                 )
             }
-            if (entries.any { isSelf(context, it) }) return
-            val updated = entries + targetComponent(context).flattenToString()
-            Settings.Secure.putString(
-                resolver,
-                Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES,
-                updated.joinToString(COMPONENT_SEPARATOR)
-            )
+            val hasSelf = entries.any { isSelf(context, it) }
+            val withoutSelf = entries.filterNot { isSelf(context, it) }
+            if (hasSelf && forceRebind) {
+                // A previous process can leave the system's binding dead while
+                // the setting still lists the service. Remove self, let the
+                // accessibility manager observe that change, then add self
+                // again so the system binds a fresh connection.
+                Settings.Secure.putString(
+                    resolver,
+                    Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES,
+                    withoutSelf.joinToString(COMPONENT_SEPARATOR)
+                )
+                Handler(Looper.getMainLooper()).postDelayed({
+                    if (AccessibilitySession.isArmed(context)) {
+                        addSelf(context)
+                    }
+                }, REBIND_DELAY_MS)
+            } else if (!hasSelf) {
+                val updated = withoutSelf + targetComponent(context).flattenToString()
+                Settings.Secure.putString(
+                    resolver,
+                    Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES,
+                    updated.joinToString(COMPONENT_SEPARATOR)
+                )
+            }
+            Unit
         }.onFailure {
             Log.w(TAG, "Could not enable the accessibility key filter", it)
         }

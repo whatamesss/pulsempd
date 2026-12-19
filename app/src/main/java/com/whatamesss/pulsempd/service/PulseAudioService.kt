@@ -113,6 +113,9 @@ class PulseAudioService : LifecycleService() {
 
     override fun onCreate() {
         super.onCreate()
+        // A sticky restart after the process was killed keeps an armed session;
+        // recreate the accessibility binding that died with the old process.
+        AccessibilitySession.restore(this)
         createNotificationChannel()
         registerShutdownReceiver()
         registerMediaButtonReceiver()
