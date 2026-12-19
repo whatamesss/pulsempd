@@ -146,7 +146,10 @@ Play/play-pause toggles between playing and stopped based on MPD's real state.
 Transport keys go to the focused window, with an Android media session and
 media-button receiver as background and Bluetooth fallbacks. While MPD plays, the media
 session holds audio focus so the TV silences or pauses Kodi rather than mixing Kodi's
-sounds with the music; focus is released when MPD stops or pauses. Commands work
+sounds with the music; focus is released when MPD stops or pauses. If another app such
+as Kodi takes over the TV's audio while MPD is playing, PulseMPD mutes its own output
+and keeps MPD running, then requests focus again when the other app stops so the music
+resumes. Commands work
 whenever MPD is configured, even with the PulseAudio server stopped. Leaving the app
 with **Home** keeps remote control active in the background. Backing out with the
 server running keeps the server and remote control running; backing out with the server

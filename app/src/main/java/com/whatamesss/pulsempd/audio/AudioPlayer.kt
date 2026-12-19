@@ -5,6 +5,7 @@ import android.media.AudioFormat
 import android.media.AudioManager
 import android.media.AudioTrack
 import android.util.Log
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -21,8 +22,12 @@ private const val TAG = "AudioPlayer"
 /** Small enough that a flush abandons stale audio quickly. */
 private const val WRITE_CHUNK_BYTES = 4 * 1024
 
+/** How long to wait before retrying when the AudioTrack buffer is full. */
+private const val WRITE_RETRY_MS = 5L
+
 /** Returned by a skipped chunk; real AudioTrack write errors are small negatives. */
 private const val WRITE_SKIPPED = Int.MIN_VALUE
+private const val WRITE_ERROR = Int.MIN_VALUE + 1
 
 internal fun pcmBytesPerFrame(paFormat: Int, channels: Int): Int = when (paFormat) {
     PASampleFormat.FLOAT32LE, PASampleFormat.FLOAT32BE -> 4 * channels
@@ -43,29 +48,35 @@ class AudioPlayer(
     private val trackFactory: (AudioAttributes, AudioFormat, Int, Int, Int) -> AudioTrack =
         { attrs, fmt, bufSize, mode, sessionId ->
             AudioTrack(attrs, fmt, bufSize, mode, sessionId)
-        }
+        },
+    private val focus: PlaybackFocus = PlaybackFocus.global,
 ) {
     private var track: AudioTrack? = null
     private var playbackJob: Job? = null
+    @Volatile
     private var pcmQueue: PcmAudioQueue? = null
 
     /**
-     * Serialises [AudioTrack] writes against pause/flush/stop/volume calls.
-     * Pausing or flushing a track while the writer is blocked inside `write`
-     * can stall the writer (and the protocol read thread) on some devices.
+     * Guards short AudioTrack state changes. Native writes are non-blocking and
+     * never hold this lock while waiting for buffer space, so a stalled output
+     * cannot block flush/stop on the protocol read thread.
      */
     private val trackLock = Any()
 
     @Volatile
     private var playbackPaused = false
 
-    /** Set by stop(): the worker releases the track once its write/wait returns. */
+    /** Set by stop(): the worker releases the track once its current step returns. */
     @Volatile
     private var releasePending = false
 
     /** Incremented by flush() so an in-flight write stops writing old audio. */
     @Volatile
     private var flushGeneration = 0L
+
+    /** Rebuild the output after focus loss rather than reusing a possibly muted track. */
+    @Volatile
+    private var focusResetPending = false
 
     @Volatile
     private var writing = false
@@ -76,39 +87,16 @@ class AudioPlayer(
     @Volatile
     private var muted = false
 
+    private val focusListener: (Boolean) -> Unit = { enabled -> onFocusChanged(enabled) }
+
+    private class ChunkWrite(val bytes: Int, val track: AudioTrack?)
+
     fun start() {
-        val channelMask = if (channels == 1)
-            AudioFormat.CHANNEL_OUT_MONO else AudioFormat.CHANNEL_OUT_STEREO
-
-        val minBuf = minBufferSizeProvider(
-            sampleRate, channelMask, AudioFormat.ENCODING_PCM_16BIT
-        )
-        val bufSize = maxOf(minBuf, sampleRate * 2 * channels / 5)
-
-        val attrs = AudioAttributes.Builder()
-            .setUsage(AudioAttributes.USAGE_MEDIA)
-            .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
-            .build()
-
-        val fmt = AudioFormat.Builder()
-            .setSampleRate(sampleRate)
-            .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
-            .setChannelMask(channelMask)
-            .build()
-
         synchronized(trackLock) {
             releasePending = false
-            track = trackFactory(
-                attrs,
-                fmt,
-                bufSize,
-                AudioTrack.MODE_STREAM,
-                AudioManager.AUDIO_SESSION_ID_GENERATE
-            )
-
             playbackPaused = false
-            track?.play()
-            applyVolume()
+            focusResetPending = false
+            createAndStartTrackLocked()
         }
     }
 
@@ -118,25 +106,42 @@ class AudioPlayer(
      */
     fun startBuffered(scope: CoroutineScope, bufferMillis: Int = 300) {
         stopWorker()
-        synchronized(trackLock) { if (track == null) start() }
+        synchronized(trackLock) {
+            releasePending = false
+            playbackPaused = false
+            focusResetPending = false
+        }
+        focus.removeListener(focusListener)
+        focus.addListener(focusListener)
 
         val capacity = AudioBuffer.bytesForMillis(
             bufferMillis, sampleRate, pcmBytesPerFrame(paFormat, channels)
         )
-
         pcmQueue = PcmAudioQueue(capacity)
-        val workerTrack = synchronized(trackLock) { track }
+        synchronized(trackLock) {
+            if (track == null) createAndStartTrackLocked()
+        }
 
         playbackJob = scope.launch(Dispatchers.IO) {
             try {
-                while (isActive) {
-                    val pcm = awaitPcm() ?: continue
-                    write(pcm)
-                }
+                runWriter()
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: InterruptedException) {
                 // Expected during shutdown.
+            } catch (e: Exception) {
+                Log.w(TAG, "Playback writer stopped: ${e.message}")
             } finally {
-                if (releasePending) releaseTrack(workerTrack)
+                val toRelease = synchronized(trackLock) {
+                    if (!releasePending) {
+                        null
+                    } else {
+                        val current = track
+                        track = null
+                        current
+                    }
+                }
+                if (toRelease != null) stopAndReleaseLocked(toRelease)
             }
         }
     }
@@ -161,9 +166,7 @@ class AudioPlayer(
                     val wasPlaying = it.playState == AudioTrack.PLAYSTATE_PLAYING
                     it.pause()
                     it.flush()
-                    if (wasPlaying && !playbackPaused) {
-                        it.play()
-                    }
+                    if (wasPlaying && canResumeLocked()) it.play()
                     Unit
                 } catch (e: Exception) {
                     Log.w(TAG, "flush track: ${e.message}")
@@ -198,6 +201,7 @@ class AudioPlayer(
     fun resume() {
         synchronized(trackLock) {
             playbackPaused = false
+            if (releasePending || focusResetPending || !focus.isEnabled()) return
             try {
                 track?.play()
             } catch (e: Exception) {
@@ -219,17 +223,95 @@ class AudioPlayer(
 
     private fun applyVolume() {
         synchronized(trackLock) {
-            track?.setVolume(if (muted) 0f else volume)
+            try {
+                track?.setVolume(if (muted) 0f else volume)
+            } catch (e: Exception) {
+                Log.w(TAG, "volume: ${e.message}")
+            }
         }
     }
 
-    private suspend fun awaitPcm(): ByteArray? {
-        val queue = if (playbackPaused) null else pcmQueue
-        if (queue == null) {
-            delay(10)
-            return null
+    private fun onFocusChanged(enabled: Boolean) {
+        synchronized(trackLock) {
+            if (releasePending) return
+            if (!enabled) {
+                focusResetPending = true
+                track?.let {
+                    try {
+                        it.pause()
+                        it.flush()
+                    } catch (e: Exception) {
+                        Log.w(TAG, "focus pause: ${e.message}")
+                    }
+                }
+            }
         }
-        return runInterruptible { queue.take() }
+    }
+
+    private fun ensureTrackReady() {
+        if (releasePending || playbackPaused || !focus.isEnabled()) return
+        synchronized(trackLock) {
+            if (releasePending || playbackPaused || !focus.isEnabled()) return
+            val existing = track
+            if (focusResetPending || existing == null) {
+                focusResetPending = false
+                track = null
+                if (existing != null) stopAndReleaseLocked(existing)
+                createAndStartTrackLocked()
+            } else if (existing.playState != AudioTrack.PLAYSTATE_PLAYING) {
+                try {
+                    existing.play()
+                } catch (e: Exception) {
+                    Log.w(TAG, "resume track: ${e.message}")
+                    track = null
+                    stopAndReleaseLocked(existing)
+                    createAndStartTrackLocked()
+                }
+            }
+        }
+    }
+
+    private fun createAndStartTrackLocked() {
+        val channelMask = if (channels == 1)
+            AudioFormat.CHANNEL_OUT_MONO else AudioFormat.CHANNEL_OUT_STEREO
+        val minBuf = minBufferSizeProvider(
+            sampleRate, channelMask, AudioFormat.ENCODING_PCM_16BIT
+        )
+        val bufSize = maxOf(minBuf, sampleRate * 2 * channels / 5)
+        val attrs = AudioAttributes.Builder()
+            .setUsage(AudioAttributes.USAGE_MEDIA)
+            .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+            .build()
+        val fmt = AudioFormat.Builder()
+            .setSampleRate(sampleRate)
+            .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+            .setChannelMask(channelMask)
+            .build()
+
+        try {
+            val t = trackFactory(
+                attrs,
+                fmt,
+                bufSize,
+                AudioTrack.MODE_STREAM,
+                AudioManager.AUDIO_SESSION_ID_GENERATE
+            )
+            track = t
+            try {
+                t.setVolume(if (muted) 0f else volume)
+            } catch (e: Exception) {
+                Log.w(TAG, "initial volume: ${e.message}")
+            }
+            if (!playbackPaused && focus.isEnabled()) {
+                try {
+                    t.play()
+                } catch (e: Exception) {
+                    Log.w(TAG, "play: ${e.message}")
+                }
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "create track: ${e.message}")
+        }
     }
 
     private fun toS16(pcm: ByteArray): ByteArray = when (paFormat) {
@@ -319,53 +401,113 @@ class AudioPlayer(
         return out
     }
 
-    /** Blocking write, called only by the playback worker in buffered mode. */
+    private fun outputAllowed(): Boolean =
+        focus.isEnabled() && !releasePending
+
+    private fun canResumeLocked(): Boolean =
+        outputAllowed() && !playbackPaused && !focusResetPending
+
+    private fun writeAllowed(generation: Long): Boolean =
+        generation == flushGeneration && outputAllowed() && !playbackPaused
+
+    private fun CoroutineScope.shouldDiscard(): Boolean =
+        isActive && !releasePending && !focus.isEnabled()
+
+    /** Write one PCM frame, called by the playback worker. */
     fun write(pcm: ByteArray) {
         val generation = flushGeneration
         val s16 = toS16(pcm)
         writing = true
 
         try {
-            writeChunks(s16, generation)
+            var offset = 0
+            while (offset < s16.size && writeAllowed(generation)) {
+                val length = minOf(WRITE_CHUNK_BYTES, s16.size - offset)
+                val result = writeChunk(s16, offset, length, generation)
+                val n = result.bytes
+                if (n == WRITE_SKIPPED) return
+                if (n == 0) {
+                    Thread.sleep(WRITE_RETRY_MS)
+                    continue
+                }
+                if (n < 0) {
+                    Log.w(TAG, "AudioTrack write error $n")
+                    discardTrack(result.track)
+                    return
+                }
+                offset += n
+            }
         } finally {
             writing = false
         }
     }
 
     /**
-     * Write in small chunks so a flush (or stop) can abandon the remainder of
-     * a large network frame within a few milliseconds.
+     * Non-blocking chunk write. Holding [trackLock] only for this immediate
+     * call keeps stop/flush/recreate responsive even when the audio buffer is
+     * full or the TV has handed the audio stack to another app.
      */
-    private fun writeChunks(pcm: ByteArray, generation: Long) {
-        var offset = 0
-        while (offset < pcm.size &&
-            generation == flushGeneration &&
-            !releasePending
-        ) {
-            val length = minOf(WRITE_CHUNK_BYTES, pcm.size - offset)
-            val n = writeChunk(pcm, offset, length, generation)
-            if (n == WRITE_SKIPPED) return
-            if (n <= 0) {
-                if (n < 0) Log.w(TAG, "AudioTrack write error $n")
-                return
-            }
-            offset += n
-        }
-    }
-
     private fun writeChunk(
         pcm: ByteArray,
         offset: Int,
         length: Int,
         generation: Long
-    ): Int = synchronized(trackLock) {
+    ): ChunkWrite = synchronized(trackLock) {
+        if (!writeAllowed(generation)) {
+            return@synchronized ChunkWrite(WRITE_SKIPPED, null)
+        }
         val t = track
-        if (generation != flushGeneration || releasePending || playbackPaused) {
-            WRITE_SKIPPED
-        } else if (t == null || t.playState != AudioTrack.PLAYSTATE_PLAYING) {
-            WRITE_SKIPPED
-        } else {
-            t.write(pcm, offset, length)
+        if (t == null || t.playState != AudioTrack.PLAYSTATE_PLAYING) {
+            return@synchronized ChunkWrite(WRITE_SKIPPED, null)
+        }
+        try {
+            ChunkWrite(
+                t.write(pcm, offset, length, AudioTrack.WRITE_NON_BLOCKING),
+                t
+            )
+        } catch (e: Exception) {
+            Log.w(TAG, "write: ${e.message}")
+            ChunkWrite(WRITE_ERROR, t)
+        }
+    }
+
+    private suspend fun CoroutineScope.runWriter() {
+        val queue = pcmQueue ?: return
+        while (isActive && !releasePending) {
+            when {
+                playbackPaused -> delay(WRITE_RETRY_MS)
+                !focus.isEnabled() -> {
+                    // Audio focus belongs to another app. Keep consuming PCM
+                    // at real-time pace so MPD keeps its PulseAudio credits
+                    // flowing and does not race ahead silently; playback
+                    // resumes from the current position when focus returns.
+                    discardOne(queue)
+                }
+                else -> {
+                    ensureTrackReady()
+                    val pcm = runInterruptible { queue.take() }
+                    if (!playbackPaused && focus.isEnabled() && !releasePending) {
+                        write(pcm)
+                    }
+                }
+            }
+        }
+    }
+
+    private suspend fun CoroutineScope.discardOne(queue: PcmAudioQueue) {
+        val pcm = queue.poll()
+        if (pcm == null) {
+            delay(WRITE_RETRY_MS)
+            return
+        }
+        val bytesPerFrame = pcmBytesPerFrame(paFormat, channels)
+        val frames = maxOf(1, pcm.size / bytesPerFrame)
+        var remainingNanos = frames.toLong() * 1_000_000_000L / sampleRate
+        while (remainingNanos > 0 && shouldDiscard()) {
+            val waitMs = (remainingNanos / 1_000_000L).coerceIn(1L, 20L)
+            val started = System.nanoTime()
+            delay(waitMs)
+            remainingNanos -= System.nanoTime() - started
         }
     }
 
@@ -373,11 +515,11 @@ class AudioPlayer(
      * Stop playback without blocking the caller.
      *
      * The protocol read thread calls this when a client deletes a stream or
-     * creates a new one. Waiting for [AudioTrack.write] there held up command
-     * processing for up to a second, so the track is released by the writer
-     * job as soon as its current native call returns.
+     * creates a new one. The track is released by the writer job as soon as
+     * its current non-blocking step returns.
      */
     fun stop() {
+        focus.removeListener(focusListener)
         val job: Job?
         val expectedTrack: AudioTrack?
         synchronized(trackLock) {
@@ -387,9 +529,7 @@ class AudioPlayer(
             pcmQueue?.clear()
             pcmQueue = null
 
-            // Silence the output before the writer returns. A worker blocked
-            // inside AudioTrack.write() would otherwise keep playing until its
-            // buffer drains.
+            // Silence the output immediately.
             track?.let {
                 try {
                     it.pause()
@@ -415,9 +555,28 @@ class AudioPlayer(
         val job = playbackJob ?: return
         playbackJob = null
         releasePending = true
+        flushGeneration++
         val expectedTrack = synchronized(trackLock) { track }
         job.invokeOnCompletion { releaseTrack(expectedTrack) }
         job.cancel()
+    }
+
+    private fun discardTrack(expected: AudioTrack?) {
+        if (expected == null) return
+        synchronized(trackLock) {
+            if (track !== expected) return
+            track = null
+            stopAndReleaseLocked(expected)
+        }
+    }
+
+    private fun stopAndReleaseLocked(t: AudioTrack) {
+        try {
+            t.stop()
+            t.release()
+        } catch (e: Exception) {
+            Log.w(TAG, "release: ${e.message}")
+        }
     }
 
     private fun releaseTrack(expected: AudioTrack? = null) {
@@ -425,12 +584,7 @@ class AudioPlayer(
             val t = track ?: return
             if (expected != null && t !== expected) return
             track = null
-            try {
-                t.stop()
-                t.release()
-            } catch (e: Exception) {
-                Log.w(TAG, "release: ${e.message}")
-            }
+            stopAndReleaseLocked(t)
         }
     }
 }

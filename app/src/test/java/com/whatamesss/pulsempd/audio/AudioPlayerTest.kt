@@ -6,7 +6,10 @@ import io.mockk.just
 import io.mockk.mockk
 import io.mockk.runs
 import io.mockk.verify
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -14,6 +17,7 @@ import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -22,10 +26,16 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.concurrent.thread
 
 @RunWith(RobolectricTestRunner::class)
 class AudioPlayerTest {
+
+    @Before
+    fun resetFocus() {
+        PlaybackFocus.global.resetForTests()
+    }
 
     @Test
     fun startCreatesTrackAndPlays() {
@@ -152,12 +162,16 @@ class AudioPlayerTest {
         val player = AudioPlayer(44_100, 1, PASampleFormat.S16LE)
         val track = mockk<AudioTrack>(relaxed = true)
         every { track.playState } returns AudioTrack.PLAYSTATE_PLAYING
-        every { track.write(any<ByteArray>(), any(), any()) } returnsMany listOf(2, 2)
+        every {
+            track.write(any<ByteArray>(), any(), any(), AudioTrack.WRITE_NON_BLOCKING)
+        } returnsMany listOf(2, 2)
 
         setPrivateTrack(player, track)
         player.write(byteArrayOf(1, 2, 3, 4))
 
-        verify(exactly = 2) { track.write(any<ByteArray>(), any(), any()) }
+        verify(exactly = 2) {
+            track.write(any<ByteArray>(), any(), any(), AudioTrack.WRITE_NON_BLOCKING)
+        }
     }
 
     @Test
@@ -165,12 +179,16 @@ class AudioPlayerTest {
         val player = AudioPlayer(44_100, 1, PASampleFormat.S16LE)
         val track = mockk<AudioTrack>(relaxed = true)
         every { track.playState } returns AudioTrack.PLAYSTATE_PLAYING
-        every { track.write(any<ByteArray>(), any(), any()) } returns -1
+        every {
+            track.write(any<ByteArray>(), any(), any(), AudioTrack.WRITE_NON_BLOCKING)
+        } returns -1
 
         setPrivateTrack(player, track)
         player.write(byteArrayOf(1, 2, 3, 4))
 
-        verify(exactly = 1) { track.write(any<ByteArray>(), any(), any()) }
+        verify(exactly = 1) {
+            track.write(any<ByteArray>(), any(), any(), AudioTrack.WRITE_NON_BLOCKING)
+        }
     }
 
     @Test
@@ -182,7 +200,9 @@ class AudioPlayerTest {
         setPrivateTrack(player, track)
         player.write(byteArrayOf(1, 2, 3, 4))
 
-        verify(exactly = 0) { track.write(any<ByteArray>(), any(), any()) }
+        verify(exactly = 0) {
+            track.write(any<ByteArray>(), any(), any(), AudioTrack.WRITE_NON_BLOCKING)
+        }
     }
 
     @Test
@@ -270,7 +290,9 @@ class AudioPlayerTest {
         every { track.play() } answers { events.add("play") }
         val writeEntered = CountDownLatch(1)
         val releaseWrite = CountDownLatch(1)
-        every { track.write(any<ByteArray>(), any(), any()) } answers {
+        every {
+            track.write(any<ByteArray>(), any(), any(), AudioTrack.WRITE_NON_BLOCKING)
+        } answers {
             synchronized(events) { events.add("write-start") }
             writeEntered.countDown()
             assertTrue(releaseWrite.await(5, TimeUnit.SECONDS))
@@ -299,6 +321,108 @@ class AudioPlayerTest {
             listOf("write-start", "write-end", "pause", "flush", "play"),
             synchronized(events) { events.toList() }
         )
+    }
+
+    @Test
+    fun focusLossDiscardsQueuedPcmAndFocusGainRebuildsTrack() {
+        val focus = PlaybackFocus()
+        val firstTrack = mockk<AudioTrack>(relaxed = true)
+        val secondTrack = mockk<AudioTrack>(relaxed = true)
+        every { firstTrack.playState } returns AudioTrack.PLAYSTATE_PLAYING
+        every { secondTrack.playState } returns AudioTrack.PLAYSTATE_PLAYING
+        every {
+            firstTrack.write(any<ByteArray>(), any(), any(), AudioTrack.WRITE_NON_BLOCKING)
+        } returns 4
+        val secondWritten = CountDownLatch(1)
+        every {
+            secondTrack.write(any<ByteArray>(), any(), any(), AudioTrack.WRITE_NON_BLOCKING)
+        } answers {
+            secondWritten.countDown()
+            4
+        }
+        val created = AtomicInteger(0)
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val player = AudioPlayer(
+            44_100, 1, PASampleFormat.S16LE,
+            minBufferSizeProvider = { _, _, _ -> 1024 },
+            trackFactory = { _, _, _, _, _ ->
+                if (created.getAndIncrement() == 0) firstTrack else secondTrack
+            },
+            focus = focus
+        )
+        try {
+            player.startBuffered(scope, 100)
+            assertTrue(player.enqueue(byteArrayOf(1, 2, 3, 4)))
+
+            focus.setEnabled(false)
+            verify(timeout = 2_000) { firstTrack.pause() }
+            verify(timeout = 2_000) { firstTrack.flush() }
+            assertTrue(player.enqueue(byteArrayOf(5, 6, 7, 8)))
+            val drained = awaitQueueEmpty(player)
+            assertTrue("Queue should drain while focus is lost", drained)
+
+            focus.setEnabled(true)
+            val deadline = System.currentTimeMillis() + 2_000
+            while (created.get() < 2 && System.currentTimeMillis() < deadline) {
+                Thread.sleep(10)
+            }
+            assertTrue("A fresh track should be created after focus returns", created.get() >= 2)
+            assertTrue(player.enqueue(byteArrayOf(9, 10, 11, 12)))
+            assertTrue(secondWritten.await(2, TimeUnit.SECONDS))
+            verify(timeout = 2_000) { secondTrack.play() }
+        } finally {
+            player.stop()
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun writeErrorRecoversWithFreshTrackForNextFrame() {
+        val firstTrack = mockk<AudioTrack>(relaxed = true)
+        val secondTrack = mockk<AudioTrack>(relaxed = true)
+        every { firstTrack.playState } returns AudioTrack.PLAYSTATE_PLAYING
+        every { secondTrack.playState } returns AudioTrack.PLAYSTATE_PLAYING
+        every {
+            firstTrack.write(any<ByteArray>(), any(), any(), AudioTrack.WRITE_NON_BLOCKING)
+        } returns -32
+        val secondWritten = CountDownLatch(1)
+        every {
+            secondTrack.write(any<ByteArray>(), any(), any(), AudioTrack.WRITE_NON_BLOCKING)
+        } answers {
+            secondWritten.countDown()
+            4
+        }
+        val created = AtomicInteger(0)
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val player = AudioPlayer(
+            44_100, 1, PASampleFormat.S16LE,
+            minBufferSizeProvider = { _, _, _ -> 1024 },
+            trackFactory = { _, _, _, _, _ ->
+                if (created.getAndIncrement() == 0) firstTrack else secondTrack
+            }
+        )
+        try {
+            player.startBuffered(scope, 100)
+            assertTrue(player.enqueue(byteArrayOf(1, 2, 3, 4)))
+            verify(timeout = 2_000) { firstTrack.release() }
+            val deadline = System.currentTimeMillis() + 2_000
+            while (created.get() < 2 && System.currentTimeMillis() < deadline) {
+                Thread.sleep(10)
+            }
+            assertTrue(player.enqueue(byteArrayOf(5, 6, 7, 8)))
+            assertTrue(secondWritten.await(2, TimeUnit.SECONDS))
+        } finally {
+            player.stop()
+            scope.cancel()
+        }
+    }
+
+    private fun awaitQueueEmpty(player: AudioPlayer): Boolean {
+        val deadline = System.currentTimeMillis() + 2_000
+        while (player.queuedBytes() > 0 && System.currentTimeMillis() < deadline) {
+            Thread.sleep(10)
+        }
+        return player.queuedBytes() == 0
     }
 
     private fun invokeToS16(player: AudioPlayer, pcm: ByteArray): ByteArray {

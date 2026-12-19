@@ -7,6 +7,7 @@ import android.media.session.MediaSession
 import android.os.Looper
 import android.view.KeyEvent
 import androidx.test.core.app.ApplicationProvider
+import com.whatamesss.pulsempd.audio.PlaybackFocus
 import com.whatamesss.pulsempd.mpd.FakeMpdServer
 import com.whatamesss.pulsempd.mpd.MpdPlayback
 import com.whatamesss.pulsempd.mpd.MpdPreferences
@@ -19,14 +20,21 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
+import org.robolectric.shadows.ShadowAudioManager
 import java.util.concurrent.TimeUnit
 
 @RunWith(RobolectricTestRunner::class)
 class MpdMediaSessionTest {
+
+    @Before
+    fun resetPlaybackFocus() {
+        PlaybackFocus.global.resetForTests()
+    }
 
     @Test
     fun backgroundTransportWorksAfterTransitionGraceAndIgnoresLauncherStop() {
@@ -272,6 +280,171 @@ class MpdMediaSessionTest {
                 session.release()
                 scope.cancel()
             }
+        }
+    }
+
+    @Test
+    fun focusLossDisablesPlaybackAndReacquiresAfterOtherAppStops() {
+        FakeMpdServer().use { mpd ->
+            val context = ApplicationProvider.getApplicationContext<Context>()
+            MpdPreferences.save(context, MpdPreferences.Config("127.0.0.1", mpd.port, "Android"))
+            val audioManager = context.getSystemService(AudioManager::class.java)
+            val shadowAudio = shadowOf(audioManager)
+            shadowAudio.setIsMusicActive(false)
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+            val session = MpdMediaSession(context, scope)
+            try {
+                session.activate()
+                val first = awaitFocusRequest(shadowAudio)
+                idleMain()
+                assertTrue(PlaybackFocus.global.isEnabled())
+
+                shadowAudio.setIsMusicActive(true)
+                first.listener.onAudioFocusChange(AudioManager.AUDIOFOCUS_LOSS)
+                idleMain()
+                assertFalse(PlaybackFocus.global.isEnabled())
+                assertNotNull(shadowAudio.lastAbandonedAudioFocusRequest)
+                val lostRequest = first.audioFocusRequest
+
+                // Do not steal focus back while the other app is still playing.
+                advanceMain(1_000)
+                assertTrue(shadowAudio.lastAudioFocusRequest.audioFocusRequest === lostRequest)
+
+                shadowAudio.setIsMusicActive(false)
+                val second = awaitNewFocusRequest(shadowAudio, lostRequest)
+                idleMain()
+                assertTrue(second.audioFocusRequest !== lostRequest)
+                assertTrue(PlaybackFocus.global.isEnabled())
+            } finally {
+                session.release()
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun transientFocusLossPausesLocalPlaybackUntilFocusGain() {
+        FakeMpdServer().use { mpd ->
+            val context = ApplicationProvider.getApplicationContext<Context>()
+            MpdPreferences.save(context, MpdPreferences.Config("127.0.0.1", mpd.port, "Android"))
+            val audioManager = context.getSystemService(AudioManager::class.java)
+            val shadowAudio = shadowOf(audioManager)
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+            val session = MpdMediaSession(context, scope)
+            try {
+                session.activate()
+                val first = awaitFocusRequest(shadowAudio)
+                idleMain()
+                assertTrue(PlaybackFocus.global.isEnabled())
+
+                first.listener.onAudioFocusChange(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT)
+                idleMain()
+                assertFalse(PlaybackFocus.global.isEnabled())
+                assertNull(shadowAudio.lastAbandonedAudioFocusRequest)
+
+                first.listener.onAudioFocusChange(AudioManager.AUDIOFOCUS_GAIN)
+                idleMain()
+                assertTrue(PlaybackFocus.global.isEnabled())
+            } finally {
+                session.release()
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun delayedFocusGrantKeepsPlaybackMutedUntilGainCallback() {
+        FakeMpdServer().use { mpd ->
+            val context = ApplicationProvider.getApplicationContext<Context>()
+            MpdPreferences.save(context, MpdPreferences.Config("127.0.0.1", mpd.port, "Android"))
+            val audioManager = context.getSystemService(AudioManager::class.java)
+            val shadowAudio = shadowOf(audioManager)
+            shadowAudio.setNextFocusRequestResponse(AudioManager.AUDIOFOCUS_REQUEST_DELAYED)
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+            val session = MpdMediaSession(context, scope)
+            try {
+                session.activate()
+                val first = awaitFocusRequest(shadowAudio)
+                idleMain()
+                assertFalse(PlaybackFocus.global.isEnabled())
+
+                first.listener.onAudioFocusChange(AudioManager.AUDIOFOCUS_GAIN)
+                idleMain()
+                assertTrue(PlaybackFocus.global.isEnabled())
+            } finally {
+                session.release()
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun stoppingMpdDisablesLocalPlayback() {
+        FakeMpdServer().use { mpd ->
+            val context = ApplicationProvider.getApplicationContext<Context>()
+            MpdPreferences.save(context, MpdPreferences.Config("127.0.0.1", mpd.port, "Android"))
+            val audioManager = context.getSystemService(AudioManager::class.java)
+            val shadowAudio = shadowOf(audioManager)
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+            val session = MpdMediaSession(context, scope)
+            try {
+                session.activate()
+                awaitFocusRequest(shadowAudio)
+                idleMain()
+                assertTrue(PlaybackFocus.global.isEnabled())
+
+                session.dispatch(MpdPlayback.Command.STOP)
+                idleMain()
+                assertFalse(PlaybackFocus.global.isEnabled())
+                assertNotNull(shadowAudio.lastAbandonedAudioFocusRequest)
+            } finally {
+                session.release()
+                scope.cancel()
+            }
+        }
+    }
+
+    private fun awaitFocusRequest(
+        shadowAudio: ShadowAudioManager,
+    ): ShadowAudioManager.AudioFocusRequest {
+        val deadline = System.currentTimeMillis() + 5_000
+        while (System.currentTimeMillis() < deadline &&
+            shadowAudio.lastAudioFocusRequest == null
+        ) {
+            shadowOf(Looper.getMainLooper()).idleFor(100, TimeUnit.MILLISECONDS)
+            Thread.sleep(20)
+            idleMain()
+        }
+        val request = shadowAudio.lastAudioFocusRequest
+        assertNotNull(request)
+        return request!!
+    }
+
+    private fun awaitNewFocusRequest(
+        shadowAudio: ShadowAudioManager,
+        oldRequest: android.media.AudioFocusRequest?,
+    ): ShadowAudioManager.AudioFocusRequest {
+        val deadline = System.currentTimeMillis() + 5_000
+        while (System.currentTimeMillis() < deadline &&
+            shadowAudio.lastAudioFocusRequest?.audioFocusRequest === oldRequest
+        ) {
+            shadowOf(Looper.getMainLooper()).idleFor(100, TimeUnit.MILLISECONDS)
+            Thread.sleep(20)
+            idleMain()
+        }
+        val request = shadowAudio.lastAudioFocusRequest
+        assertNotNull(request)
+        assertFalse(request!!.audioFocusRequest === oldRequest)
+        return request
+    }
+
+    private fun advanceMain(millis: Long) {
+        val step = 100L
+        var elapsed = 0L
+        while (elapsed < millis) {
+            shadowOf(Looper.getMainLooper()).idleFor(step, TimeUnit.MILLISECONDS)
+            idleMain()
+            elapsed += step
         }
     }
 

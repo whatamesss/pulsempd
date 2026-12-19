@@ -107,6 +107,48 @@ class PulseAudioServiceTest {
     }
 
     @Test
+    fun stickyRestartWithServerStoppedReleasesAccessibilityFilter() {
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        shadowOf(context).grantPermissions(Manifest.permission.WRITE_SECURE_SETTINGS)
+        Settings.Secure.putString(
+            context.contentResolver,
+            Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES,
+            ""
+        )
+        Settings.Global.putInt(context.contentResolver, Settings.Global.BOOT_COUNT, 11)
+        ServerRunState.markStopped(context)
+        AccessibilitySession.arm(context)
+        assertTrue(AccessibilitySession.isArmed(context))
+
+        val restarted = Robolectric.buildService(PulseAudioService::class.java).create().get()
+        restarted.onStartCommand(null, 0, 1)
+
+        assertFalse(AccessibilitySession.isArmed(context))
+        assertFalse(enabledAccessibilityServices(context).contains(SELF))
+        assertTrue(shadowOf(restarted).isStoppedBySelf)
+    }
+
+    @Test
+    fun destroyWithServerStoppedReleasesAccessibilityFilter() {
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        shadowOf(context).grantPermissions(Manifest.permission.WRITE_SECURE_SETTINGS)
+        Settings.Secure.putString(
+            context.contentResolver,
+            Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES,
+            ""
+        )
+        Settings.Global.putInt(context.contentResolver, Settings.Global.BOOT_COUNT, 12)
+        ServerRunState.markStopped(context)
+        AccessibilitySession.arm(context)
+
+        val service = Robolectric.buildService(PulseAudioService::class.java).create().get()
+        service.onDestroy()
+
+        assertFalse(AccessibilitySession.isArmed(context))
+        assertFalse(enabledAccessibilityServices(context).contains(SELF))
+    }
+
+    @Test
     fun onStatusTransitionsStateForConnectedAndDisconnected() {
         val service = Robolectric.buildService(PulseAudioService::class.java).create().get()
 

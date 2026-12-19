@@ -22,6 +22,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import com.whatamesss.pulsempd.audio.PlaybackFocus
 import com.whatamesss.pulsempd.mpd.MpdClient
 import com.whatamesss.pulsempd.mpd.MpdPlayback
 import com.whatamesss.pulsempd.mpd.MpdPreferences
@@ -41,6 +42,7 @@ import com.whatamesss.pulsempd.ui.MainActivity
  * All MPD commands run off the main thread; the callbacks arrive on the main
  * handler and only update the advertised playback state there.
  */
+@Suppress("TooManyFunctions")
 class MpdMediaSession(
     private val context: Context,
     private val scope: CoroutineScope,
@@ -137,6 +139,14 @@ class MpdMediaSession(
 
     private val audioManager = context.getSystemService(AudioManager::class.java)
     private var focusRequest: AudioFocusRequest? = null
+    private var focusHeld = false
+    private var focusSuppressed = false
+    private var mdpPlaying = false
+    private var focusRetryJob: Job? = null
+
+    private val audioFocusListener = AudioManager.OnAudioFocusChangeListener { change ->
+        onMain { onAudioFocusChange(change) }
+    }
 
     /** Session token for the foreground notification's media style. */
     val sessionToken get() = session.sessionToken
@@ -154,7 +164,11 @@ class MpdMediaSession(
     fun release() = onMain {
         stateJob?.cancel()
         stateJob = null
+        stopFocusRetry()
+        mdpPlaying = false
+        focusSuppressed = false
         abandonFocus()
+        PlaybackFocus.global.setEnabled(false)
         session.release()
     }
 
@@ -224,33 +238,133 @@ class MpdMediaSession(
     }
 
     /**
-     * Holds media audio focus only while MPD is actually playing, so Kodi and
-     * other TV apps pause their playback/navigation audio instead of mixing
-     * with the music. Focus is abandoned again as soon as playback stops.
+     * Holds media audio focus while MPD is playing, gets out of the way while
+     * another app owns the audio stack, and requests focus again once that app
+     * stops. The local AudioTrack is muted/restarted through [PlaybackFocus]
+     * without stopping MPD or stalling the PulseAudio stream.
      */
     private fun updateAudioFocus(playing: Boolean) {
+        mdpPlaying = playing
         if (!playing) {
+            stopFocusRetry()
+            focusSuppressed = false
             abandonFocus()
-        } else if (focusRequest == null) {
-            val manager = audioManager ?: return
-            val request = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
-                .setAudioAttributes(
-                    AudioAttributes.Builder()
-                        .setUsage(AudioAttributes.USAGE_MEDIA)
-                        .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
-                        .build()
-                )
-                .setOnAudioFocusChangeListener { }
-                .build()
-            focusRequest = request
-            manager.requestAudioFocus(request)
+        } else {
+            when {
+                focusHeld -> stopFocusRetry()
+                focusRequest != null -> Unit // delayed request or transient loss
+                focusSuppressed -> scheduleFocusRetry()
+                !requestFocus() -> scheduleFocusRetry()
+            }
+        }
+        PlaybackFocus.global.setEnabled(playing && focusHeld)
+    }
+
+    /** Returns true when a focus request is active (granted or delayed). */
+    private fun requestFocus(): Boolean {
+        val manager = audioManager ?: run {
+            focusHeld = true
+            focusSuppressed = false
+            stopFocusRetry()
+            PlaybackFocus.global.setEnabled(mdpPlaying)
+            return true
+        }
+        val request = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
+            .setAudioAttributes(
+                AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_MEDIA)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+                    .build()
+            )
+            .setAcceptsDelayedFocusGain(true)
+            .setOnAudioFocusChangeListener(audioFocusListener, mainHandler)
+            .build()
+        focusRequest = request
+        val result = runCatching { manager.requestAudioFocus(request) }
+            .onFailure { Log.w(TAG, "Audio focus request failed", it) }
+            .getOrDefault(AudioManager.AUDIOFOCUS_REQUEST_FAILED)
+        return when (result) {
+            AudioManager.AUDIOFOCUS_REQUEST_GRANTED -> {
+                focusHeld = true
+                focusSuppressed = false
+                stopFocusRetry()
+                PlaybackFocus.global.setEnabled(mdpPlaying)
+                true
+            }
+            AudioManager.AUDIOFOCUS_REQUEST_DELAYED -> {
+                focusHeld = false
+                focusSuppressed = false
+                PlaybackFocus.global.setEnabled(false)
+                true
+            }
+            else -> {
+                focusHeld = false
+                focusSuppressed = true
+                focusRequest = null
+                PlaybackFocus.global.setEnabled(false)
+                false
+            }
         }
     }
 
+    private fun onAudioFocusChange(change: Int) {
+        when (change) {
+            AudioManager.AUDIOFOCUS_GAIN -> {
+                focusHeld = true
+                focusSuppressed = false
+                stopFocusRetry()
+                PlaybackFocus.global.setEnabled(mdpPlaying)
+            }
+            AudioManager.AUDIOFOCUS_LOSS -> {
+                focusHeld = false
+                focusSuppressed = true
+                abandonFocus()
+                PlaybackFocus.global.setEnabled(false)
+                if (mdpPlaying) scheduleFocusRetry()
+            }
+            AudioManager.AUDIOFOCUS_LOSS_TRANSIENT,
+            AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> {
+                focusHeld = false
+                PlaybackFocus.global.setEnabled(false)
+            }
+        }
+    }
+
+    /**
+     * A permanent loss removed our request from the system. Wait until other
+     * media playback is silent before asking again, so MPD does not steal
+     * focus back while Kodi is still playing.
+     */
+    private fun scheduleFocusRetry() {
+        if (focusRetryJob?.isActive == true) return
+        focusRetryJob = scope.launch {
+            while (isActive) {
+                delay(FOCUS_RETRY_MS)
+                if (!mdpPlaying || focusHeld || focusRequest != null) return@launch
+                val manager = audioManager
+                if (manager == null) {
+                    requestFocus()
+                    return@launch
+                }
+                if (manager.isMusicActive) continue
+                if (requestFocus()) return@launch
+                delay(FOCUS_FAILED_RETRY_MS)
+            }
+        }
+    }
+
+    private fun stopFocusRetry() {
+        focusRetryJob?.cancel()
+        focusRetryJob = null
+    }
+
     private fun abandonFocus() {
-        val request = focusRequest ?: return
+        focusHeld = false
+        val request = focusRequest
         focusRequest = null
-        audioManager?.abandonAudioFocusRequest(request)
+        if (request != null) {
+            runCatching { audioManager?.abandonAudioFocusRequest(request) }
+        }
     }
 
     private companion object {
@@ -258,6 +372,8 @@ class MpdMediaSession(
         const val STATE_POLL_MS = 5_000L
         const val CONFIG_POLL_MS = 1_000L
         const val BACKGROUND_TRANSITION_MS = 2_000L
+        const val FOCUS_RETRY_MS = 250L
+        const val FOCUS_FAILED_RETRY_MS = 1_000L
     }
 }
 

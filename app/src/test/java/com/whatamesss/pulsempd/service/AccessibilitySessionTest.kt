@@ -15,9 +15,12 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
+import android.accessibilityservice.AccessibilityServiceInfo
 import android.database.ContentObserver
 import android.os.Handler
 import android.os.Looper
+import com.whatamesss.pulsempd.R
+import org.xmlpull.v1.XmlPullParser
 import java.util.concurrent.TimeUnit
 
 @RunWith(RobolectricTestRunner::class)
@@ -54,6 +57,32 @@ class AccessibilitySessionTest {
     @After
     fun clearState() {
         AccessibilitySession.resetForTests()
+    }
+
+    @Test
+    fun accessibilityConfigRequestsKeyFilteringAtBind() {
+        val parser = app.resources.getXml(R.xml.accessibility_service_config)
+        var flags = 0
+        var canFilter = false
+        try {
+            var event = parser.eventType
+            while (event != XmlPullParser.END_DOCUMENT) {
+                if (event == XmlPullParser.START_TAG) {
+                    flags = parser.getAttributeIntValue(ANDROID_NS, "accessibilityFlags", 0)
+                    canFilter = parser.getAttributeBooleanValue(
+                        ANDROID_NS,
+                        "canRequestFilterKeyEvents",
+                        false
+                    )
+                }
+                event = parser.next()
+            }
+        } finally {
+            parser.close()
+        }
+        val filterFlag = AccessibilityServiceInfo.FLAG_REQUEST_FILTER_KEY_EVENTS
+        assertEquals("flags=$flags", filterFlag, flags and filterFlag)
+        assertTrue(canFilter)
     }
 
     @Test
@@ -225,6 +254,7 @@ class AccessibilitySessionTest {
         )
 
     private companion object {
+        const val ANDROID_NS = "http://schemas.android.com/apk/res/android"
         const val SELF =
             "com.whatamesss.pulsempd/com.whatamesss.pulsempd.service.RemoteKeyAccessibilityService"
     }

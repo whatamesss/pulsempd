@@ -143,6 +143,10 @@ class PulseAudioService : LifecycleService() {
                 if (ServerRunState.isWanted(this)) {
                     startServer(ServerRunState.port(this))
                 } else {
+                    // Otherwise this sticky restart has no server and no task;
+                    // release the accessibility filter instead of leaving an
+                    // armed service with no dispatcher behind.
+                    AccessibilitySession.disarm(this)
                     stopSelf()
                 }
             }
@@ -164,6 +168,9 @@ class PulseAudioService : LifecycleService() {
         unregisterShutdownReceiver()
         unregisterMediaButtonReceiver()
         RemoteKeyDispatcher.unregister(this)
+        if (!ServerRunState.isWanted(this)) {
+            AccessibilitySession.disarm(this)
+        }
         stopServerInternal(awaitMpdDisable = true, stopService = false)
         mediaSession.release()
         super.onDestroy()

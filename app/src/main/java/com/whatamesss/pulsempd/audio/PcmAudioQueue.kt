@@ -55,6 +55,13 @@ class PcmAudioQueue(
         pcm
     }
 
+    /** Remove the next frame without waiting, for draining while output is muted. */
+    fun poll(): ByteArray? = synchronized(lock) {
+        val pcm = queue.pollFirst() ?: return null
+        queuedBytes -= pcm.size
+        pcm
+    }
+
     fun clear() = synchronized(lock) {
         queue.clear()
         queuedBytes = 0
