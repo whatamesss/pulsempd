@@ -222,35 +222,93 @@ class MainActivity : AppCompatActivity() {
      * the app is on screen. The media session handles them when the app is in
      * the background. Both the down and up events are consumed so the key does
      * not fall through to another app.
+     *
+     * Keyboard shortcuts mirror the on-screen controls: Space toggles the
+     * server, P/N skip, and S plays or stops. They are left to text fields
+     * while one is being edited so those letters and spaces can be typed.
      */
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        val focused = currentFocus ?: binding.root.findFocus()
+        val shortcut = if (focused is EditText) null else shortcutFor(event.keyCode)
         val command = MpdPlayback.commandFor(event.keyCode)
-        if (command != null) {
-            when (event.action) {
-                // Fire once per press. A few remotes only send the up event, so
-                // use it as a fallback when no down event was seen.
-                KeyEvent.ACTION_DOWN -> {
-                    if (event.repeatCount == 0) {
-                        mediaKeysDown.add(event.keyCode)
-                        sendRemoteCommand(command)
-                        remoteFeedback.show(command, REMOTE_PRESS_HOLD_MS)
-                    } else {
-                        remoteFeedback.show(command, REMOTE_PRESS_HOLD_MS)
-                    }
-                }
-                KeyEvent.ACTION_UP -> {
-                    // Ignore the up event when the down event was handled.
-                    if (mediaKeysDown.remove(event.keyCode)) {
-                        remoteFeedback.release(command)
-                    } else {
-                        sendRemoteCommand(command)
-                        remoteFeedback.show(command, REMOTE_PRESS_FLASH_MS)
-                    }
+        return when {
+            shortcut != null -> {
+                handleShortcut(shortcut, event)
+                true
+            }
+            command != null -> {
+                handleTransportKey(command, event)
+                true
+            }
+            else -> super.dispatchKeyEvent(event)
+        }
+    }
+
+    private fun shortcutFor(keyCode: Int): Shortcut? = when (keyCode) {
+        KeyEvent.KEYCODE_SPACE -> Shortcut.ToggleServer
+        KeyEvent.KEYCODE_P -> Shortcut.Transport(MpdPlayback.Command.PREVIOUS)
+        KeyEvent.KEYCODE_N -> Shortcut.Transport(MpdPlayback.Command.NEXT)
+        KeyEvent.KEYCODE_S -> Shortcut.Transport(MpdPlayback.Command.TOGGLE)
+        else -> null
+    }
+
+    private fun handleShortcut(shortcut: Shortcut, event: KeyEvent) {
+        when (shortcut) {
+            Shortcut.ToggleServer -> handleServerShortcut(event)
+            is Shortcut.Transport -> handleTransportKey(shortcut.command, event)
+        }
+    }
+
+    private fun handleServerShortcut(event: KeyEvent) {
+        when (event.action) {
+            KeyEvent.ACTION_DOWN -> if (event.repeatCount == 0) {
+                mediaKeysDown.add(event.keyCode)
+                binding.btnToggle.isPressed = true
+                binding.btnToggle.performClick()
+            }
+            KeyEvent.ACTION_UP -> {
+                if (mediaKeysDown.remove(event.keyCode)) {
+                    binding.btnToggle.isPressed = false
+                } else {
+                    binding.btnToggle.performClick()
+                    binding.btnToggle.isPressed = true
+                    binding.btnToggle.postDelayed(
+                        { binding.btnToggle.isPressed = false },
+                        REMOTE_PRESS_FLASH_MS,
+                    )
                 }
             }
-            return true
         }
-        return super.dispatchKeyEvent(event)
+    }
+
+    private fun handleTransportKey(command: MpdPlayback.Command, event: KeyEvent) {
+        when (event.action) {
+            // Fire once per press. A few remotes only send the up event, so
+            // use it as a fallback when no down event was seen.
+            KeyEvent.ACTION_DOWN -> {
+                if (event.repeatCount == 0) {
+                    mediaKeysDown.add(event.keyCode)
+                    sendRemoteCommand(command)
+                    remoteFeedback.show(command, REMOTE_PRESS_HOLD_MS)
+                } else {
+                    remoteFeedback.show(command, REMOTE_PRESS_HOLD_MS)
+                }
+            }
+            KeyEvent.ACTION_UP -> {
+                // Ignore the up event when the down event was handled.
+                if (mediaKeysDown.remove(event.keyCode)) {
+                    remoteFeedback.release(command)
+                } else {
+                    sendRemoteCommand(command)
+                    remoteFeedback.show(command, REMOTE_PRESS_FLASH_MS)
+                }
+            }
+        }
+    }
+
+    private sealed class Shortcut {
+        object ToggleServer : Shortcut()
+        data class Transport(val command: MpdPlayback.Command) : Shortcut()
     }
 
     private fun sendRemoteCommand(command: MpdPlayback.Command) {

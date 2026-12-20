@@ -187,7 +187,9 @@ restricted settings**, or
 The main screen has a **Play / Stop** button above **Prev** and **Next**. Play / Stop
 stops active playback and otherwise starts it. Use a touch screen, mouse, or the remote
 D-pad and OK; the buttons send the same MPD commands as the remote and work while the
-PulseAudio server is stopped, as long as MPD is configured.
+PulseAudio server is stopped, as long as MPD is configured. With a keyboard, **Space**
+toggles the server, **P** and **N** go to the previous/next track, and **S** plays or
+stops; these shortcuts are ignored while typing in a text field.
 
 ## Requirements
 
