@@ -124,7 +124,7 @@
             android:layout_height="wrap_content"
             android:layout_marginEnd="8dp"
             android:text="NOW PLAYING"
-            android:textSize="12sp"
+            android:textSize="11sp"
             android:textColor="@color/text_secondary" />
 
         <TextView
@@ -134,7 +134,7 @@
             android:layout_weight="1"
             android:layout_marginStart="4dp"
             android:text="—"
-            android:textSize="18sp"
+            android:textSize="16sp"
             android:textColor="@color/text_primary"
             android:maxLines="2"
             android:ellipsize="end" />
@@ -160,7 +160,7 @@
             android:layout_height="wrap_content"
             android:orientation="vertical">
 
-            <Button
+            <com.whatamesss.pulsempd.ui.AluminumButton
                 android:id="@+id/btnPlayback"
                 android:layout_width="match_parent"
                 android:layout_height="@dimen/transport_primary_height"
@@ -179,7 +179,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="@dimen/transport_row_height">
 
-                <Button
+                <com.whatamesss.pulsempd.ui.AluminumButton
                     android:id="@+id/btnPrev"
                     android:layout_width="0dp"
                     android:layout_height="0dp"
@@ -189,13 +189,14 @@
                     android:nextFocusUp="@id/btnPlayback"
                     android:nextFocusDown="@id/btnToggle"
                     android:nextFocusRight="@id/btnNext"
-                    style="@style/Widget.PulseMPD.AluminumButton"                    app:layout_constraintHorizontal_weight="1"
+                    style="@style/Widget.PulseMPD.AluminumButton"
+                    app:layout_constraintHorizontal_weight="1"
                     app:layout_constraintTop_toTopOf="parent"
                     app:layout_constraintBottom_toBottomOf="parent"
                     app:layout_constraintStart_toStartOf="parent"
                     app:layout_constraintEnd_toStartOf="@id/btnNext" />
 
-                <Button
+                <com.whatamesss.pulsempd.ui.AluminumButton
                     android:id="@+id/btnNext"
                     android:layout_width="0dp"
                     android:layout_height="0dp"
@@ -205,7 +206,8 @@
                     android:nextFocusUp="@id/btnPlayback"
                     android:nextFocusDown="@id/btnToggle"
                     android:nextFocusLeft="@id/btnPrev"
-                    style="@style/Widget.PulseMPD.AluminumButton"                    app:layout_constraintHorizontal_weight="1"
+                    style="@style/Widget.PulseMPD.AluminumButton"
+                    app:layout_constraintHorizontal_weight="1"
                     app:layout_constraintTop_toTopOf="parent"
                     app:layout_constraintBottom_toBottomOf="parent"
                     app:layout_constraintStart_toEndOf="@id/btnPrev"
@@ -215,7 +217,7 @@
 
         </LinearLayout>
 
-        <Button
+        <com.whatamesss.pulsempd.ui.AluminumButton
             android:id="@+id/btnToggle"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
