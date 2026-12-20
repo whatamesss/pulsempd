@@ -1,16 +1,20 @@
 # PulseMPD for Android
 
 PulseMPD is a fork of [PulseServer for Android](https://github.com/ModdingFox/pulseaudio-android),
-maintained at [whatamesss/pulsempd](https://github.com/whatamesss/pulsempd). It runs a
+maintained at [whatamesss/pulsempd](https://github.com/whatamesss/pulsempd). It can run a
 PulseAudio native-protocol server on Android so Linux machines can play audio through
-the phone or TV — no root, no native libraries, and no PulseAudio installed on Android.
+the phone or TV — no root, no native libraries, and no PulseAudio installed on Android —
+or play MPD's HTTP stream directly with Android's media player.
 
 ## Screenshot
 
-<img src="docs/screenshots/pulsempd.png" width="720" alt="The main screen on Android TV: PULSEAUDIO STATUS showing Client: mpd 16:44.1k and LOCAL ADDRESS, NOW PLAYING line, MPD Control Play/Stop, Prev/Next, port, MPD server and output fields, audio buffer field, Dark switch, Start at boot checkbox, and the Stop button">
+<img src="docs/screenshots/pulsempd.png" width="720" alt="The main screen on Android TV: PULSEAUDIO STATUS showing Client: mpd 16:44.1k and LOCAL ADDRESS, NOW PLAYING line, MPD Control Play/Stop, Prev/Next, backend selector, Local port, MPD server:output name, and the compact audio buffer, Dark switch, and Start at boot row">
 
 Compared with upstream:
 
+- **Selectable audio backend** — use the built-in PulseAudio server, or play an MPD
+  HTTP stream with Android's `MediaPlayer` and platform codecs. The choice persists
+  across restarts, boot starts, and app updates.
 - **Playback only** — microphone capture and the `RECORD_AUDIO` permission are gone;
   record/source commands are rejected.
 - **Buffered playback** — a bounded PCM queue (0–3000 ms, default 2000 ms) decouples
@@ -33,12 +37,37 @@ protocol version 16) in Kotlin and accepts connections using the standard
   separate writer coroutine, so slow audio writes do not stall network reads.
 - Volume and mute commands update the Android stream in real time.
 - Only one connection is served at a time.
+- With the HTTP backend selected, a foreground service pauses/resumes a framework
+  `MediaPlayer` reading MPD's HTTP stream instead of opening the PulseAudio socket.
 
-The **Audio buffer (ms)** field sets the queue size (default 2000 ms). Raise it if
-playback hiccups; lower it to reduce latency. The queue drops the oldest audio if it
-fills. Settings, including the buffer, the Dark switch, and the Start at boot box, are
-editable with touch or the remote D-pad while the server is stopped and are disabled
-and skipped by the D-pad while it runs; restart the server to apply a new buffer size.
+The **Audio buffer (ms)** field sets the PulseAudio queue size (default 2000 ms). Raise
+it if playback hiccups; lower it to reduce latency. The queue drops the oldest audio if
+it fills. It sits on one compact row with the **Dark** switch and **Start at boot** box.
+Settings, including the backend radios, HTTP host, Local port, MPD server:output name,
+buffer, and toggles, are editable with touch or the remote D-pad while the selected
+backend is stopped and are disabled and skipped by the D-pad while it is active;
+restart the server to apply a new buffer size.
+
+Choose the backend at **Backend**:
+
+- **PulseAudio** (default) — the local PulseAudio server tunnel described below.
+- **HTTP** — PulseMPD plays the stream served by MPD's `httpd` output using Android's
+  framework `MediaPlayer` and the device's built-in decoders (FLAC is supported on
+  Android 8+; other formats depend on platform codecs). No bundled decoder or tag
+  parser is used; track metadata still comes from MPD's now-playing info.
+
+The HTTP host field sits beside the **HTTP** radio and is greyed and disabled in
+PulseAudio mode. Its default source is `mpd:8000` (port 8000 when omitted). A
+single-label host is first tried as written and only retried as `host.home.arpa` when
+the bare name does not resolve; a resolved host that refuses the connection is not
+retried under `home.arpa`. If the default or entered source cannot be reached, or the
+stream fails, the field clears and shows `set host:port` in amber/yellow until you
+enter a new source. Plain LAN HTTP is allowed via the manifest's cleartext setting.
+
+In HTTP mode the **Local port** row stays visible but is greyed and disabled, and
+Start/Stop plays or stops the HTTP stream rather than opening the PulseAudio tunnel.
+The configured MPD Pulse output is left off. On screen the status card shows
+`HTTP STREAM STATUS` and the active stream URL while playing.
 
 The **Dark** switch uses a black background with grey text and controls, and remembers
 its choice. The **Start at boot** checkbox starts the server automatically after a full
@@ -47,18 +76,21 @@ PulseMPD in the TV's auto-start/startup manager as well.
 
 ## Background behavior
 
-The server runs in a foreground service with an ongoing notification and a partial wake
-lock, so playback continues while the app is not on screen or the display is off. It
-does not hold Wi-Fi. If Android kills the process, the sticky service restarts and
-resumes listening.
+The active backend runs in a foreground service with an ongoing notification and a
+partial wake lock, so playback continues while the app is not on screen or the display
+is off. It does not hold Wi-Fi. If Android kills the process, the sticky service
+restarts and resumes the saved backend (PulseAudio server or HTTP stream); the
+backend choice is also kept for Start at boot and after an app update. Existing
+installs without a saved choice default to PulseAudio.
 
 Pressing **Back** with the server running leaves the server in the background. With the
 server stopped, **Back** exits the app and removes its task.
 
-If MPD is configured, its output is enabled once the server is listening, retrying for
-up to five minutes after boot. The output is disabled whenever the server stops
-(including error, service destruction, shutdown, or a force-stop recovered on the next
-start/update), so MPD never keeps writing to a dead tunnel.
+If MPD is configured in PulseAudio mode, its output is enabled once the server is
+listening, retrying for up to five minutes after boot. The output is disabled whenever
+the server stops (including error, service destruction, shutdown, or a force-stop
+recovered on the next start/update), so MPD never keeps writing to a dead tunnel. In
+HTTP mode PulseMPD consumes the stream instead of enabling that Pulse output.
 
 On Android TV, also allow PulseMPD under **Settings → Apps → Special app access →
 Energy optimization** (wording varies by vendor) and disable the TV's auto power-off if
@@ -70,9 +102,14 @@ the server must keep running.
 
 1. Install the app.
 2. Grant the **Notification** permission when prompted (Android 13+).
-3. Set the port if needed (default `4713`).
-4. Select **Start Pulse server** (or **Start Pulse server and enable MPD output** when MPD is configured).
-5. Note the address under **LOCAL ADDRESS**.
+3. Choose **PulseAudio** or **HTTP** under **Backend**. For HTTP, enter the MPD HTTP
+   stream as `host:port` (default `mpd:8000`, for example `mpd:8000` or
+   `mpd.home.arpa:8000`).
+4. For PulseAudio mode, set **Local port** if needed (default `4713`).
+5. Select **Start Pulse server** (or **Start Pulse server and enable MPD output** when
+   MPD is configured) or **Start HTTP stream**.
+6. Note the address under **LOCAL ADDRESS** (PulseAudio mode) or the stream URL while
+   playing (HTTP mode).
 
 ### Linux
 
@@ -97,12 +134,17 @@ PULSE_SERVER=tcp:<ip>:<port> paplay /path/to/file.wav
 
 ### MPD
 
-Set **MPD server** (`host` or `host:port`, default port 6600) and **MPD output** in the
-app. On first launch both are prefilled: the server defaults to `mpd` (falling back to
-`mpd.home.arpa`), and the output defaults to the host part of this device's reverse-DNS
-name. Clearing either field turns that part of MPD integration off.
+Set the combined **MPD server:output name** field as `host[:port]:output`, for example
+`mpd:hisense`, or `mpd:6601:hisense` when MPD uses a custom port. The final colon
+separates the output name from the `host[:port]` before it (default MPD port 6600). On
+first launch the field is prefilled: the server defaults to `mpd` (falling back to
+`mpd.home.arpa` when needed), and the output defaults to the host part of this device's
+reverse-DNS name, falling back to the device name or `android`. Clearing the field turns
+MPD integration off.
 
-The output name must match MPD's config:
+For PulseAudio mode, the output name must match MPD's Pulse config. Start/Stop enables
+or disables that output, losing focus does not stop the PulseAudio server (it disables
+and later restores the output), and the status card shows `PULSEAUDIO STATUS`:
 
 ```
 audio_output {
@@ -114,11 +156,25 @@ audio_output {
 }
 ```
 
-The output is enabled when the server starts and disabled when it stops or another app
-takes audio focus; losing focus does not stop the PulseAudio server. While the server is
-listening, a **now playing** line shows the current track, artist, elapsed/total time,
-and playback state, read from MPD every few seconds. The line is hidden when MPD is not
-configured, and the app never contacts MPD while the server is stopped.
+For HTTP mode, configure MPD's HTTP stream output:
+
+```
+audio_output {
+    type     "httpd"
+    name     "HTTP Stream"
+    port     "8000"
+    encoder  "flac"
+    format   "44100:16:2"
+    always_on "yes"
+}
+```
+
+Point the app's HTTP host at that port (default `mpd:8000`). The app does not enable
+this output; it consumes the stream with `MediaPlayer`. While the server is listening
+(PulseAudio) or streaming (HTTP), a **now playing** line shows the current track,
+artist, elapsed/total time, and playback state, read from MPD every few seconds. The
+line is hidden when MPD is not configured, and the app never contacts MPD while the
+backend is stopped.
 
 The optional [`scripts/pinger.sh`](scripts/pinger.sh) monitors enabled outputs whose
 name is a hostname, pinging twice and disabling an output if both fail. Set `MPD_HOST`
@@ -195,8 +251,10 @@ stops; these shortcuts are ignored while typing in a text field.
 ## Requirements
 
 - Android 8.0 (API 26) or later
-- Linux with PulseAudio (tested with PulseAudio 15/16)
-- Both devices on the same local network
+- PulseAudio backend: Linux with PulseAudio (tested with PulseAudio 15/16) on the same
+  local network
+- HTTP backend: MPD with its `httpd` output enabled on the same local network; FLAC is
+  decoded by Android on 8.0+, while other formats need a platform codec
 
 ## Building
 

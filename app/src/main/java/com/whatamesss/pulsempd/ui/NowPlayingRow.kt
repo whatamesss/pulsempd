@@ -33,7 +33,9 @@ class NowPlayingRow(
 
     fun update(state: ServerState) {
         val config = MpdPreferences.load(context)
-        val listening = state is ServerState.Running || state is ServerState.ClientConnected
+        val listening = state is ServerState.Running ||
+            state is ServerState.ClientConnected ||
+            state is ServerState.Streaming
         row.isVisible = config.isConfigured
 
         when {

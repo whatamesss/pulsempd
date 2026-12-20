@@ -10,6 +10,7 @@ import android.os.Bundle
 import android.os.IBinder
 import android.util.Log
 import android.view.KeyEvent
+import android.view.View
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
 import android.widget.EditText
@@ -21,14 +22,22 @@ import androidx.core.widget.doAfterTextChanged
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import com.whatamesss.pulsempd.R
 import com.whatamesss.pulsempd.audio.AudioBuffer
 import com.whatamesss.pulsempd.databinding.ActivityMainBinding
+import com.whatamesss.pulsempd.mpd.HttpSource
+import com.whatamesss.pulsempd.mpd.HttpSourcePreferences
+import com.whatamesss.pulsempd.mpd.HttpSourceProbe
 import com.whatamesss.pulsempd.mpd.MpdPlayback
 import com.whatamesss.pulsempd.mpd.MpdPreferences
 import com.whatamesss.pulsempd.proto.PAConst
 import com.whatamesss.pulsempd.service.AccessibilitySession
+import com.whatamesss.pulsempd.service.AudioBackend
+import com.whatamesss.pulsempd.service.BackendPreferences
 import com.whatamesss.pulsempd.service.PulseAudioService
 import com.whatamesss.pulsempd.service.RemoteKeyDispatcher
 import com.whatamesss.pulsempd.service.ServerState
@@ -37,6 +46,8 @@ private const val REQUEST_PERMISSIONS = 100
 private const val TAG = "MainActivity"
 private const val REMOTE_PRESS_HOLD_MS = 800L
 private const val REMOTE_PRESS_FLASH_MS = 140L
+private const val HTTP_FIELD_HINT = "host:port"
+private const val HTTP_FAILURE_HINT = "set host:port"
 
 @Suppress("TooManyFunctions")
 class MainActivity : AppCompatActivity() {
@@ -48,6 +59,11 @@ class MainActivity : AppCompatActivity() {
     private lateinit var addressDisplay: LocalAddressDisplay
     private lateinit var nowPlaying: NowPlayingRow
     private val mediaKeysDown = mutableSetOf<Int>()
+    private var backend: AudioBackend = AudioBackend.PULSEAUDIO
+    private var httpSourceFailed = false
+    private var updatingHttpField = false
+    private var updatingBackendRadios = false
+    private var httpProbeJob: Job? = null
     private val remoteFeedback by lazy {
         RemoteButtonFeedback(binding.btnPlayback, binding.btnPrev, binding.btnNext)
     }
@@ -82,6 +98,7 @@ class MainActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         binding = ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
+        backend = BackendPreferences.load(this)
         // Arm remote key handling for this app session, even with the server
         // stopped. It stays armed while backgrounded and is released on exit
         // with the server stopped or on shutdown; never at boot.
@@ -101,6 +118,41 @@ class MainActivity : AppCompatActivity() {
         )
         setupTransportButtons()
 
+        restoreLaunchFocus(savedInstanceState)
+
+        // Load saved port and populate the field
+        val savedPort = PortPreferences.load(this)
+        binding.etPort.setText(savedPort.toString())
+
+        MpdConfigUi.bind(binding, lifecycleScope)
+        binding.etMpd.doAfterTextChanged { renderToggleLabel() }
+        renderToggleLabel()
+
+        bindBufferField(this, binding.etBuffer)
+
+        setupPreferenceControls()
+        setupBackendControls()
+        applyControlStates()
+
+        // Save port when user confirms via keyboard "Done" action
+        binding.etPort.setOnEditorActionListener { _, actionId, _ ->
+            if (actionId == EditorInfo.IME_ACTION_DONE) {
+                savePort()
+                true
+            } else {
+                false
+            }
+        }
+
+        // Keep the server alive with the screen off; ask once on first launch.
+        if (!isIgnoringBatteryOptimizations(this)) {
+            requestIgnoreBatteryOptimizations(this)
+        }
+
+        bindToService()
+    }
+
+    private fun restoreLaunchFocus(savedInstanceState: Bundle?) {
         // On a TV the remote needs a starting point; put the selection on the
         // Start/Stop button so OK toggles the server immediately. Skip this on
         // recreation so an in-progress edit keeps focus. Rotation keeps the
@@ -119,41 +171,18 @@ class MainActivity : AppCompatActivity() {
         } else if (savedInstanceState != null) {
             alignPortraitAfterRotation(binding.root)
         }
+    }
 
-        // Load saved port and populate the field
-        val savedPort = PortPreferences.load(this)
-        binding.etPort.setText(savedPort.toString())
-
-        MpdConfigUi.bind(binding, lifecycleScope)
-        binding.etMpdHost.doAfterTextChanged { renderToggleLabel() }
-        binding.etMpdOutput.doAfterTextChanged { renderToggleLabel() }
-        renderToggleLabel()
-
-        bindBufferField(this, binding.etBuffer)
-
-        setupPreferenceControls()
-
-        // Save port when user confirms via keyboard "Done" action
-        binding.etPort.setOnEditorActionListener { _, actionId, _ ->
-            if (actionId == EditorInfo.IME_ACTION_DONE) {
-                savePort()
-                true
-            } else {
-                false
-            }
-        }
-
-        // Keep the server alive with the screen off; ask once on first launch.
-        if (!isIgnoringBatteryOptimizations(this)) {
-            requestIgnoreBatteryOptimizations(this)
-        }
-
+    private fun bindToService() {
         // Bind to service if already running
         bindService(
             Intent(this, PulseAudioService::class.java),
             connection,
             Context.BIND_AUTO_CREATE
         )
+        if (backend == AudioBackend.HTTP) {
+            probeHttpSource()
+        }
     }
 
     private fun applyInitialNightMode() {
@@ -208,12 +237,202 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    // ─── Backend and HTTP source controls ──────────────────────────────────
+
+    private fun setupBackendControls() {
+        updatingBackendRadios = true
+        binding.rbPulseAudio.isChecked = backend == AudioBackend.PULSEAUDIO
+        binding.rbHttp.isChecked = backend == AudioBackend.HTTP
+        updatingBackendRadios = false
+
+        setHttpFieldText(HttpSourcePreferences.load(this).display)
+        binding.etHttpHost.doAfterTextChanged { text ->
+            if (updatingHttpField) return@doAfterTextChanged
+            if (!text.isNullOrBlank()) {
+                httpSourceFailed = false
+                resetHttpHint()
+                renderToggleLabel()
+            }
+        }
+
+        // RadioButtons outside a RadioGroup uncheck themselves when tapped
+        // while selected, so restore the current backend in that case.
+        binding.rbPulseAudio.setOnCheckedChangeListener { _, checked ->
+            if (updatingBackendRadios) return@setOnCheckedChangeListener
+            if (checked) selectBackend(AudioBackend.PULSEAUDIO)
+            else if (backend == AudioBackend.PULSEAUDIO) syncBackendRadios()
+        }
+        binding.rbHttp.setOnCheckedChangeListener { _, checked ->
+            if (updatingBackendRadios) return@setOnCheckedChangeListener
+            if (checked) selectBackend(AudioBackend.HTTP)
+            else if (backend == AudioBackend.HTTP) syncBackendRadios()
+        }
+    }
+
+    private fun selectBackend(selected: AudioBackend) {
+        if (backend == selected) {
+            syncBackendRadios()
+            return
+        }
+        val hadFailure = httpSourceFailed
+        backend = selected
+        BackendPreferences.save(this, backend)
+        syncBackendRadios()
+        httpProbeJob?.cancel()
+        httpProbeJob = null
+        if (backend == AudioBackend.HTTP) {
+            clearHttpSourceFailure(restoreSource = hadFailure)
+            applyControlStates()
+            renderToggleLabel()
+            probeHttpSource()
+        } else {
+            clearHttpSourceFailure(restoreSource = hadFailure)
+            applyControlStates()
+            renderToggleLabel()
+        }
+    }
+
+    private fun syncBackendRadios() {
+        updatingBackendRadios = true
+        binding.rbPulseAudio.isChecked = backend == AudioBackend.PULSEAUDIO
+        binding.rbHttp.isChecked = backend == AudioBackend.HTTP
+        updatingBackendRadios = false
+    }
+
+    private fun setHttpFieldText(value: String) {
+        updatingHttpField = true
+        binding.etHttpHost.setText(value)
+        updatingHttpField = false
+    }
+
+    private fun resetHttpHint() {
+        binding.etHttpHost.hint = HTTP_FIELD_HINT
+        binding.etHttpHost.setHintTextColor(
+            ContextCompat.getColor(this, R.color.text_secondary)
+        )
+    }
+
+    private fun showHttpSourceFailure() {
+        httpSourceFailed = true
+        binding.etHttpHost.hint = HTTP_FAILURE_HINT
+        binding.etHttpHost.setHintTextColor(
+            ContextCompat.getColor(this, R.color.source_error)
+        )
+        updatingHttpField = true
+        if (!binding.etHttpHost.text.isNullOrEmpty()) {
+            binding.etHttpHost.text?.clear()
+        }
+        updatingHttpField = false
+    }
+
+    private fun clearHttpSourceFailure(restoreSource: Boolean) {
+        httpSourceFailed = false
+        resetHttpHint()
+        if (restoreSource && binding.etHttpHost.text.isNullOrBlank()) {
+            setHttpFieldText(HttpSourcePreferences.load(this).display)
+        }
+    }
+
+    private fun probeHttpSource() {
+        if (backend != AudioBackend.HTTP) return
+        httpProbeJob?.cancel()
+        val source = httpSourceFromField() ?: if (httpSourceFailed) {
+            HttpSourcePreferences.load(this)
+        } else {
+            null
+        }
+        if (source == null) {
+            showHttpSourceFailure()
+            return
+        }
+        HttpSourcePreferences.save(this, source)
+        httpProbeJob = lifecycleScope.launch {
+            val resolved = withContext(Dispatchers.IO) { HttpSourceProbe.resolve(source) }
+            if (!isActive) return@launch
+            if (backend != AudioBackend.HTTP || serverState.isServerActive()) return@launch
+            if (resolved != null) {
+                clearHttpSourceFailure(restoreSource = false)
+                renderToggleLabel()
+            } else {
+                showHttpSourceFailure()
+            }
+        }
+    }
+
+    private fun httpSourceFromField(): HttpSource? =
+        HttpSource.parse(binding.etHttpHost.text?.toString())
+
+    private fun saveHttpSourceIfValid() {
+        val source = httpSourceFromField() ?: return
+        HttpSourcePreferences.save(this, source)
+        if (binding.etHttpHost.text?.toString()?.trim() != source.display) {
+            setHttpFieldText(source.display)
+        }
+    }
+
+    private fun httpSourceForStart(): HttpSource? {
+        val typed = binding.etHttpHost.text?.toString().orEmpty().trim()
+        val source = when {
+            typed.isNotEmpty() -> HttpSource.parse(typed)
+            httpSourceFailed -> HttpSourcePreferences.load(this)
+            else -> null
+        } ?: return null
+        HttpSourcePreferences.save(this, source)
+        setHttpFieldText(source.display)
+        clearHttpSourceFailure(restoreSource = false)
+        return source
+    }
+
+    /** Applies enable/focus rules for both backends and the running state. */
+    private fun applyControlStates() {
+        val active = serverState.isServerActive()
+        val editable = !active
+        val http = backend == AudioBackend.HTTP
+        val pulse = !http
+        binding.tvStatusLabel.text = if (http) "HTTP STREAM STATUS" else "PULSEAUDIO STATUS"
+
+        setControlState(binding.rbPulseAudio, editable)
+        setControlState(binding.rbHttp, editable)
+        setControlState(binding.etHttpHost, editable && http)
+        setControlState(binding.etPort, editable && pulse)
+        setControlState(binding.etMpd, editable)
+        setControlState(binding.etBuffer, editable)
+        setControlState(binding.swDarkMode, editable)
+        setControlState(binding.cbStartAtBoot, editable)
+        binding.layoutPort.alpha = if (pulse && editable) 1f else 0.45f
+
+        binding.rbHttp.nextFocusDownId = if (http) R.id.etMpd else R.id.etPort
+        binding.rbHttp.nextFocusRightId = if (http) R.id.etHttpHost else View.NO_ID
+        binding.etHttpHost.nextFocusUpId = R.id.rbPulseAudio
+        binding.etMpd.nextFocusUpId = if (http) R.id.etHttpHost else R.id.etPort
+
+        refocusDisabledSetting(active, http)
+    }
+
+    private fun refocusDisabledSetting(active: Boolean, http: Boolean) {
+        val focused = currentFocus ?: binding.root.findFocus()
+        if (focused == null || !isSettingsControl(focused) || focused.isEnabled) return
+        focused.clearFocus()
+        when {
+            active -> binding.btnToggle.requestFocus()
+            http -> binding.rbHttp.requestFocus()
+            else -> binding.rbPulseAudio.requestFocus()
+        }
+    }
+
+    private fun setControlState(view: View, enabled: Boolean) {
+        view.isEnabled = enabled
+        view.isFocusable = enabled
+        view.alpha = if (enabled) 1f else 0.45f
+    }
+
     override fun onPause() {
         service?.uiVisible = false
         RemoteKeyDispatcher.setUiVisible(false)
         remoteFeedback.clear()
         applyBuffer(this, binding.etBuffer)
         MpdConfigUi.save(this, binding)
+        if (backend == AudioBackend.HTTP) saveHttpSourceIfValid()
         nowPlaying.stop()
         super.onPause()
     }
@@ -278,7 +497,7 @@ class MainActivity : AppCompatActivity() {
         focused.clearFocus()
         getSystemService(InputMethodManager::class.java)?.hideSoftInputFromWindow(
             binding.root.windowToken,
-            0,
+            0
         )
     }
 
@@ -354,6 +573,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        httpProbeJob?.cancel()
         service?.uiVisible = false
         RemoteKeyDispatcher.setUiVisible(false)
         remoteFeedback.clear()
@@ -372,7 +592,7 @@ class MainActivity : AppCompatActivity() {
         super.onDestroy()
     }
 
-    // ─── Port helpers ─────────────────────────────────────────────────────────
+    // ─── Port helpers ─────────────────────────────────────────────────────
 
     /** Saves the port field (falling back to the default) and returns it. */
     private fun savePort(): Int {
@@ -384,93 +604,117 @@ class MainActivity : AppCompatActivity() {
         return port
     }
 
-    // ─── Server control ───────────────────────────────────────────────────────
+    // ─── Server control ───────────────────────────────────────────────────
 
     private fun toggleServer() {
         val svc = service
         if (svc == null) return
 
         when (svc.state) {
-            is ServerState.Idle, is ServerState.Error -> {
-                if (!hasRequiredPermissions(this)) {
-                    ActivityCompat.requestPermissions(
-                        this, requiredPermissions().toTypedArray(), REQUEST_PERMISSIONS
-                    )
-                    return
-                }
-                // Always arm the key filter for an explicit user server start.
-                AccessibilitySession.arm(this)
-                MpdConfigUi.save(this, binding)
-                val port = savePort()
-                val intent = Intent(this, PulseAudioService::class.java)
-                    .setAction(PulseAudioService.ACTION_START)
-                    .putExtra(PulseAudioService.EXTRA_PORT, port)
-                ContextCompat.startForegroundService(this, intent)
-            }
-            else -> {
-                svc.stopServer()
-            }
+            is ServerState.Idle, is ServerState.Error -> startServerFromUi()
+            else -> svc.stopServer()
         }
+    }
+
+    private fun startServerFromUi() {
+        if (!hasRequiredPermissions(this)) {
+            ActivityCompat.requestPermissions(
+                this, requiredPermissions().toTypedArray(), REQUEST_PERMISSIONS
+            )
+            return
+        }
+        // Always arm the key filter for an explicit user server start.
+        AccessibilitySession.arm(this)
+        MpdConfigUi.save(this, binding)
+        val port = savePort()
+        if (backend == AudioBackend.HTTP) {
+            val source = httpSourceForStart()
+            if (source == null) {
+                showHttpSourceFailure()
+                return
+            }
+            httpProbeJob?.cancel()
+            httpProbeJob = null
+        } else {
+            saveHttpSourceIfValid()
+        }
+        BackendPreferences.save(this, backend)
+        val intent = Intent(this, PulseAudioService::class.java)
+            .setAction(PulseAudioService.ACTION_START)
+            .putExtra(PulseAudioService.EXTRA_PORT, port)
+        ContextCompat.startForegroundService(this, intent)
     }
 
     private fun onStateChanged(state: ServerState) {
         runOnUiThread {
             serverState = state
-            val preferredHost = MpdPreferences.load(this).host
-            val isRunning = state is ServerState.Running ||
-                state is ServerState.Starting ||
-                state is ServerState.ClientConnected
-            // Settings are editable only while the server is stopped; changes
-            // take effect the next time it starts.
-            setSettingsEnabled(!isRunning)
-
-            // Readable across the room: neutral when stopped, primary while
-            // starting, green while running, red on error.
-            binding.tvStatus.setTextColor(
-                when (state) {
-                    is ServerState.Idle -> getColor(R.color.text_primary)
-                    is ServerState.Starting -> getColor(R.color.colorPrimary)
-                    is ServerState.Running,
-                    is ServerState.ClientConnected -> getColor(R.color.status_ok)
-                    is ServerState.Error -> getColor(R.color.colorError)
-                }
-            )
-
-            when (state) {
-                is ServerState.Idle -> {
-                    renderToggleLabel()
-                    binding.tvStatus.text = "Server stopped"
-                    addressDisplay.showLocal()
-                }
-                is ServerState.Starting -> {
-                    renderToggleLabel()
-                    binding.tvStatus.text = "Starting…"
-                    addressDisplay.showPending()
-                }
-                is ServerState.Running -> {
-                    renderToggleLabel()
-                    binding.tvStatus.text = CLIENT_NONE
-                    addressDisplay.show(state.ip, state.port)
-                }
-                is ServerState.ClientConnected -> {
-                    renderToggleLabel()
-                    binding.tvStatus.text = clientStatusText(this, state.ip, state.format)
-                    addressDisplay.show(state.localIp, state.port)
-                    HostNames.resolve(lifecycleScope, state.ip, preferredHost) { host ->
-                        if (serverState == state) {
-                            binding.tvStatus.text = clientStatusText(this, host, state.format)
-                        }
-                    }
-                }
-                is ServerState.Error -> {
-                    renderToggleLabel()
-                    binding.tvStatus.text = "Error: ${state.message}"
-                    addressDisplay.showLocal()
-                }
-            }
-
+            // Settings are editable only while the selected backend is stopped.
+            setSettingsEnabled(!state.isServerActive())
+            binding.tvStatus.setTextColor(statusColor(state))
+            renderState(state)
             if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
                 nowPlaying.update(state)
+            }
+        }
+    }
+
+    // Readable across the room: neutral when stopped, primary while
+    // starting, green while running, red on error.
+    private fun statusColor(state: ServerState): Int = when (state) {
+        is ServerState.Idle -> getColor(R.color.text_primary)
+        is ServerState.Starting -> getColor(R.color.colorPrimary)
+        is ServerState.Running,
+        is ServerState.ClientConnected,
+        is ServerState.Streaming -> getColor(R.color.status_ok)
+        is ServerState.Error -> getColor(R.color.colorError)
+    }
+
+    private fun renderState(state: ServerState) {
+        when (state) {
+            is ServerState.Idle -> {
+                renderToggleLabel()
+                binding.tvStatus.text = "Server stopped"
+                addressDisplay.showLocal()
+            }
+            is ServerState.Starting -> {
+                renderToggleLabel()
+                binding.tvStatus.text = "Starting…"
+                addressDisplay.showPending()
+                if (backend == AudioBackend.HTTP && httpSourceFailed) {
+                    clearHttpSourceFailure(restoreSource = true)
+                }
+            }
+            is ServerState.Running -> {
+                renderToggleLabel()
+                binding.tvStatus.text = CLIENT_NONE
+                addressDisplay.show(state.ip, state.port)
+            }
+            is ServerState.ClientConnected -> {
+                renderToggleLabel()
+                binding.tvStatus.text = clientStatusText(this, state.ip, state.format)
+                addressDisplay.show(state.localIp, state.port)
+                val preferredHost = MpdPreferences.load(this).host
+                HostNames.resolve(lifecycleScope, state.ip, preferredHost) { host ->
+                    if (serverState == state) {
+                        binding.tvStatus.text = clientStatusText(this, host, state.format)
+                    }
+                }
+            }
+            is ServerState.Streaming -> {
+                renderToggleLabel()
+                binding.tvStatus.text = "HTTP stream playing"
+                addressDisplay.showText(state.source.url)
+                if (backend == AudioBackend.HTTP) {
+                    clearHttpSourceFailure(restoreSource = true)
+                }
+            }
+            is ServerState.Error -> {
+                renderToggleLabel()
+                binding.tvStatus.text = "Error: ${state.message}"
+                addressDisplay.showLocal()
+                if (backend == AudioBackend.HTTP) {
+                    showHttpSourceFailure()
+                }
             }
         }
     }
@@ -490,35 +734,32 @@ class MainActivity : AppCompatActivity() {
             focusedSetting.clearFocus()
             binding.btnToggle.requestFocus()
         }
-        binding.etPort.isEnabled = enabled
-        binding.etMpdHost.isEnabled = enabled
-        binding.etMpdOutput.isEnabled = enabled
-        binding.etBuffer.isEnabled = enabled
-        binding.swDarkMode.isEnabled = enabled
-        binding.cbStartAtBoot.isEnabled = enabled
+        applyControlStates()
     }
 
     private fun isSettingsControl(view: Any?): Boolean = when (view) {
+        binding.rbPulseAudio,
+        binding.rbHttp,
+        binding.etHttpHost,
         binding.etPort,
-        binding.etMpdHost,
-        binding.etMpdOutput,
+        binding.etMpd,
         binding.etBuffer,
         binding.swDarkMode,
         binding.cbStartAtBoot -> true
         else -> false
     }
 
-    private fun currentMpdConfigured(): Boolean = MpdPreferences.configFrom(
-        binding.etMpdHost.text?.toString().orEmpty(),
-        binding.etMpdOutput.text?.toString().orEmpty(),
-    ).isConfigured
+    private fun currentMpdConfigured(): Boolean =
+        MpdPreferences.configFrom(binding.etMpd.text?.toString().orEmpty()).isConfigured
 
     private fun renderToggleLabel() {
         binding.btnToggle.text = toggleButtonLabel(
             isServerActive = serverState is ServerState.Starting ||
                 serverState is ServerState.Running ||
-                serverState is ServerState.ClientConnected,
+                serverState is ServerState.ClientConnected ||
+                serverState is ServerState.Streaming,
             mpdConfigured = currentMpdConfigured(),
+            backend = backend,
         )
     }
 
@@ -536,11 +777,18 @@ class MainActivity : AppCompatActivity() {
     }
 }
 
-internal fun toggleButtonLabel(isServerActive: Boolean, mpdConfigured: Boolean): String = when {
-    isServerActive && mpdConfigured -> "Stop Pulse server and disable MPD output"
-    isServerActive -> "Stop Pulse server"
-    mpdConfigured -> "Start Pulse server and enable MPD output"
-    else -> "Start Pulse server"
+internal fun toggleButtonLabel(
+    isServerActive: Boolean,
+    mpdConfigured: Boolean,
+    backend: AudioBackend = AudioBackend.PULSEAUDIO,
+): String = when (backend) {
+    AudioBackend.HTTP -> if (isServerActive) "Stop HTTP stream" else "Start HTTP stream"
+    AudioBackend.PULSEAUDIO -> when {
+        isServerActive && mpdConfigured -> "Stop Pulse server and disable MPD output"
+        isServerActive -> "Stop Pulse server"
+        mpdConfigured -> "Start Pulse server and enable MPD output"
+        else -> "Start Pulse server"
+    }
 }
 
 /**

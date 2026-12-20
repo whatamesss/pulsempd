@@ -20,6 +20,11 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.LifecycleService
 import androidx.lifecycle.lifecycleScope
 import com.whatamesss.pulsempd.R
+import com.whatamesss.pulsempd.audio.HttpStreamPlayer
+import com.whatamesss.pulsempd.audio.MediaHttpStreamPlayer
+import com.whatamesss.pulsempd.mpd.HttpSource
+import com.whatamesss.pulsempd.mpd.HttpSourcePreferences
+import com.whatamesss.pulsempd.mpd.HttpSourceProbe
 import com.whatamesss.pulsempd.mpd.MpdOutputController
 import com.whatamesss.pulsempd.mpd.MpdPlayback
 import com.whatamesss.pulsempd.mpd.MpdPreferences
@@ -51,6 +56,7 @@ sealed class ServerState {
         val port: Int,
         val format: String = "",
     ) : ServerState()
+    data class Streaming(val source: HttpSource)       : ServerState()
     data class Error(val message: String)             : ServerState()
 }
 
@@ -81,7 +87,10 @@ class PulseAudioService : LifecycleService() {
 
     private var serverSocket: ServerSocket? = null
     private var serverJob: Job? = null
+    private var activeBackend: AudioBackend = AudioBackend.PULSEAUDIO
     private var activePort: Int = DEFAULT_PORT
+    private var httpSource: HttpSource? = null
+    private var httpPlayer: HttpStreamPlayer? = null
     // The native protocol multiplexes all streams for a client over one socket.
     // Allow a single client at a time so two devices cannot fight over playback.
     private val activeClient = AtomicReference<Socket?>(null)
@@ -118,6 +127,7 @@ class PulseAudioService : LifecycleService() {
 
     override fun onCreate() {
         super.onCreate()
+        activeBackend = BackendPreferences.load(this)
         // A sticky restart after the process was killed keeps an armed session;
         // recreate the accessibility binding that died with the old process.
         AccessibilitySession.restore(this)
@@ -128,12 +138,16 @@ class PulseAudioService : LifecycleService() {
             this,
             lifecycleScope,
             onFocusLost = { _ ->
-                // Losing focus only disables the MPD output; the PulseAudio
-                // server stays up so the client remains connected.
+                // Losing focus only pauses the local side; the service stays
+                // alive so playback can resume when focus returns.
                 cancelFocusResume()
-                mpdOutput.suppressForFocus()
+                if (activeBackend == AudioBackend.HTTP) {
+                    httpPlayer?.pause()
+                } else {
+                    mpdOutput.suppressForFocus()
+                }
             },
-            onFocusRestored = ::restoreMpdAfterFocus,
+            onFocusRestored = ::onFocusRestored,
             onFocusResumeCancelled = ::cancelFocusResume,
         )
         RemoteKeyDispatcher.register(this)
@@ -207,7 +221,8 @@ class PulseAudioService : LifecycleService() {
     override fun onTaskRemoved(rootIntent: Intent?) {
         val active = state is ServerState.Starting ||
             state is ServerState.Running ||
-            state is ServerState.ClientConnected
+            state is ServerState.ClientConnected ||
+            state is ServerState.Streaming
         if (!(ServerRunState.isWanted(this) || active)) {
             AccessibilitySession.disarm(this)
             stopServerInternal()
@@ -268,16 +283,25 @@ class PulseAudioService : LifecycleService() {
             enterForeground(lastNotificationText)
             return
         }
+        activeBackend = BackendPreferences.load(this)
         activePort = port
         ServerRunState.markStarted(this, port)
         state = ServerState.Starting
 
-        if (!enterForeground("Starting…")) {
+        val startingText = if (activeBackend == AudioBackend.HTTP) "Connecting…" else "Starting…"
+        if (enterForeground(startingText)) {
+            acquireLocks()
+            if (activeBackend == AudioBackend.HTTP) {
+                startHttp()
+            } else {
+                startPulseAudio()
+            }
+        } else {
             ServerRunState.markStopped(this)
-            return
         }
-        acquireLocks()
+    }
 
+    private fun startPulseAudio() {
         serverJob = lifecycleScope.launch(Dispatchers.IO) {
             try {
                 val ss = ServerSocket(activePort)
@@ -317,6 +341,61 @@ class PulseAudioService : LifecycleService() {
                 releaseLocks()
             }
         }
+    }
+
+    private fun startHttp() {
+        val source = HttpSourcePreferences.load(this)
+        updateNotification("Connecting to ${source.display}…")
+        // The HTTP backend consumes MPD's HTTP stream; the PulseAudio tunnel
+        // output configured for the other backend must not be enabled.
+        mpdOutput.disable()
+        serverJob = lifecycleScope.launch {
+            val resolved = withContext(Dispatchers.IO) { HttpSourceProbe.resolve(source) }
+            if (!isActive) return@launch
+            if (resolved == null) {
+                failHttp("HTTP source not reachable")
+                return@launch
+            }
+            httpSource = resolved
+            val player = httpPlayerFactory()
+            httpPlayer = player
+            withContext(Dispatchers.Main) {
+                player.play(
+                    url = resolved.url,
+                    onStarted = { onHttpStarted(resolved) },
+                    onError = { message -> failHttp(message.ifBlank { "HTTP stream failed" }) },
+                )
+            }
+            awaitCancellation()
+        }
+    }
+
+    private fun onHttpStarted(source: HttpSource) {
+        val isCurrent = activeBackend == AudioBackend.HTTP &&
+            serverJob?.isActive == true &&
+            httpSource == source
+        if (isCurrent) {
+            state = ServerState.Streaming(source)
+            updateNotification("Streaming ${source.url}")
+        }
+    }
+
+    private fun failHttp(message: String) {
+        val job = serverJob
+        serverJob = null
+        job?.cancel()
+        stopHttpPlayer()
+        releaseLocks()
+        state = ServerState.Error(message)
+        updateNotification("Error: $message")
+    }
+
+    private fun stopHttpPlayer() {
+        val player = httpPlayer
+        httpPlayer = null
+        httpSource = null
+        runCatching { player?.stopAndRelease() }
+            .onFailure { Log.w(TAG, "HTTP player release failed", it) }
     }
 
     private suspend fun CoroutineScope.acceptClients(ss: ServerSocket) {
@@ -403,6 +482,7 @@ class PulseAudioService : LifecycleService() {
         val job = serverJob
         serverJob = null
         job?.cancel()
+        stopHttpPlayer()
 
         // Close the sockets first so the client handler reaches its cleanup and
         // silences AudioTrack immediately. MPD shutdown can take a socket
@@ -420,6 +500,15 @@ class PulseAudioService : LifecycleService() {
         state = ServerState.Idle
         stopForeground(STOP_FOREGROUND_REMOVE)
         if (stopService) stopSelf()
+    }
+
+    private fun onFocusRestored(resume: Boolean) {
+        if (activeBackend == AudioBackend.HTTP) {
+            if (resume) httpPlayer?.resume()
+            mediaSession.onFocusResumeCompleted()
+        } else {
+            restoreMpdAfterFocus(resume)
+        }
     }
 
     /**
@@ -549,9 +638,9 @@ class PulseAudioService : LifecycleService() {
         val mgr = getSystemService(NotificationManager::class.java)
         val ch  = NotificationChannel(
             NOTIF_CHANNEL,
-            "PulseAudio Server",
+            "PulseMPD",
             NotificationManager.IMPORTANCE_LOW
-        ).apply { description = "PulseAudio server foreground service" }
+        ).apply { description = "PulseMPD audio playback foreground service" }
         mgr.createNotificationChannel(ch)
     }
 
@@ -562,7 +651,9 @@ class PulseAudioService : LifecycleService() {
             PendingIntent.FLAG_IMMUTABLE
         )
         val builder = Notification.Builder(this, NOTIF_CHANNEL)
-            .setContentTitle("PulseAudio Server")
+            .setContentTitle(
+                if (activeBackend == AudioBackend.HTTP) "HTTP Audio Stream" else "PulseAudio Server"
+            )
             .setContentText(text)
             .setSmallIcon(android.R.drawable.ic_btn_speak_now)
             .setContentIntent(pi)
@@ -603,5 +694,12 @@ class PulseAudioService : LifecycleService() {
         const val ACTION_START = "com.whatamesss.pulsempd.START"
         const val ACTION_STOP  = "com.whatamesss.pulsempd.STOP"
         const val EXTRA_PORT   = "com.whatamesss.pulsempd.EXTRA_PORT"
+
+        @Volatile
+        internal var httpPlayerFactory: () -> HttpStreamPlayer = { MediaHttpStreamPlayer() }
+
+        internal fun resetHttpPlayerFactoryForTests() {
+            httpPlayerFactory = { MediaHttpStreamPlayer() }
+        }
     }
 }

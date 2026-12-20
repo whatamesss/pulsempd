@@ -1,8 +1,32 @@
-# PulseMPD for Android 1.1.1
+# PulseMPD for Android 1.1.3
 
-Launcher icon rework and follow-up fixes.
+Selectable PulseAudio or HTTP stream backend and compact settings.
 
 ## New
+
+- **Selectable audio backend** — choose **PulseAudio** (the built-in local
+  PulseAudio server) or **HTTP** (play an MPD `httpd` stream directly with
+  Android's `MediaPlayer` and platform codecs). The choice is saved for sticky
+  restarts, boot starts, and app updates; existing installs default to
+  PulseAudio.
+- **HTTP stream mode** — the HTTP host field sits beside the **HTTP** radio,
+  defaults to `mpd:8000`, and is greyed while PulseAudio is selected. FLAC is
+  decoded natively on Android 8+; other formats use platform codecs. If the
+  source cannot be reached or the stream fails, the field clears and shows
+  `set host:port` in amber. Plain LAN HTTP is enabled in the manifest.
+- **Combined MPD field** — one **MPD server:output name** field stores
+  `host[:port]:output` (for example `mpd:hisense` or
+  `mpd:6601:hisense`), replacing the separate MPD server and output rows.
+- **Local port** — **Port** is now **Local port** and stays visible but
+  disabled in HTTP mode.
+- **Compact settings row** — **Audio buffer (ms)**, **Dark**, and **Start at
+  boot** share one horizontal row that fits portrait, landscape, and TV
+  layouts.
+- **Settings lock** — backend radios, HTTP host, Local port, MPD field,
+  buffer, and toggles are locked and skipped by the D-pad while the selected
+  backend is active, and editable while it is stopped.
+
+## From 1.1.1
 
 - **New launcher icon** — replaces the microphone with a speaker face and
   sound waves, matching the playback-only app. The artwork is still being
@@ -83,5 +107,5 @@ Launcher icon rework and follow-up fixes.
 
 ## Install
 
-Download `pulsempd-1.1.1-release.apk` and sideload it. The app requires
+Download `pulsempd-1.1.3-release.apk` and sideload it. The app requires
 Android 8.0 (API 26) or later.

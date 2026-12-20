@@ -1,0 +1,355 @@
+package com.whatamesss.pulsempd.ui
+
+import android.content.Context
+import android.os.Looper
+import android.view.KeyEvent
+import android.view.View
+import android.widget.Button
+import android.widget.EditText
+import android.widget.LinearLayout
+import android.widget.RadioButton
+import android.widget.TextView
+import androidx.core.content.ContextCompat
+import androidx.test.core.app.ApplicationProvider
+import com.whatamesss.pulsempd.R
+import com.whatamesss.pulsempd.mpd.HttpSource
+import com.whatamesss.pulsempd.mpd.HttpSourcePreferences
+import com.whatamesss.pulsempd.mpd.HttpSourceProbe
+import com.whatamesss.pulsempd.mpd.MpdPreferences
+import com.whatamesss.pulsempd.service.AccessibilitySession
+import com.whatamesss.pulsempd.service.AudioBackend
+import com.whatamesss.pulsempd.service.BackendPreferences
+import com.whatamesss.pulsempd.service.PulseAudioService
+import com.whatamesss.pulsempd.service.RemoteKeyDispatcher
+import com.whatamesss.pulsempd.service.ServerState
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+
+@RunWith(RobolectricTestRunner::class)
+class HttpBackendUiTest {
+
+    private val context: Context get() = ApplicationProvider.getApplicationContext()
+
+    @Before
+    fun resetState() {
+        context.getSharedPreferences("pulsempd_prefs", Context.MODE_PRIVATE)
+            .edit()
+            .clear()
+            .commit()
+        AppearancePreferences.setDark(context, false)
+        MpdPreferences.save(context, MpdPreferences.Config("", MpdPreferences.DEFAULT_PORT, ""))
+        MpdPreferences.markDefaultsApplied(context)
+        BackendPreferences.save(context, AudioBackend.PULSEAUDIO)
+        HttpSourceProbe.resolver = { it }
+    }
+
+    @After
+    fun resetHooks() {
+        RemoteKeyDispatcher.resetForTests()
+        AccessibilitySession.resetForTests()
+        HttpSourceProbe.resetForTests()
+        PulseAudioService.resetHttpPlayerFactoryForTests()
+    }
+
+    @Test
+    fun pulseAudioIsDefaultAndHttpHostIsDisabledBesideItsRadio() {
+        val activity = launch()
+
+        val pulse = activity.view<RadioButton>(R.id.rbPulseAudio)
+        val http = activity.view<RadioButton>(R.id.rbHttp)
+        val host = activity.view<EditText>(R.id.etHttpHost)
+
+        assertTrue(pulse.isChecked)
+        assertFalse(http.isChecked)
+        assertTrue(pulse.isEnabled && pulse.isFocusable)
+        assertTrue(http.isEnabled && http.isFocusable)
+        assertEquals(View.VISIBLE, host.visibility)
+        assertEquals("mpd:8000", host.text.toString())
+        assertFalse(host.isEnabled)
+        assertFalse(host.isFocusable)
+        assertEquals("PULSEAUDIO STATUS", activity.view<TextView>(R.id.tvStatusLabel).text.toString())
+        assertEquals("Start Pulse server", activity.view<Button>(R.id.btnToggle).text.toString())
+        assertEquals("Local port", activity.view<TextView>(R.id.tvPortLabel).text.toString())
+        assertTrue(activity.view<EditText>(R.id.etPort).isEnabled)
+        assertTrue(activity.view<EditText>(R.id.etMpd).isEnabled)
+        assertEquals(
+            "MPD server:output name",
+            (activity.view<View>(R.id.layoutMpd) as android.view.ViewGroup)
+                .getChildAt(0).let { (it as TextView).text.toString() }
+        )
+    }
+
+    @Test
+    fun selectingHttpPersistsAndEnablesOnlyTheRelevantSettings() {
+        val activity = launch()
+        val pulse = activity.view<RadioButton>(R.id.rbPulseAudio)
+        val http = activity.view<RadioButton>(R.id.rbHttp)
+        val host = activity.view<EditText>(R.id.etHttpHost)
+        val port = activity.view<EditText>(R.id.etPort)
+        val portRow = activity.view<View>(R.id.layoutPort)
+
+        http.performClick()
+        idleMain()
+
+        assertEquals(AudioBackend.HTTP, BackendPreferences.load(context))
+        assertTrue(http.isChecked)
+        assertFalse(pulse.isChecked)
+        assertTrue(host.isEnabled && host.isFocusable)
+        assertFalse(port.isEnabled)
+        assertFalse(port.isFocusable)
+        assertEquals(0.45f, portRow.alpha)
+        assertEquals("HTTP STREAM STATUS", activity.view<TextView>(R.id.tvStatusLabel).text.toString())
+        assertEquals("Start HTTP stream", activity.view<Button>(R.id.btnToggle).text.toString())
+
+        // Tapping the selected radio again must not leave both radios unchecked.
+        http.performClick()
+        idleMain()
+        assertTrue(http.isChecked)
+        assertFalse(pulse.isChecked)
+        assertEquals(AudioBackend.HTTP, BackendPreferences.load(context))
+
+        pulse.performClick()
+        idleMain()
+        assertEquals(AudioBackend.PULSEAUDIO, BackendPreferences.load(context))
+        assertTrue(pulse.isChecked)
+        assertFalse(http.isChecked)
+        assertFalse(host.isEnabled)
+        assertTrue(port.isEnabled)
+        assertEquals(1f, portRow.alpha)
+    }
+
+    @Test
+    fun failedHttpProbeShowsSetHostPortInAmberUntilEdited() {
+        BackendPreferences.save(context, AudioBackend.HTTP)
+        HttpSourceProbe.resolver = { null }
+        val activity = launch()
+        val host = activity.view<EditText>(R.id.etHttpHost)
+
+        awaitMain { host.text.isNullOrEmpty() }
+
+        assertEquals("set host:port", host.hint.toString())
+        assertEquals(
+            ContextCompat.getColor(context, R.color.source_error),
+            host.currentHintTextColor
+        )
+        assertNotEquals(ContextCompat.getColor(context, R.color.text_secondary), host.currentHintTextColor)
+        assertTrue(host.isEnabled && host.isFocusable)
+        assertEquals("Start HTTP stream", activity.view<Button>(R.id.btnToggle).text.toString())
+
+        host.setText("mpd.home.arpa:8123")
+        idleMain()
+
+        assertEquals("host:port", host.hint.toString())
+        assertEquals(
+            ContextCompat.getColor(context, R.color.text_secondary),
+            host.currentHintTextColor
+        )
+    }
+
+    @Test
+    fun streamErrorsAlsoShowFailureHint() {
+        BackendPreferences.save(context, AudioBackend.HTTP)
+        val activity = launch()
+        val host = activity.view<EditText>(R.id.etHttpHost)
+
+        invokeOnStateChanged(activity, ServerState.Error("HTTP stream failed"))
+        idleMain()
+
+        assertTrue(host.text.isNullOrEmpty())
+        assertEquals("set host:port", host.hint.toString())
+        assertEquals(
+            ContextCompat.getColor(context, R.color.source_error),
+            host.currentHintTextColor
+        )
+        assertEquals(
+            "Error: HTTP stream failed",
+            activity.view<TextView>(R.id.tvStatus).text.toString()
+        )
+    }
+
+    @Test
+    fun streamingLocksSettingsAndMovesFocusToStopButton() {
+        BackendPreferences.save(context, AudioBackend.HTTP)
+        val activity = launch()
+        val host = activity.view<EditText>(R.id.etHttpHost)
+        val pulse = activity.view<RadioButton>(R.id.rbPulseAudio)
+        val http = activity.view<RadioButton>(R.id.rbHttp)
+        val port = activity.view<EditText>(R.id.etPort)
+        val mpd = activity.view<EditText>(R.id.etMpd)
+        val buffer = activity.view<EditText>(R.id.etBuffer)
+        val dark = activity.view<View>(R.id.swDarkMode)
+        val boot = activity.view<View>(R.id.cbStartAtBoot)
+        val toggle = activity.view<Button>(R.id.btnToggle)
+
+        host.requestFocus()
+        idleMain()
+        assertTrue(host.isFocused)
+
+        invokeOnStateChanged(activity, ServerState.Streaming(HttpSource("mpd", 8000)))
+        idleMain()
+
+        assertEquals("HTTP stream playing", activity.view<TextView>(R.id.tvStatus).text.toString())
+        assertEquals("http://mpd:8000", activity.view<TextView>(R.id.tvAddress).text.toString())
+        assertEquals("Stop HTTP stream", toggle.text.toString())
+        assertTrue(toggle.isFocused)
+
+        listOf(pulse, http, host, port, mpd, buffer, dark, boot).forEach { view ->
+            assertFalse("${view.id} should be disabled", view.isEnabled)
+            assertFalse("${view.id} should not be focusable", view.isFocusable)
+        }
+        val found = toggle.focusSearch(View.FOCUS_DOWN) ?: toggle.focusSearch(View.FOCUS_UP)
+        assertFalse(found === host || found === port || found === mpd || found === buffer)
+
+        invokeOnStateChanged(activity, ServerState.Idle)
+        idleMain()
+
+        assertTrue(pulse.isEnabled && pulse.isFocusable)
+        assertTrue(http.isEnabled && http.isFocusable)
+        assertTrue(host.isEnabled && host.isFocusable)
+        assertFalse(port.isEnabled)
+        assertTrue(mpd.isEnabled && mpd.isFocusable)
+        assertTrue(buffer.isEnabled && buffer.isFocusable)
+        assertTrue(dark.isEnabled && dark.isFocusable)
+        assertTrue(boot.isEnabled && boot.isFocusable)
+        assertEquals("Start HTTP stream", toggle.text.toString())
+    }
+
+    @Test
+    fun dpadSelectsBackendAndSkipsTheDisabledHttpHostInPulseMode() {
+        val activity = launch()
+        val pulse = activity.view<RadioButton>(R.id.rbPulseAudio)
+        val http = activity.view<RadioButton>(R.id.rbHttp)
+        val host = activity.view<EditText>(R.id.etHttpHost)
+        val port = activity.view<EditText>(R.id.etPort)
+        val mpd = activity.view<EditText>(R.id.etMpd)
+
+        assertEquals(R.id.rbHttp, pulse.nextFocusDownId)
+        assertEquals(R.id.etPort, http.nextFocusDownId)
+        assertEquals(View.NO_ID, http.nextFocusRightId)
+        assertEquals(R.id.etMpd, host.nextFocusDownId)
+        assertEquals(R.id.etMpd, port.nextFocusDownId)
+        assertEquals(R.id.etPort, mpd.nextFocusUpId)
+
+        http.requestFocus()
+        idleMain()
+        dispatchCenter(activity)
+        awaitMain { http.isChecked }
+
+        assertEquals(AudioBackend.HTTP, BackendPreferences.load(context))
+        assertEquals(R.id.etMpd, http.nextFocusDownId)
+        assertEquals(R.id.etHttpHost, http.nextFocusRightId)
+        assertEquals(R.id.etHttpHost, mpd.nextFocusUpId)
+        assertEquals(R.id.rbPulseAudio, host.nextFocusUpId)
+
+        // A second center press on the selected radio keeps it selected.
+        dispatchCenter(activity)
+        idleMain()
+        assertTrue(http.isChecked)
+        assertFalse(pulse.isChecked)
+
+        pulse.requestFocus()
+        idleMain()
+        dispatchCenter(activity)
+        awaitMain { pulse.isChecked }
+        assertEquals(AudioBackend.PULSEAUDIO, BackendPreferences.load(context))
+    }
+
+    @Test
+    fun httpSelectionSurvivesActivityRecreation() {
+        val firstController = Robolectric.buildActivity(MainActivity::class.java).setup()
+        firstController.get().view<RadioButton>(R.id.rbHttp).performClick()
+        awaitMain { firstController.get().view<RadioButton>(R.id.rbHttp).isChecked }
+        firstController.pause().stop().destroy()
+
+        val second = launch()
+
+        assertEquals(AudioBackend.HTTP, BackendPreferences.load(context))
+        assertTrue(second.view<RadioButton>(R.id.rbHttp).isChecked)
+        assertTrue(second.view<EditText>(R.id.etHttpHost).isEnabled)
+        assertFalse(second.view<EditText>(R.id.etPort).isEnabled)
+    }
+
+    @Test
+    fun onPauseSavesCombinedMpdFieldAndHttpSource() {
+        BackendPreferences.save(context, AudioBackend.HTTP)
+        var controller = Robolectric.buildActivity(MainActivity::class.java).setup()
+        val activity = controller.get()
+        idleMain()
+
+        activity.view<EditText>(R.id.etHttpHost).setText("http://other:9000/stream")
+        activity.view<EditText>(R.id.etMpd).setText("mpd:6601:hisense")
+        controller.pause()
+        idleMain()
+
+        assertEquals(HttpSource("other", 9000), HttpSourcePreferences.load(context))
+        val mpd = MpdPreferences.load(context)
+        assertEquals("mpd", mpd.host)
+        assertEquals(6601, mpd.port)
+        assertEquals("hisense", mpd.outputName)
+    }
+
+    @Test
+    fun compactRowHoldsBufferAndBothTogglesHorizontally() {
+        val activity = launch()
+        val row = activity.view<LinearLayout>(R.id.layoutBuffer)
+
+        assertEquals(LinearLayout.HORIZONTAL, row.orientation)
+        assertEquals(4, row.childCount)
+        assertTrue(activity.view<View>(R.id.etBuffer).parent === row)
+        assertTrue(activity.view<View>(R.id.swDarkMode).parent === row)
+        assertTrue(activity.view<View>(R.id.cbStartAtBoot).parent === row)
+        assertEquals("Audio buffer (ms)", (row.getChildAt(0) as TextView).text.toString())
+        assertEquals("Dark", activity.view<TextView>(R.id.swDarkMode).text.toString())
+        assertEquals("Start at boot", activity.view<TextView>(R.id.cbStartAtBoot).text.toString())
+    }
+
+    private fun launch(): MainActivity {
+        val activity = Robolectric.buildActivity(MainActivity::class.java).setup().get()
+        idleMain()
+        return activity
+    }
+
+    private fun dispatchCenter(activity: MainActivity) {
+        activity.dispatchKeyEvent(
+            KeyEvent(40_000, 40_000, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_CENTER, 0)
+        )
+        activity.dispatchKeyEvent(
+            KeyEvent(40_000, 40_050, KeyEvent.ACTION_UP, KeyEvent.KEYCODE_DPAD_CENTER, 0)
+        )
+    }
+
+    private fun invokeOnStateChanged(activity: MainActivity, state: ServerState) {
+        val method = MainActivity::class.java.getDeclaredMethod(
+            "onStateChanged",
+            ServerState::class.java
+        )
+        method.isAccessible = true
+        method.invoke(activity, state)
+    }
+
+    private fun idleMain() {
+        shadowOf(Looper.getMainLooper()).idle()
+    }
+
+    private fun awaitMain(timeoutMs: Long = 3_000, condition: () -> Boolean) {
+        val deadline = System.currentTimeMillis() + timeoutMs
+        while (System.currentTimeMillis() < deadline) {
+            idleMain()
+            if (condition()) return
+            Thread.sleep(10)
+        }
+        idleMain()
+        assertTrue("UI condition was not met", condition())
+    }
+
+    private inline fun <reified T : View> MainActivity.view(id: Int): T = findViewById(id)
+}

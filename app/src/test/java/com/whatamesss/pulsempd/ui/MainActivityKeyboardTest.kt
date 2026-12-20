@@ -10,7 +10,10 @@ import android.widget.EditText
 import androidx.test.core.app.ApplicationProvider
 import com.whatamesss.pulsempd.R
 import com.whatamesss.pulsempd.mpd.MpdPreferences
+import com.whatamesss.pulsempd.mpd.HttpSourceProbe
 import com.whatamesss.pulsempd.service.AccessibilitySession
+import com.whatamesss.pulsempd.service.AudioBackend
+import com.whatamesss.pulsempd.service.BackendPreferences
 import com.whatamesss.pulsempd.service.PulseAudioService
 import com.whatamesss.pulsempd.service.RemoteKeyDispatcher
 import com.whatamesss.pulsempd.service.ServerState
@@ -31,14 +34,17 @@ class MainActivityKeyboardTest {
     fun resetRemoteDispatcher() {
         RemoteKeyDispatcher.resetForTests()
         AccessibilitySession.resetForTests()
+        HttpSourceProbe.resetForTests()
     }
 
     @Before
     fun useLightMode() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         AppearancePreferences.setDark(context, false)
+        BackendPreferences.save(context, AudioBackend.PULSEAUDIO)
         MpdPreferences.save(context, MpdPreferences.Config("", MpdPreferences.DEFAULT_PORT, ""))
         MpdPreferences.markDefaultsApplied(context)
+        HttpSourceProbe.resolver = { it }
     }
 
     @Test

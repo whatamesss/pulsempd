@@ -15,6 +15,7 @@
     <color name="colorSurface">#FFFFFF</color>
     <color name="colorError">#B00020</color>
     <!-- Status text while the server is running or a client is connected. -->
+    <color name="source_error">#B26A00</color>
     <color name="status_ok">#2E7D32</color>
 
     <!-- Brushed aluminum buttons: metal look in both light and dark. -->

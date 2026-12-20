@@ -51,7 +51,27 @@ object MpdPreferences {
     private fun prefs(context: Context) =
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
-    /** Parses a `host` or `host:port` field value; defaults to [DEFAULT_PORT]. */
+    /**
+     * Parses the combined `host[:port]:output` field. The final colon always
+     * separates the output name; the part on its left is `host[:port]`.
+     * For example `mpd:hisense` is host `mpd`, default port, output `hisense`,
+     * and `mpd:6601:hisense` adds the custom MPD port.
+     */
+    fun configFrom(combined: String): Config {
+        val raw = combined.trim()
+        val lastColon = raw.lastIndexOf(':')
+        return when {
+            raw.isEmpty() -> Config("", DEFAULT_PORT, "")
+            lastColon < 0 -> Config(raw, DEFAULT_PORT, "")
+            lastColon == 0 -> Config("", DEFAULT_PORT, raw.substring(1).trim())
+            else -> configFrom(
+                raw.substring(0, lastColon).trim(),
+                raw.substring(lastColon + 1).trim(),
+            )
+        }
+    }
+
+    /** Parses a `host` or `host:port` server part with a separate output name. */
     fun configFrom(server: String, outputName: String): Config {
         val raw = server.trim()
         val separator = raw.lastIndexOf(':')
@@ -61,9 +81,29 @@ object MpdPreferences {
             null
         }
         return Config(
-            host = if (port != null) raw.substring(0, separator) else raw,
+            host = if (port != null) raw.substring(0, separator).trim() else raw,
             port = port ?: DEFAULT_PORT,
             outputName = outputName.trim(),
         )
+    }
+
+    /**
+     * Formats [config] for the combined main-screen field. A custom port is
+     * only written when it differs from the default, so the common case stays
+     * `mpd:hisense`.
+     */
+    fun combinedField(config: Config): String {
+        val host = config.host.trim()
+        val outputName = config.outputName.trim()
+        if (host.isEmpty()) {
+            return if (outputName.isEmpty()) "" else ":$outputName"
+        }
+        val server = if (config.port == DEFAULT_PORT) host else "$host:${config.port}"
+        return when {
+            outputName.isNotEmpty() -> "$server:$outputName"
+            // Preserve a non-default port even when MPD output is empty.
+            config.port != DEFAULT_PORT -> "$server:"
+            else -> host
+        }
     }
 }

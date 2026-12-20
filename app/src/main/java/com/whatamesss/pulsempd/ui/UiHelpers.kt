@@ -74,4 +74,5 @@ internal fun installBackBehavior(
 internal fun ServerState.isServerActive(): Boolean =
     this is ServerState.Starting ||
         this is ServerState.Running ||
-        this is ServerState.ClientConnected
+        this is ServerState.ClientConnected ||
+        this is ServerState.Streaming

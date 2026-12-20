@@ -48,4 +48,10 @@ class LocalAddressDisplay(
         token++
         text.text = "…"
     }
+
+    /** Shows a fixed address such as the active HTTP stream URL. */
+    fun showText(value: String) {
+        token++
+        text.text = value
+    }
 }
