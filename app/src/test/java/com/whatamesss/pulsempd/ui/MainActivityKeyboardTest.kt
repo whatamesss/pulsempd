@@ -1,5 +1,7 @@
 package com.whatamesss.pulsempd.ui
 
+import android.Manifest
+import android.app.Application
 import android.content.Context
 import android.os.Looper
 import android.view.KeyEvent
@@ -132,7 +134,41 @@ class MainActivityKeyboardTest {
 
         assertFalse(field.isEnabled)
         assertFalse(field.isFocused)
+        assertTrue(activity.view<Button>(R.id.btnToggle).isFocused)
         assertShortcutPress(activity, KeyEvent.KEYCODE_P, activity.view<Button>(R.id.btnPrev))
+    }
+
+    @Test
+    fun spaceBarKeepsStartStopFocusedAcrossStopAndRestart() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        shadowOf(app).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
+        val activity = Robolectric.buildActivity(MainActivity::class.java).setup().get()
+        val service = Robolectric.buildService(PulseAudioService::class.java).create().get()
+        setPrivateField(service, "state", ServerState.Running(4713, "127.0.0.1"))
+        setPrivateField(activity, "service", service)
+        val field = activity.view<EditText>(R.id.etPort)
+        val toggle = activity.view<Button>(R.id.btnToggle)
+        invokeOnStateChanged(activity, ServerState.Running(4713, "127.0.0.1"))
+        idleMain()
+
+        assertFalse(field.isEnabled)
+        assertTrue(toggle.isFocused)
+
+        sendSpace(activity)
+        assertTrue(service.state is ServerState.Idle)
+        invokeOnStateChanged(activity, ServerState.Idle)
+        idleMain()
+        assertTrue(field.isEnabled)
+        assertFalse(field.isFocused)
+        assertTrue(toggle.isFocused)
+        assertTrue(hasRequiredPermissions(activity))
+
+        sendSpace(activity)
+        assertTrue(shadowOf(app).allStartedServices.any {
+            it.action == PulseAudioService.ACTION_START
+        })
+        assertFalse(field.isFocused)
+        assertTrue(toggle.isFocused)
     }
 
     private fun assertShortcutPress(
@@ -154,6 +190,16 @@ class MainActivityKeyboardTest {
         assertTrue(activity.dispatchKeyEvent(up))
         idleMain()
         assertFalse(button.isPressed)
+    }
+
+    private fun sendSpace(activity: MainActivity) {
+        activity.dispatchKeyEvent(
+            KeyEvent(33_000, 33_000, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SPACE, 0)
+        )
+        activity.dispatchKeyEvent(
+            KeyEvent(33_000, 33_050, KeyEvent.ACTION_UP, KeyEvent.KEYCODE_SPACE, 0)
+        )
+        idleMain()
     }
 
     private fun invokeOnStateChanged(activity: MainActivity, state: ServerState) {

@@ -283,6 +283,11 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun handleServerShortcut(event: KeyEvent) {
+        // Keep the selection on Start/Stop. In particular, a field that was
+        // disabled while the server ran can still hold focus on some devices;
+        // leaving it focused would make the next Space press go to the field
+        // instead of toggling the server again.
+        binding.btnToggle.requestFocus()
         when (event.action) {
             KeyEvent.ACTION_DOWN -> if (event.repeatCount == 0) {
                 mediaKeysDown.add(event.keyCode)
@@ -472,12 +477,18 @@ class MainActivity : AppCompatActivity() {
 
     private fun setSettingsEnabled(enabled: Boolean) {
         val focused = currentFocus ?: binding.root.findFocus()
+        val focusedSetting = focused?.takeIf(::isSettingsControl)
         if (!enabled) {
             clearTextFocus()
-            if (focused === binding.swDarkMode || focused === binding.cbStartAtBoot) {
-                focused.clearFocus()
+            if (focused == null || focusedSetting != null) {
+                focusedSetting?.clearFocus()
                 binding.btnToggle.requestFocus()
             }
+        } else if (focusedSetting != null && !focusedSetting.isEnabled) {
+            // Some devices keep focus on a disabled EditText. Do not let it
+            // become an active text field again when the server stops.
+            focusedSetting.clearFocus()
+            binding.btnToggle.requestFocus()
         }
         binding.etPort.isEnabled = enabled
         binding.etMpdHost.isEnabled = enabled
@@ -485,6 +496,16 @@ class MainActivity : AppCompatActivity() {
         binding.etBuffer.isEnabled = enabled
         binding.swDarkMode.isEnabled = enabled
         binding.cbStartAtBoot.isEnabled = enabled
+    }
+
+    private fun isSettingsControl(view: Any?): Boolean = when (view) {
+        binding.etPort,
+        binding.etMpdHost,
+        binding.etMpdOutput,
+        binding.etBuffer,
+        binding.swDarkMode,
+        binding.cbStartAtBoot -> true
+        else -> false
     }
 
     private fun currentMpdConfigured(): Boolean = MpdPreferences.configFrom(
