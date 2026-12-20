@@ -14,4 +14,8 @@
     <color name="colorBackground">#F5F5F5</color>
     <color name="colorSurface">#FFFFFF</color>
     <color name="colorError">#B00020</color>
+    <!-- TV remote focus ring; follows colorPrimary in light and dark mode. -->
+    <color name="focus_ring">@color/colorPrimary</color>
+    <!-- Status text while the server is running or a client is connected. -->
+    <color name="status_ok">#2E7D32</color>
 </resources>

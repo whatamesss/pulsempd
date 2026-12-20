@@ -9,7 +9,10 @@
 <androidx.constraintlayout.widget.ConstraintLayout
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:padding="16dp"
+    android:paddingStart="@dimen/activity_padding_horizontal"
+    android:paddingEnd="@dimen/activity_padding_horizontal"
+    android:paddingTop="@dimen/activity_padding_vertical"
+    android:paddingBottom="@dimen/activity_padding_vertical"
     android:background="@color/background">
 
     <!-- Portrait stacks the title, controls, and settings so the narrow
@@ -112,6 +115,7 @@
         android:gravity="center_vertical"
         android:layout_marginTop="8dp"
         android:visibility="gone"
+        android:animateLayoutChanges="true"
         app:layout_constraintTop_toBottomOf="@id/cardStatus"
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintEnd_toEndOf="parent">
@@ -160,7 +164,7 @@
             <Button
                 android:id="@+id/btnPlayback"
                 android:layout_width="match_parent"
-                android:layout_height="84dp"
+                android:layout_height="@dimen/transport_primary_height"
                 android:layout_marginBottom="8dp"
                 android:text="MPD control\nPlay / Stop"
                 android:maxLines="2"
@@ -171,11 +175,13 @@
                 android:textSize="24sp"
                 android:nextFocusDown="@id/btnNext"
                 style="@style/Widget.Material3.Button"
-                app:cornerRadius="6dp" />
+                app:cornerRadius="6dp"
+                app:strokeColor="@color/focus_stroke"
+                app:strokeWidth="@dimen/focus_stroke_width" />
 
             <androidx.constraintlayout.widget.ConstraintLayout
                 android:layout_width="match_parent"
-                android:layout_height="56dp">
+                android:layout_height="@dimen/transport_row_height">
 
                 <Button
                     android:id="@+id/btnPrev"
@@ -189,6 +195,8 @@
                     android:nextFocusRight="@id/btnNext"
                     style="@style/Widget.Material3.Button"
                     app:cornerRadius="6dp"
+                    app:strokeColor="@color/focus_stroke"
+                    app:strokeWidth="@dimen/focus_stroke_width"
                     app:layout_constraintHorizontal_weight="1"
                     app:layout_constraintTop_toTopOf="parent"
                     app:layout_constraintBottom_toBottomOf="parent"
@@ -207,6 +215,8 @@
                     android:nextFocusLeft="@id/btnPrev"
                     style="@style/Widget.Material3.Button"
                     app:cornerRadius="6dp"
+                    app:strokeColor="@color/focus_stroke"
+                    app:strokeWidth="@dimen/focus_stroke_width"
                     app:layout_constraintHorizontal_weight="1"
                     app:layout_constraintTop_toTopOf="parent"
                     app:layout_constraintBottom_toBottomOf="parent"
@@ -221,7 +231,7 @@
             android:id="@+id/btnToggle"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:minHeight="52dp"
+            android:minHeight="@dimen/server_button_min_height"
             android:paddingTop="10dp"
             android:paddingBottom="10dp"
             android:layout_marginTop="12dp"
@@ -231,7 +241,9 @@
             android:textSize="18sp"
             android:focusedByDefault="true"
             android:nextFocusUp="@id/btnNext"
-            style="@style/Widget.Material3.Button" />
+            style="@style/Widget.Material3.Button"
+            app:strokeColor="@color/focus_stroke"
+            app:strokeWidth="@dimen/focus_stroke_width" />
 
         <LinearLayout
             android:id="@+id/layoutSettings"

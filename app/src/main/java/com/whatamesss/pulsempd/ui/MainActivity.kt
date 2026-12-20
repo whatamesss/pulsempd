@@ -308,6 +308,18 @@ class MainActivity : AppCompatActivity() {
             binding.etMpdOutput.isEnabled = !isRunning
             binding.etBuffer.isEnabled = !isRunning
 
+            // Readable across the room: neutral when stopped, primary while
+            // starting, green while running, red on error.
+            binding.tvStatus.setTextColor(
+                when (state) {
+                    is ServerState.Idle -> getColor(R.color.text_primary)
+                    is ServerState.Starting -> getColor(R.color.colorPrimary)
+                    is ServerState.Running,
+                    is ServerState.ClientConnected -> getColor(R.color.status_ok)
+                    is ServerState.Error -> getColor(R.color.colorError)
+                }
+            )
+
             when (state) {
                 is ServerState.Idle -> {
                     binding.btnToggle.text = "Start Server"
