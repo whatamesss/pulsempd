@@ -79,6 +79,7 @@ class HttpBackendUiTest {
         assertFalse(host.isEnabled)
         assertFalse(host.isFocusable)
         assertEquals("PULSEAUDIO STATUS", activity.view<TextView>(R.id.tvStatusLabel).text.toString())
+        assertEquals("LOCAL ADDRESS", activity.view<TextView>(R.id.tvAddressLabel).text.toString())
         assertEquals("Start Pulse server", activity.view<Button>(R.id.btnToggle).text.toString())
         assertEquals("Local port", activity.view<TextView>(R.id.tvPortLabel).text.toString())
         val pulseRow = activity.view<View>(R.id.layoutPulseRow)
@@ -115,6 +116,7 @@ class HttpBackendUiTest {
         assertFalse(port.isFocusable)
         assertEquals(0.45f, portRow.alpha)
         assertEquals("HTTP STREAM STATUS", activity.view<TextView>(R.id.tvStatusLabel).text.toString())
+        assertEquals("REMOTE ADDRESS", activity.view<TextView>(R.id.tvAddressLabel).text.toString())
         assertEquals("Start HTTP stream", activity.view<Button>(R.id.btnToggle).text.toString())
 
         // Tapping the selected radio again must not leave both radios unchecked.
@@ -132,6 +134,7 @@ class HttpBackendUiTest {
         assertFalse(host.isEnabled)
         assertTrue(port.isEnabled)
         assertEquals(1f, portRow.alpha)
+        assertEquals("LOCAL ADDRESS", activity.view<TextView>(R.id.tvAddressLabel).text.toString())
     }
 
     @Test
@@ -163,10 +166,11 @@ class HttpBackendUiTest {
     }
 
     @Test
-    fun streamingStatusShowsMpdServerAndAudioFormat() {
+    fun streamingStatusShowsPlayingAndAudioFormat() {
         BackendPreferences.save(context, AudioBackend.HTTP)
         HttpSourcePreferences.save(context, HttpSource("mpd", 8000))
         FakeMpdServer().use { mpd ->
+            mpd.audio = "44100:16:2"
             MpdPreferences.save(
                 context,
                 MpdPreferences.Config("127.0.0.1", mpd.port, "hisense"),
@@ -176,12 +180,16 @@ class HttpBackendUiTest {
             invokeOnStateChanged(activity, ServerState.Streaming(HttpSource("mpd", 8000)))
             awaitMain {
                 activity.view<TextView>(R.id.tvStatus).text.toString() ==
-                    "Server: 127.0.0.1 24:44.1k"
+                    "playing 16:44.1k"
             }
 
             assertEquals(
-                "Server: 127.0.0.1 24:44.1k",
+                "playing 16:44.1k",
                 activity.view<TextView>(R.id.tvStatus).text.toString(),
+            )
+            assertEquals(
+                "REMOTE ADDRESS",
+                activity.view<TextView>(R.id.tvAddressLabel).text.toString(),
             )
             assertEquals(
                 "http://mpd:8000",
@@ -232,7 +240,7 @@ class HttpBackendUiTest {
         invokeOnStateChanged(activity, ServerState.Streaming(HttpSource("mpd", 8000)))
         idleMain()
 
-        assertEquals("Server: mpd", activity.view<TextView>(R.id.tvStatus).text.toString())
+        assertEquals("playing", activity.view<TextView>(R.id.tvStatus).text.toString())
         assertEquals("http://mpd:8000", activity.view<TextView>(R.id.tvAddress).text.toString())
         assertEquals("Stop HTTP stream", toggle.text.toString())
         assertTrue(toggle.isFocused)

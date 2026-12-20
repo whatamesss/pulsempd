@@ -97,11 +97,8 @@ class MainActivityTest {
         val context = ApplicationProvider.getApplicationContext<Context>()
         assertEquals("Client: mpd 16:44.1k", clientStatusText(context, "mpd", "16:44.1k").toString())
         assertEquals("Client: mpd", clientStatusText(context, "mpd", "").toString())
-        assertEquals(
-            "Server: mpd 24:44.1k",
-            serverStatusText(context, "mpd", "24:44.1k").toString(),
-        )
-        assertEquals("Server: mpd", serverStatusText(context, "mpd", "").toString())
+        assertEquals("playing 16:44.1k", httpStreamStatus(context, "16:44.1k").toString())
+        assertEquals("playing", httpStreamStatus(context, "").toString())
 
         val activity = Robolectric.buildActivity(MainActivity::class.java).setup().get()
         invokeOnStateChanged(

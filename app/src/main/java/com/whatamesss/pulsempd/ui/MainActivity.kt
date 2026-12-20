@@ -118,7 +118,7 @@ class MainActivity : AppCompatActivity() {
         ) { format ->
             val state = serverState
             if (backend == AudioBackend.HTTP && state is ServerState.Streaming) {
-                binding.tvStatus.text = httpStreamStatus(this, state, format)
+                binding.tvStatus.text = httpStreamStatus(this, format)
             }
         }
         setupTransportButtons()
@@ -379,6 +379,7 @@ class MainActivity : AppCompatActivity() {
         val http = backend == AudioBackend.HTTP
         val pulse = !http
         binding.tvStatusLabel.text = if (http) "HTTP STREAM STATUS" else "PULSEAUDIO STATUS"
+        binding.tvAddressLabel.text = if (http) "REMOTE ADDRESS" else "LOCAL ADDRESS"
 
         setControlState(binding.rbPulseAudio, editable)
         setControlState(binding.rbHttp, editable)
@@ -692,7 +693,7 @@ class MainActivity : AppCompatActivity() {
             }
             is ServerState.Streaming -> {
                 renderToggleLabel()
-                binding.tvStatus.text = httpStreamStatus(this, state, nowPlaying.audioFormat)
+                binding.tvStatus.text = httpStreamStatus(this, nowPlaying.audioFormat)
                 addressDisplay.showText(state.source.url)
                 if (backend == AudioBackend.HTTP) {
                     clearHttpSourceFailure(restoreSource = true)

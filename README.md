@@ -70,7 +70,9 @@ In HTTP mode the **Local port** field on the PulseAudio line stays visible but i
 greyed and disabled, and Start/Stop plays or stops the HTTP stream rather than
 opening the PulseAudio tunnel.
 The configured MPD Pulse output is left off. On screen the status card shows
-`HTTP STREAM STATUS` and the active stream URL while playing.
+`HTTP STREAM STATUS` as `playing` plus the audio format (for example
+`playing 16:44.1k`), and the active stream URL under **REMOTE ADDRESS** while
+playing.
 
 The **Dark** switch uses a black background with grey text and controls, and remembers
 its choice. The **Start at boot** checkbox starts the server automatically after a full
@@ -111,8 +113,8 @@ the server must keep running.
 4. For PulseAudio mode, set **Local port** if needed (default `4713`).
 5. Select **Start Pulse server** (or **Start Pulse server and enable MPD output** when
    MPD is configured) or **Start HTTP stream**.
-6. Note the address under **LOCAL ADDRESS** (PulseAudio mode) or the stream URL while
-   playing (HTTP mode).
+6. Note the address under **LOCAL ADDRESS** (PulseAudio mode) or the stream URL
+   under **REMOTE ADDRESS** while playing (HTTP mode).
 
 ### Linux
 

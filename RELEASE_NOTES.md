@@ -13,7 +13,10 @@ New look and HTTP back-end.
   defaults to `mpd:8000`, and is greyed while PulseAudio is selected. FLAC is
   decoded natively on Android 8+; other formats use platform codecs. If the
   source cannot be reached or the stream fails, the field clears and shows
-  `set host:port` in amber. Plain LAN HTTP is enabled in the manifest.
+  `set host:port` in amber. While playing, `HTTP STREAM STATUS` reads
+  `playing` plus the stream format (for example `playing 16:44.1k`) and the
+  address section is titled **REMOTE ADDRESS**. Plain LAN HTTP is enabled in
+  the manifest.
 - **Combined MPD field** — one **MPD server:output name** field stores
   `host[:port]:output` (for example `mpd:hisense` or
   `mpd:6601:hisense`), replacing the separate MPD server and output rows.
