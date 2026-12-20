@@ -36,8 +36,9 @@ protocol version 16) in Kotlin and accepts connections using the standard
 
 The **Audio buffer (ms)** field sets the queue size (default 2000 ms). Raise it if
 playback hiccups; lower it to reduce latency. The queue drops the oldest audio if it
-fills. Settings, including the buffer, are editable while the server is stopped and
-lock while it runs; restart the server to apply a new buffer size.
+fills. Settings, including the buffer, the Dark switch, and the Start at boot box, are
+editable with touch or the remote D-pad while the server is stopped and are disabled
+and skipped by the D-pad while it runs; restart the server to apply a new buffer size.
 
 The **Dark** switch uses a black background with grey text and controls, and remembers
 its choice. The **Start at boot** checkbox starts the server automatically after a full

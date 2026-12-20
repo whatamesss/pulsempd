@@ -386,14 +386,15 @@
                         android:fontFamily="monospace"
                         android:hint="2000"
                         android:gravity="end"
-                        android:nextFocusDown="@id/btnToggle"
+                        android:nextFocusDown="@id/swDarkMode"
                         android:importantForAutofill="no" />
 
                 </LinearLayout>
 
-                <!-- Touch-only toggles: keep them off the remote's focus path
-                     so up/down stays on the transport and Start/Stop buttons.
-                     The long start-at-boot label still needs its own line. -->
+                <!-- Settings toggles sit at the end of the settings column.
+                     They are disabled (and skipped by the D-pad) while the
+                     server runs, and reachable when it is stopped. The long
+                     start-at-boot label still needs its own line. -->
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
@@ -408,8 +409,9 @@
                         android:text="Dark"
                         android:textSize="15sp"
                         android:textColor="@color/text_primary"
-                        android:focusable="false"
-                        android:focusableInTouchMode="false" />
+                        android:nextFocusUp="@id/etBuffer"
+                        android:nextFocusDown="@id/btnToggle"
+                        android:nextFocusRight="@id/cbStartAtBoot" />
 
                     <com.google.android.material.checkbox.MaterialCheckBox
                         android:id="@+id/cbStartAtBoot"
@@ -420,8 +422,9 @@
                         android:text="Start at boot"
                         android:textSize="15sp"
                         android:textColor="@color/text_primary"
-                        android:focusable="false"
-                        android:focusableInTouchMode="false" />
+                        android:nextFocusUp="@id/etBuffer"
+                        android:nextFocusDown="@id/btnToggle"
+                        android:nextFocusLeft="@id/swDarkMode" />
 
                 </LinearLayout>
 

@@ -27,6 +27,7 @@ import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
 import com.whatamesss.pulsempd.R
 import com.whatamesss.pulsempd.mpd.FakeMpdServer
 import com.whatamesss.pulsempd.mpd.MpdPreferences
@@ -282,18 +283,98 @@ class MainActivityTest {
     }
 
     @Test
-    fun remoteFocusSkipsTouchOnlyToggles() {
+    fun stoppedSettingsTogglesAreReachableWithTheDpad() {
         val activity = Robolectric.buildActivity(MainActivity::class.java).setup().get()
 
         val toggle = activity.view<View>(R.id.btnToggle)
         val next = activity.view<View>(R.id.btnNext)
+        val buffer = activity.view<View>(R.id.etBuffer)
         val darkMode = activity.view<View>(R.id.swDarkMode)
         val startAtBoot = activity.view<View>(R.id.cbStartAtBoot)
 
-        assertFalse(darkMode.isFocusable)
-        assertFalse(startAtBoot.isFocusable)
+        assertTrue(darkMode.isEnabled)
+        assertTrue(startAtBoot.isEnabled)
+        assertTrue(darkMode.isFocusable)
+        assertTrue(startAtBoot.isFocusable)
+        assertEquals(R.id.swDarkMode, buffer.nextFocusDownId)
+        assertEquals(R.id.etBuffer, darkMode.nextFocusUpId)
+        assertEquals(R.id.etBuffer, startAtBoot.nextFocusUpId)
+        assertEquals(R.id.cbStartAtBoot, darkMode.nextFocusRightId)
+        assertEquals(R.id.swDarkMode, startAtBoot.nextFocusLeftId)
+        assertEquals(R.id.btnToggle, darkMode.nextFocusDownId)
+        assertEquals(R.id.btnToggle, startAtBoot.nextFocusDownId)
         assertEquals(R.id.btnNext, toggle.nextFocusUpId)
         assertEquals(R.id.btnToggle, next.nextFocusDownId)
+    }
+
+    @Test
+    @Config(qualifiers = "w960dp-h540dp-land")
+    fun landscapeFocusReachesSettingsTogglesOnlyWhenStopped() {
+        val activity = Robolectric.buildActivity(MainActivity::class.java).setup().get()
+        val darkMode = activity.view<View>(R.id.swDarkMode)
+        val startAtBoot = activity.view<View>(R.id.cbStartAtBoot)
+
+        assertTrue(darkMode.isEnabled)
+        assertTrue(startAtBoot.isEnabled)
+        assertTrue(darkMode.isFocusable)
+        assertTrue(startAtBoot.isFocusable)
+        assertEquals(R.id.swDarkMode, activity.view<View>(R.id.etBuffer).nextFocusDownId)
+
+        invokeOnStateChanged(activity, ServerState.Running(4713, "127.0.0.1"))
+        idleMain()
+        assertFalse(darkMode.isEnabled)
+        assertFalse(startAtBoot.isEnabled)
+
+        invokeOnStateChanged(activity, ServerState.Idle)
+        idleMain()
+        assertTrue(darkMode.isEnabled)
+        assertTrue(startAtBoot.isEnabled)
+    }
+
+    @Test
+    fun dpadCenterTogglesStartAtBootWhenStopped() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val activity = Robolectric.buildActivity(MainActivity::class.java).setup().get()
+        val startAtBoot = activity.view<CompoundButton>(R.id.cbStartAtBoot)
+        startAtBoot.requestFocus()
+        idleMain()
+        assertTrue(startAtBoot.isFocused)
+
+        activity.dispatchKeyEvent(
+            KeyEvent(34_000, 34_000, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_CENTER, 0)
+        )
+        activity.dispatchKeyEvent(
+            KeyEvent(34_000, 34_050, KeyEvent.ACTION_UP, KeyEvent.KEYCODE_DPAD_CENTER, 0)
+        )
+        idleMain()
+
+        assertTrue(StartupPreferences.isEnabled(context))
+        assertTrue(startAtBoot.isChecked)
+    }
+
+    @Test
+    fun runningServerDisablesTogglesAndMovesFocusBackToStartStop() {
+        val activity = Robolectric.buildActivity(MainActivity::class.java).setup().get()
+        val darkMode = activity.view<CompoundButton>(R.id.swDarkMode)
+        val startAtBoot = activity.view<CompoundButton>(R.id.cbStartAtBoot)
+        val toggle = activity.view<Button>(R.id.btnToggle)
+
+        darkMode.requestFocus()
+        idleMain()
+        assertTrue(darkMode.isFocused)
+
+        invokeOnStateChanged(activity, ServerState.Running(4713, "127.0.0.1"))
+        idleMain()
+
+        assertFalse(darkMode.isEnabled)
+        assertFalse(startAtBoot.isEnabled)
+        assertFalse(darkMode.isFocused)
+        assertTrue(toggle.isFocused)
+
+        invokeOnStateChanged(activity, ServerState.Idle)
+        idleMain()
+        assertTrue(darkMode.isEnabled)
+        assertTrue(startAtBoot.isEnabled)
     }
 
     @Test

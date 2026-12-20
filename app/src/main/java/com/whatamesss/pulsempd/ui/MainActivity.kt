@@ -415,9 +415,9 @@ class MainActivity : AppCompatActivity() {
             val isRunning = state is ServerState.Running ||
                 state is ServerState.Starting ||
                 state is ServerState.ClientConnected
-            // Fields are editable only while the server is stopped; changes
+            // Settings are editable only while the server is stopped; changes
             // take effect the next time it starts.
-            setFormFieldsEnabled(!isRunning)
+            setSettingsEnabled(!isRunning)
 
             // Readable across the room: neutral when stopped, primary while
             // starting, green while running, red on error.
@@ -470,12 +470,21 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun setFormFieldsEnabled(enabled: Boolean) {
+    private fun setSettingsEnabled(enabled: Boolean) {
+        val focused = currentFocus ?: binding.root.findFocus()
+        if (!enabled) {
+            clearTextFocus()
+            if (focused === binding.swDarkMode || focused === binding.cbStartAtBoot) {
+                focused.clearFocus()
+                binding.btnToggle.requestFocus()
+            }
+        }
         binding.etPort.isEnabled = enabled
         binding.etMpdHost.isEnabled = enabled
         binding.etMpdOutput.isEnabled = enabled
         binding.etBuffer.isEnabled = enabled
-        if (!enabled) clearTextFocus()
+        binding.swDarkMode.isEnabled = enabled
+        binding.cbStartAtBoot.isEnabled = enabled
     }
 
     private fun currentMpdConfigured(): Boolean = MpdPreferences.configFrom(
