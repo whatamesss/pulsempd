@@ -96,9 +96,9 @@ class BrushedAluminumDrawable(context: Context) : Drawable() {
         clipPath.addRoundRect(boundsRect, radius, radius, Path.Direction.CW)
 
         val palette = resolvePalette()
-        val ring = if (palette === focused) 3f * density else 0f
+        val ring = if (palette === focused) FOCUS_RING_DP * density else 0f
         val bottomInset = when {
-            palette === focused -> 3f * density
+            palette === focused -> FOCUS_RING_DP * density
             palette === disabled -> 1f * density
             else -> 2f * density
         }
@@ -219,6 +219,7 @@ class BrushedAluminumDrawable(context: Context) : Drawable() {
 
     private companion object {
         const val GRAIN_SEED = 0x5A17C0DE
+        const val FOCUS_RING_DP = 2f
         val GRAIN_COLORS = intArrayOf(
             Color.argb(16, 255, 255, 255),
             Color.argb(14, 0, 0, 0),

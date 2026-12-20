@@ -104,9 +104,12 @@ internal object AccessibilitySession {
         cancelConnectionRecovery()
         AccessibilityState.saveState(app, armed = false, bootCount = null)
         connected.get()?.disarmKeyFilter()
-        if (!AccessibilitySettings.removeSelf(app)) {
-            // Without WRITE_SECURE_SETTINGS the service can still remove its
-            // own component from the system's enabled list.
+        if (!AccessibilitySettings.removeSelf(app) &&
+            AccessibilitySettings.canWriteSecureSettings(app)
+        ) {
+            // With the grant, disableSelf is a fallback when the setting write
+            // fails. Without it the service was enabled manually: leave it
+            // listed so the next launch or server start can arm it again.
             connected.get()?.disableSelf()
         }
     }
@@ -174,12 +177,14 @@ internal object AccessibilitySession {
         val state = AccessibilityState.prefs(app)
         val autoDisabled = state.contains(KEY_AUTO_DISABLED_BOOT) &&
             state.getInt(KEY_AUTO_DISABLED_BOOT, Int.MIN_VALUE) == boot
-        if (!autoDisabled && AccessibilityState.isBootBinding(app, boot)) {
-            // The system bound the service from an enabled entry that
-            // survived an unclean shutdown, app update, or before the receiver
-            // could inspect it. Disable it once; a second connection in the
-            // same boot is the user explicitly turning it back on, which must
-            // be allowed.
+        if (AccessibilitySettings.canWriteSecureSettings(app) &&
+            !autoDisabled && AccessibilityState.isBootBinding(app, boot)
+        ) {
+            // The system bound the service from an enabled entry that survived
+            // an unclean shutdown, app update, or before the receiver could
+            // inspect it. Disable it once; a second connection in the same boot
+            // is the user explicitly turning it back on, which must be allowed.
+            // Without the grant the entry was enabled by hand, so keep it.
             AccessibilityState.markAutoDisabled(app, boot)
             disarm(app)
             return
@@ -391,7 +396,7 @@ private object AccessibilitySettings {
     private fun targetComponent(context: Context): ComponentName =
         ComponentName(context, RemoteKeyAccessibilityService::class.java)
 
-    private fun canWriteSecureSettings(context: Context): Boolean =
+    fun canWriteSecureSettings(context: Context): Boolean =
         ContextCompat.checkSelfPermission(
             context,
             Manifest.permission.WRITE_SECURE_SETTINGS

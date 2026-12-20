@@ -19,19 +19,19 @@
 
     <!-- Brushed aluminum buttons: metal look in both light and dark. -->
     <color name="btn_text">#1A1A1A</color>
-    <color name="btn_face_top">#9BA0A7</color>
-    <color name="btn_face_bottom">#696F77</color>
+    <color name="btn_face_top">#7D838B</color>
+    <color name="btn_face_bottom">#4E545C</color>
     <color name="btn_face_top_focused">#C4C9D0</color>
     <color name="btn_face_bottom_focused">#8C939C</color>
-    <color name="btn_face_top_pressed">#898E95</color>
-    <color name="btn_face_bottom_pressed">#5A6068</color>
-    <color name="btn_face_top_disabled">#9AA0A6</color>
-    <color name="btn_face_bottom_disabled">#7C8288</color>
-    <color name="btn_edge">#454B52</color>
+    <color name="btn_face_top_pressed">#656B73</color>
+    <color name="btn_face_bottom_pressed">#3A4047</color>
+    <color name="btn_face_top_disabled">#6C7279</color>
+    <color name="btn_face_bottom_disabled">#4A5057</color>
+    <color name="btn_edge">#343A41</color>
     <color name="btn_edge_focused">#1565C0</color>
-    <color name="btn_edge_pressed">#363B42</color>
-    <color name="btn_edge_disabled">#70767C</color>
-    <color name="btn_highlight">#33FFFFFF</color>
+    <color name="btn_edge_pressed">#2A2F35</color>
+    <color name="btn_edge_disabled">#474D54</color>
+    <color name="btn_highlight">#2EFFFFFF</color>
     <color name="btn_highlight_focused">#4DFFFFFF</color>
     <color name="btn_ripple">#33000000</color>
 </resources>

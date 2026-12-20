@@ -296,15 +296,17 @@ class AccessibilitySessionTest {
     }
 
     @Test
-    fun staleBindingDisarmsWithoutPermission() {
+    fun manualBindingWithoutPermissionIsAcceptedAndNotDisabled() {
         shadowOf(app as android.app.Application)
             .denyPermissions(Manifest.permission.WRITE_SECURE_SETTINGS)
         val service = mockk<RemoteKeyAccessibilityService>(relaxed = true)
 
         AccessibilitySession.onServiceConnected(service, app)
 
-        verify(exactly = 1) { service.disarmKeyFilter() }
-        verify(exactly = 1) { service.disableSelf() }
+        assertTrue(AccessibilitySession.isArmed(app))
+        verify(exactly = 1) { service.armKeyFilter() }
+        verify(exactly = 0) { service.disarmKeyFilter() }
+        verify(exactly = 0) { service.disableSelf() }
     }
 
     @Test
@@ -321,27 +323,35 @@ class AccessibilitySessionTest {
     }
 
     @Test
-    fun manualRetryAfterStaleAutoDisableIsAccepted() {
+    fun disarmWithoutPermissionKeepsManualServiceForNextArm() {
         Settings.Global.putInt(app.contentResolver, Settings.Global.BOOT_COUNT, 21)
         Settings.Secure.putString(
             app.contentResolver,
             Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES,
             SELF
         )
+        Settings.Secure.putInt(
+            app.contentResolver,
+            Settings.Secure.ACCESSIBILITY_ENABLED,
+            1
+        )
         shadowOf(app as android.app.Application)
             .denyPermissions(Manifest.permission.WRITE_SECURE_SETTINGS)
         AccessibilitySession.onBoot(app)
 
-        val stale = mockk<RemoteKeyAccessibilityService>(relaxed = true)
-        AccessibilitySession.onServiceConnected(stale, app)
-        verify(exactly = 1) { stale.disableSelf() }
-        assertFalse(AccessibilitySession.isArmed(app))
-
-        val manual = mockk<RemoteKeyAccessibilityService>(relaxed = true)
-        AccessibilitySession.onServiceConnected(manual, app)
+        val service = mockk<RemoteKeyAccessibilityService>(relaxed = true)
+        AccessibilitySession.onServiceConnected(service, app)
         assertTrue(AccessibilitySession.isArmed(app))
-        verify(exactly = 1) { manual.armKeyFilter() }
-        verify(exactly = 0) { manual.disableSelf() }
+        verify(exactly = 1) { service.armKeyFilter() }
+
+        AccessibilitySession.disarm(app)
+        verify(exactly = 1) { service.disarmKeyFilter() }
+        verify(exactly = 0) { service.disableSelf() }
+        assertEquals(SELF, enabledServices())
+
+        AccessibilitySession.arm(app)
+        assertTrue(AccessibilitySession.isArmed(app))
+        verify(exactly = 2) { service.armKeyFilter() }
     }
 
     @Test

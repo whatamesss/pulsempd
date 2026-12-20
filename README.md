@@ -175,9 +175,10 @@ or enable the service manually as below.
 
 Without the grant, launching the app cannot enable the service by itself, but you can
 enable **PulseMPD remote control** manually in **Settings → Accessibility** (on Google
-TV it may be under **System → Accessibility**). It then works normally until it is
-released on shutdown or when backing out with the server stopped. On Android 13/14, a
-sideloaded APK may also need restricted settings allowed (**App info → Allow
+TV it may be under **System → Accessibility**). Without the secure-settings grant the
+app cannot remove that entry either, so it stays listed across launches and updates
+while the app only arms and disarms its key filter for the session. On Android
+13/14, a sideloaded APK may also need restricted settings allowed (**App info → Allow
 restricted settings**, or
 `adb shell appops set com.whatamesss.pulsempd ACCESS_RESTRICTED_SETTINGS allow`).
 

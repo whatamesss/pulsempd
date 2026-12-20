@@ -477,6 +477,34 @@ class MainActivityTest {
     }
 
     @Test
+    fun startingServerRearmsAccessibilityFilter() {
+        val context = ApplicationProvider.getApplicationContext<Context>() as android.app.Application
+        shadowOf(context).grantPermissions(android.Manifest.permission.WRITE_SECURE_SETTINGS)
+        shadowOf(context).grantPermissions(android.Manifest.permission.POST_NOTIFICATIONS)
+        Settings.Secure.putString(
+            context.contentResolver,
+            Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES,
+            ""
+        )
+        Settings.Global.putInt(context.contentResolver, Settings.Global.BOOT_COUNT, 9)
+        AccessibilitySession.resetForTests()
+        val activity = Robolectric.buildActivity(MainActivity::class.java).setup().get()
+        AccessibilitySession.disarm(context)
+        idleMain()
+        assertFalse(enabledAccessibilityServices(context).contains(SELF))
+
+        val service = Robolectric.buildService(PulseAudioService::class.java).create().get()
+        setPrivateField(activity, "service", service)
+        val m = MainActivity::class.java.getDeclaredMethod("toggleServer")
+        m.isAccessible = true
+        m.invoke(activity)
+        idleMain()
+
+        assertTrue(AccessibilitySession.isArmed(context))
+        assertTrue(enabledAccessibilityServices(context).contains(SELF))
+    }
+
+    @Test
     fun backWithRunningServerKeepsAccessibilityFilterArmed() {
         val context = ApplicationProvider.getApplicationContext<Context>() as android.app.Application
         shadowOf(context).grantPermissions(android.Manifest.permission.WRITE_SECURE_SETTINGS)

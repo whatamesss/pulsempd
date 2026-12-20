@@ -210,6 +210,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        AccessibilitySession.arm(this)
         service?.uiVisible = true
         RemoteKeyDispatcher.setUiVisible(true)
         nowPlaying.update(serverState)
@@ -311,6 +312,8 @@ class MainActivity : AppCompatActivity() {
                     )
                     return
                 }
+                // Always arm the key filter for an explicit user server start.
+                AccessibilitySession.arm(this)
                 MpdConfigUi.save(this, binding)
                 val port = savePort()
                 val intent = Intent(this, PulseAudioService::class.java)
