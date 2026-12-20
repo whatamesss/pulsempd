@@ -1,7 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<!-- Stroke color for buttons: a visible ring only while the TV remote focus
-     is on the control, invisible otherwise so touch presses keep the ripple. -->
-<selector xmlns:android="http://schemas.android.com/apk/res/android">
-    <item android:state_focused="true" android:color="@color/focus_ring" />
-    <item android:color="@android:color/transparent" />
-</selector>

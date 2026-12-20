@@ -130,7 +130,6 @@
         android:gravity="center_vertical"
         android:layout_marginTop="8dp"
         android:visibility="gone"
-        android:animateLayoutChanges="true"
         app:layout_constraintTop_toBottomOf="@id/cardStatus"
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintEnd_toEndOf="parent">
@@ -139,7 +138,7 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:text="NOW PLAYING"
-            android:textSize="12sp"
+            android:textSize="14sp"
             android:textColor="@color/text_secondary"
             android:letterSpacing="0.12" />
 
@@ -150,7 +149,7 @@
             android:layout_weight="1"
             android:layout_marginStart="12dp"
             android:text="—"
-            android:textSize="16sp"
+            android:textSize="18sp"
             android:textColor="@color/text_primary"
             android:maxLines="1" />
 
@@ -192,8 +191,8 @@
                 android:nextFocusDown="@id/btnNext"
                 style="@style/Widget.Material3.Button"
                 app:cornerRadius="6dp"
-                app:strokeColor="@color/focus_stroke"
-                app:strokeWidth="@dimen/focus_stroke_width" />
+                android:elevation="6dp"
+                android:stateListAnimator="@anim/button_state_list_animator" />
 
             <androidx.constraintlayout.widget.ConstraintLayout
                 android:layout_width="match_parent"
@@ -212,8 +211,8 @@
                     android:nextFocusRight="@id/btnNext"
                     style="@style/Widget.Material3.Button"
                     app:cornerRadius="6dp"
-                    app:strokeColor="@color/focus_stroke"
-                    app:strokeWidth="@dimen/focus_stroke_width"
+                    android:elevation="6dp"
+                    android:stateListAnimator="@anim/button_state_list_animator"
                     app:layout_constraintHorizontal_weight="1"
                     app:layout_constraintTop_toTopOf="parent"
                     app:layout_constraintBottom_toBottomOf="parent"
@@ -232,8 +231,8 @@
                     android:nextFocusLeft="@id/btnPrev"
                     style="@style/Widget.Material3.Button"
                     app:cornerRadius="6dp"
-                    app:strokeColor="@color/focus_stroke"
-                    app:strokeWidth="@dimen/focus_stroke_width"
+                    android:elevation="6dp"
+                    android:stateListAnimator="@anim/button_state_list_animator"
                     app:layout_constraintHorizontal_weight="1"
                     app:layout_constraintTop_toTopOf="parent"
                     app:layout_constraintBottom_toBottomOf="parent"
@@ -452,8 +451,8 @@
         android:focusedByDefault="true"
         android:nextFocusUp="@id/btnNext"
         style="@style/Widget.Material3.Button"
-        app:strokeColor="@color/focus_stroke"
-        app:strokeWidth="@dimen/focus_stroke_width"
+        android:elevation="6dp"
+        android:stateListAnimator="@anim/button_state_list_animator"
         app:layout_constraintTop_toBottomOf="@id/layoutControls"
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintEnd_toEndOf="parent" />

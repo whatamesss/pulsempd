@@ -1,8 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Overscan-safe side margins for TV screens; vertical padding stays
-         compact so the transport buttons remain above the fold. -->
-    <dimen name="activity_padding_horizontal">24dp</dimen>
+    <!-- Comfortable edge margins without eating a phone's screen width. -->
+    <dimen name="activity_padding_horizontal">16dp</dimen>
     <dimen name="activity_padding_vertical">16dp</dimen>
 
     <!-- Transport row sizing, shared by portrait and landscape. -->
@@ -10,6 +9,7 @@
     <dimen name="transport_row_height">56dp</dimen>
     <dimen name="server_button_min_height">52dp</dimen>
 
-    <!-- Visible focus ring for TV remotes. -->
-    <dimen name="focus_stroke_width">2dp</dimen>
+    <!-- Shadow lift for the raised button states. -->
+    <dimen name="button_focus_z">10dp</dimen>
+    <dimen name="button_press_z">2dp</dimen>
 </resources>
