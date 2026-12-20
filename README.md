@@ -70,7 +70,7 @@ the server must keep running.
 1. Install the app.
 2. Grant the **Notification** permission when prompted (Android 13+).
 3. Set the port if needed (default `4713`).
-4. Select **Start Server**.
+4. Select **Start Pulse server** (or **Start Pulse server and enable MPD output** when MPD is configured).
 5. Note the address under **LOCAL ADDRESS**.
 
 ### Linux

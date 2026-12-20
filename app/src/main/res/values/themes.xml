@@ -10,4 +10,15 @@
         <item name="colorError">@color/colorError</item>
         <item name="android:windowBackground">@color/background</item>
     </style>
+
+    <!-- Brushed-aluminum button: Material 3 pill shape and typography with a
+         beveled metal face instead of a flat fill. -->
+    <style name="Widget.PulseMPD.AluminumButton" parent="Widget.Material3.Button">
+        <item name="android:background">@drawable/btn_aluminum</item>
+        <item name="backgroundTint">@null</item>
+        <item name="android:backgroundTint">@null</item>
+        <item name="android:textColor">@color/btn_text</item>
+        <item name="android:elevation">6dp</item>
+        <item name="android:stateListAnimator">@anim/button_state_list_animator</item>
+    </style>
 </resources>

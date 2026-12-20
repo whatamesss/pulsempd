@@ -59,13 +59,13 @@ class MainActivityTest {
 
         invokeOnStateChanged(activity, ServerState.Idle)
         idleMain()
-        assertEquals("Start Server", activity.view<Button>(R.id.btnToggle).text.toString())
+        assertEquals("Start Pulse server", activity.view<Button>(R.id.btnToggle).text.toString())
         assertEquals("Server stopped", activity.view<TextView>(R.id.tvStatus).text.toString())
 
         invokeOnStateChanged(activity, ServerState.Starting)
         idleMain()
         assertEquals(
-            "Stop pulse audio server and disable mpd output",
+            "Stop Pulse server",
             activity.view<Button>(R.id.btnToggle).text.toString()
         )
         assertEquals("Starting…", activity.view<TextView>(R.id.tvStatus).text.toString())
@@ -108,6 +108,26 @@ class MainActivityTest {
             androidx.core.content.ContextCompat.getColor(context, R.color.text_secondary),
             span.foregroundColor
         )
+    }
+
+    @Test
+    fun toggleButtonMentionsMpdOnlyWhenConfigured() {
+        val activity = Robolectric.buildActivity(MainActivity::class.java).setup().get()
+        val button = activity.view<Button>(R.id.btnToggle)
+        assertEquals("Start Pulse server", button.text.toString())
+
+        activity.view<EditText>(R.id.etMpdHost).setText("mpd")
+        activity.view<EditText>(R.id.etMpdOutput).setText("mpd-out")
+        idleMain()
+        assertEquals("Start Pulse server and enable MPD output", button.text.toString())
+
+        invokeOnStateChanged(activity, ServerState.Running(port = 4713, ip = "127.0.0.1"))
+        idleMain()
+        assertEquals("Stop Pulse server and disable MPD output", button.text.toString())
+
+        activity.view<EditText>(R.id.etMpdOutput).setText("")
+        idleMain()
+        assertEquals("Stop Pulse server", button.text.toString())
     }
 
     @Test

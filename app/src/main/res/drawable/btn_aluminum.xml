@@ -1,0 +1,124 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Brushed-aluminum button face: a vertical metal gradient with a light top
+     highlight and a dark bottom bevel, a bright outline while remote focus
+     is on it, a darker pressed face, and a touch ripple. 48dp corners clamp
+     to a pill on every button height. -->
+<ripple xmlns:android="http://schemas.android.com/apk/res/android"
+    android:color="@color/btn_ripple">
+    <item android:id="@android:id/mask">
+        <shape android:shape="rectangle">
+            <solid android:color="#FFFFFFFF" />
+            <corners android:radius="48dp" />
+        </shape>
+    </item>
+    <item>
+        <selector>
+            <item android:state_enabled="false">
+                <layer-list>
+                    <item>
+                        <shape android:shape="rectangle">
+                            <solid android:color="@color/btn_edge_disabled" />
+                            <corners android:radius="48dp" />
+                        </shape>
+                    </item>
+                    <item android:bottom="1dp">
+                        <shape android:shape="rectangle">
+                            <gradient
+                                android:angle="270"
+                                android:startColor="@color/btn_face_top_disabled"
+                                android:endColor="@color/btn_face_bottom_disabled" />
+                            <corners android:radius="48dp" />
+                        </shape>
+                    </item>
+                </layer-list>
+            </item>
+            <item android:state_pressed="true">
+                <layer-list>
+                    <item>
+                        <shape android:shape="rectangle">
+                            <solid android:color="@color/btn_edge_pressed" />
+                            <corners android:radius="48dp" />
+                        </shape>
+                    </item>
+                    <item android:bottom="2dp">
+                        <shape android:shape="rectangle">
+                            <gradient
+                                android:angle="270"
+                                android:startColor="@color/btn_face_top_pressed"
+                                android:endColor="@color/btn_face_bottom_pressed" />
+                            <corners android:radius="48dp" />
+                        </shape>
+                    </item>
+                </layer-list>
+            </item>
+            <item android:state_focused="true">
+                <layer-list>
+                    <item>
+                        <shape android:shape="rectangle">
+                            <solid android:color="@color/btn_edge_focused" />
+                            <corners android:radius="48dp" />
+                        </shape>
+                    </item>
+                    <item
+                        android:left="2dp"
+                        android:top="2dp"
+                        android:right="2dp"
+                        android:bottom="2dp">
+                        <shape android:shape="rectangle">
+                            <gradient
+                                android:angle="270"
+                                android:startColor="@color/btn_face_top_focused"
+                                android:endColor="@color/btn_face_bottom_focused" />
+                            <corners android:radius="46dp" />
+                        </shape>
+                    </item>
+                    <item
+                        android:left="2dp"
+                        android:top="3dp"
+                        android:right="2dp"
+                        android:bottom="2dp">
+                        <shape android:shape="rectangle">
+                            <gradient
+                                android:angle="270"
+                                android:startColor="@color/btn_highlight"
+                                android:centerColor="@android:color/transparent"
+                                android:endColor="@android:color/transparent"
+                                android:centerY="0.35" />
+                            <corners android:radius="44dp" />
+                        </shape>
+                    </item>
+                </layer-list>
+            </item>
+            <item>
+                <layer-list>
+                    <item>
+                        <shape android:shape="rectangle">
+                            <solid android:color="@color/btn_edge" />
+                            <corners android:radius="48dp" />
+                        </shape>
+                    </item>
+                    <item android:bottom="2dp">
+                        <shape android:shape="rectangle">
+                            <gradient
+                                android:angle="270"
+                                android:startColor="@color/btn_face_top"
+                                android:endColor="@color/btn_face_bottom" />
+                            <corners android:radius="48dp" />
+                        </shape>
+                    </item>
+                    <item android:top="1dp" android:bottom="2dp">
+                        <shape android:shape="rectangle">
+                            <gradient
+                                android:angle="270"
+                                android:startColor="@color/btn_highlight"
+                                android:centerColor="@android:color/transparent"
+                                android:endColor="@android:color/transparent"
+                                android:centerY="0.35" />
+                            <corners android:radius="46dp" />
+                        </shape>
+                    </item>
+                </layer-list>
+            </item>
+        </selector>
+    </item>
+</ripple>

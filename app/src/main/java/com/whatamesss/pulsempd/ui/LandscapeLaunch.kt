@@ -10,7 +10,12 @@ import androidx.core.view.doOnLayout
  * Once laid out, align the Now Playing row with the top of the viewport so it
  * is the first visible line, while keeping focus on [focusTarget].
  */
-fun alignLandscapeLaunch(scrollView: ScrollView, nowPlaying: View, focusTarget: View) {
+fun alignLandscapeLaunch(
+    scrollView: ScrollView,
+    nowPlaying: View,
+    focusTarget: View,
+    requestFocus: Boolean = true,
+) {
     scrollView.doOnLayout {
         scrollView.post {
             if (nowPlaying.visibility != View.VISIBLE) return@post
@@ -30,13 +35,20 @@ fun alignLandscapeLaunch(scrollView: ScrollView, nowPlaying: View, focusTarget: 
                     content.paddingBottom + deficit,
                 )
                 content.doOnLayout {
-                    focusTarget.requestFocus()
+                    if (requestFocus) focusTarget.requestFocus()
                     scrollView.scrollTo(0, target)
                 }
             } else {
-                focusTarget.requestFocus()
+                if (requestFocus) focusTarget.requestFocus()
                 scrollView.scrollTo(0, target)
             }
         }
+    }
+}
+
+/** After a rotation into portrait, return the page to the top once laid out. */
+fun alignPortraitAfterRotation(scrollView: ScrollView) {
+    scrollView.doOnLayout {
+        scrollView.post { scrollView.scrollTo(0, 0) }
     }
 }

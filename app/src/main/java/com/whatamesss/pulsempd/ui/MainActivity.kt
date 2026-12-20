@@ -16,6 +16,7 @@ import androidx.appcompat.app.AppCompatDelegate
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
+import androidx.core.widget.doAfterTextChanged
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.Dispatchers
@@ -65,15 +66,18 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    override fun attachBaseContext(newBase: Context) {
+        val override = landscapeScaleOverride(
+            newBase.resources.configuration,
+            newBase.resources.displayMetrics,
+        )
+        super.attachBaseContext(
+            if (override != null) newBase.createConfigurationContext(override) else newBase
+        )
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
-        val nightMode = if (AppearancePreferences.isDark(this)) {
-            AppCompatDelegate.MODE_NIGHT_YES
-        } else AppCompatDelegate.MODE_NIGHT_NO
-        // Only push a change. Re-applying the same mode on every create can
-        // make AppCompat recreate the activity again after a night-mode change.
-        if (AppCompatDelegate.getDefaultNightMode() != nightMode) {
-            AppCompatDelegate.setDefaultNightMode(nightMode)
-        }
+        applyInitialNightMode()
         super.onCreate(savedInstanceState)
         binding = ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
@@ -94,24 +98,25 @@ class MainActivity : AppCompatActivity() {
             binding.tvNowPlaying,
             lifecycleScope,
         )
-
-        // Touch transport controls mirror the remote and talk to MPD even
-        // while the PulseAudio server is stopped.
-        binding.btnPlayback.setOnClickListener {
-            sendRemoteCommand(MpdPlayback.Command.TOGGLE)
-        }
-        stylePlaybackButton(binding.btnPlayback)
-        binding.btnPrev.setOnClickListener { sendRemoteCommand(MpdPlayback.Command.PREVIOUS) }
-        binding.btnNext.setOnClickListener { sendRemoteCommand(MpdPlayback.Command.NEXT) }
+        setupTransportButtons()
 
         // On a TV the remote needs a starting point; put the selection on the
         // Start/Stop button so OK toggles the server immediately. Skip this on
-        // recreation so an in-progress edit keeps focus.
+        // recreation so an in-progress edit keeps focus. Rotation keeps the
+        // restored focus but snaps the scroll to the top in portrait and to
+        // the Now Playing row in landscape.
         if (savedInstanceState == null) {
             binding.btnToggle.requestFocus()
-            if (resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE) {
-                alignLandscapeLaunch(binding.root, binding.layoutNowPlaying, binding.btnToggle)
-            }
+        }
+        if (resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE) {
+            alignLandscapeLaunch(
+                binding.root,
+                binding.layoutNowPlaying,
+                binding.btnToggle,
+                requestFocus = savedInstanceState == null,
+            )
+        } else if (savedInstanceState != null) {
+            alignPortraitAfterRotation(binding.root)
         }
 
         // Load saved port and populate the field
@@ -119,6 +124,9 @@ class MainActivity : AppCompatActivity() {
         binding.etPort.setText(savedPort.toString())
 
         MpdConfigUi.bind(binding, lifecycleScope)
+        binding.etMpdHost.doAfterTextChanged { renderToggleLabel() }
+        binding.etMpdOutput.doAfterTextChanged { renderToggleLabel() }
+        renderToggleLabel()
 
         bindBufferField(this, binding.etBuffer)
 
@@ -147,6 +155,28 @@ class MainActivity : AppCompatActivity() {
             connection,
             Context.BIND_AUTO_CREATE
         )
+    }
+
+    private fun applyInitialNightMode() {
+        val nightMode = if (AppearancePreferences.isDark(this)) {
+            AppCompatDelegate.MODE_NIGHT_YES
+        } else AppCompatDelegate.MODE_NIGHT_NO
+        // Only push a change. Re-applying the same mode on every create can
+        // make AppCompat recreate the activity again after a night-mode change.
+        if (AppCompatDelegate.getDefaultNightMode() != nightMode) {
+            AppCompatDelegate.setDefaultNightMode(nightMode)
+        }
+    }
+
+    private fun setupTransportButtons() {
+        // Touch transport controls mirror the remote and talk to MPD even
+        // while the PulseAudio server is stopped.
+        binding.btnPlayback.setOnClickListener {
+            sendRemoteCommand(MpdPlayback.Command.TOGGLE)
+        }
+        stylePlaybackButton(binding.btnPlayback)
+        binding.btnPrev.setOnClickListener { sendRemoteCommand(MpdPlayback.Command.PREVIOUS) }
+        binding.btnNext.setOnClickListener { sendRemoteCommand(MpdPlayback.Command.NEXT) }
     }
 
     private fun setupPreferenceControls() {
@@ -322,22 +352,22 @@ class MainActivity : AppCompatActivity() {
 
             when (state) {
                 is ServerState.Idle -> {
-                    binding.btnToggle.text = "Start Server"
+                    renderToggleLabel()
                     binding.tvStatus.text = "Server stopped"
                     addressDisplay.showLocal()
                 }
                 is ServerState.Starting -> {
-                    binding.btnToggle.text = "Stop pulse audio server and disable mpd output"
+                    renderToggleLabel()
                     binding.tvStatus.text = "Starting…"
                     addressDisplay.showPending()
                 }
                 is ServerState.Running -> {
-                    binding.btnToggle.text = "Stop pulse audio server and disable mpd output"
+                    renderToggleLabel()
                     binding.tvStatus.text = CLIENT_NONE
                     addressDisplay.show(state.ip, state.port)
                 }
                 is ServerState.ClientConnected -> {
-                    binding.btnToggle.text = "Stop pulse audio server and disable mpd output"
+                    renderToggleLabel()
                     binding.tvStatus.text = clientStatusText(this, state.ip, state.format)
                     addressDisplay.show(state.localIp, state.port)
                     HostNames.resolve(lifecycleScope, state.ip, preferredHost) { host ->
@@ -347,7 +377,7 @@ class MainActivity : AppCompatActivity() {
                     }
                 }
                 is ServerState.Error -> {
-                    binding.btnToggle.text = "Start Server"
+                    renderToggleLabel()
                     binding.tvStatus.text = "Error: ${state.message}"
                     addressDisplay.showLocal()
                 }
@@ -357,6 +387,20 @@ class MainActivity : AppCompatActivity() {
                 nowPlaying.update(state)
             }
         }
+    }
+
+    private fun currentMpdConfigured(): Boolean = MpdPreferences.configFrom(
+        binding.etMpdHost.text?.toString().orEmpty(),
+        binding.etMpdOutput.text?.toString().orEmpty(),
+    ).isConfigured
+
+    private fun renderToggleLabel() {
+        binding.btnToggle.text = toggleButtonLabel(
+            isServerActive = serverState is ServerState.Starting ||
+                serverState is ServerState.Running ||
+                serverState is ServerState.ClientConnected,
+            mpdConfigured = currentMpdConfigured(),
+        )
     }
 
     override fun onRequestPermissionsResult(
@@ -371,6 +415,13 @@ class MainActivity : AppCompatActivity() {
             binding.tvStatus.text = "Notification permission required"
         }
     }
+}
+
+internal fun toggleButtonLabel(isServerActive: Boolean, mpdConfigured: Boolean): String = when {
+    isServerActive && mpdConfigured -> "Stop Pulse server and disable MPD output"
+    isServerActive -> "Stop Pulse server"
+    mpdConfigured -> "Start Pulse server and enable MPD output"
+    else -> "Start Pulse server"
 }
 
 /**
