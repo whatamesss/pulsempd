@@ -11,6 +11,7 @@ import android.os.IBinder
 import android.util.Log
 import android.view.KeyEvent
 import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputMethodManager
 import android.widget.EditText
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.appcompat.app.AppCompatActivity
@@ -142,8 +143,6 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
-        binding.btnToggle.setOnClickListener { toggleServer() }
-
         // Keep the server alive with the screen off; ask once on first launch.
         if (!isIgnoringBatteryOptimizations(this)) {
             requestIgnoreBatteryOptimizations(this)
@@ -169,14 +168,25 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun setupTransportButtons() {
+        binding.btnToggle.setOnClickListener {
+            clearTextFocus()
+            toggleServer()
+        }
         // Touch transport controls mirror the remote and talk to MPD even
         // while the PulseAudio server is stopped.
         binding.btnPlayback.setOnClickListener {
+            clearTextFocus()
             sendRemoteCommand(MpdPlayback.Command.TOGGLE)
         }
         stylePlaybackButton(binding.btnPlayback)
-        binding.btnPrev.setOnClickListener { sendRemoteCommand(MpdPlayback.Command.PREVIOUS) }
-        binding.btnNext.setOnClickListener { sendRemoteCommand(MpdPlayback.Command.NEXT) }
+        binding.btnPrev.setOnClickListener {
+            clearTextFocus()
+            sendRemoteCommand(MpdPlayback.Command.PREVIOUS)
+        }
+        binding.btnNext.setOnClickListener {
+            clearTextFocus()
+            sendRemoteCommand(MpdPlayback.Command.NEXT)
+        }
     }
 
     private fun setupPreferenceControls() {
@@ -229,7 +239,8 @@ class MainActivity : AppCompatActivity() {
      */
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         val focused = currentFocus ?: binding.root.findFocus()
-        val shortcut = if (focused is EditText) null else shortcutFor(event.keyCode)
+        val editing = focused is EditText && focused.isEnabled
+        val shortcut = if (editing) null else shortcutFor(event.keyCode)
         val command = MpdPlayback.commandFor(event.keyCode)
         return when {
             shortcut != null -> {
@@ -253,10 +264,22 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun handleShortcut(shortcut: Shortcut, event: KeyEvent) {
+        clearTextFocus()
         when (shortcut) {
             Shortcut.ToggleServer -> handleServerShortcut(event)
             is Shortcut.Transport -> handleTransportKey(shortcut.command, event)
         }
+    }
+
+    /** Leaves text entry and dismisses the soft keyboard before a control action. */
+    private fun clearTextFocus() {
+        val focused = currentFocus ?: binding.root.findFocus()
+        if (focused !is EditText) return
+        focused.clearFocus()
+        getSystemService(InputMethodManager::class.java)?.hideSoftInputFromWindow(
+            binding.root.windowToken,
+            0,
+        )
     }
 
     private fun handleServerShortcut(event: KeyEvent) {
@@ -394,10 +417,7 @@ class MainActivity : AppCompatActivity() {
                 state is ServerState.ClientConnected
             // Fields are editable only while the server is stopped; changes
             // take effect the next time it starts.
-            binding.etPort.isEnabled = !isRunning
-            binding.etMpdHost.isEnabled = !isRunning
-            binding.etMpdOutput.isEnabled = !isRunning
-            binding.etBuffer.isEnabled = !isRunning
+            setFormFieldsEnabled(!isRunning)
 
             // Readable across the room: neutral when stopped, primary while
             // starting, green while running, red on error.
@@ -448,6 +468,14 @@ class MainActivity : AppCompatActivity() {
                 nowPlaying.update(state)
             }
         }
+    }
+
+    private fun setFormFieldsEnabled(enabled: Boolean) {
+        binding.etPort.isEnabled = enabled
+        binding.etMpdHost.isEnabled = enabled
+        binding.etMpdOutput.isEnabled = enabled
+        binding.etBuffer.isEnabled = enabled
+        if (!enabled) clearTextFocus()
     }
 
     private fun currentMpdConfigured(): Boolean = MpdPreferences.configFrom(

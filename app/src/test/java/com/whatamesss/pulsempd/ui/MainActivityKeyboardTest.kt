@@ -1,0 +1,176 @@
+package com.whatamesss.pulsempd.ui
+
+import android.content.Context
+import android.os.Looper
+import android.view.KeyEvent
+import android.widget.Button
+import android.widget.EditText
+import androidx.test.core.app.ApplicationProvider
+import com.whatamesss.pulsempd.R
+import com.whatamesss.pulsempd.mpd.MpdPreferences
+import com.whatamesss.pulsempd.service.AccessibilitySession
+import com.whatamesss.pulsempd.service.PulseAudioService
+import com.whatamesss.pulsempd.service.RemoteKeyDispatcher
+import com.whatamesss.pulsempd.service.ServerState
+import org.junit.After
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+
+@RunWith(RobolectricTestRunner::class)
+class MainActivityKeyboardTest {
+
+    @After
+    fun resetRemoteDispatcher() {
+        RemoteKeyDispatcher.resetForTests()
+        AccessibilitySession.resetForTests()
+    }
+
+    @Before
+    fun useLightMode() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        AppearancePreferences.setDark(context, false)
+        MpdPreferences.save(context, MpdPreferences.Config("", MpdPreferences.DEFAULT_PORT, ""))
+        MpdPreferences.markDefaultsApplied(context)
+    }
+
+    @Test
+    fun letterShortcutsHighlightMatchingTransportButtons() {
+        val activity = Robolectric.buildActivity(MainActivity::class.java).setup().get()
+        val playback = activity.view<Button>(R.id.btnPlayback)
+        val prev = activity.view<Button>(R.id.btnPrev)
+        val next = activity.view<Button>(R.id.btnNext)
+
+        assertShortcutPress(activity, KeyEvent.KEYCODE_P, prev)
+        assertShortcutPress(activity, KeyEvent.KEYCODE_N, next)
+        assertShortcutPress(activity, KeyEvent.KEYCODE_S, playback)
+    }
+
+    @Test
+    fun spaceBarTogglesServerButton() {
+        val activity = Robolectric.buildActivity(MainActivity::class.java).setup().get()
+        val service = Robolectric.buildService(PulseAudioService::class.java).create().get()
+        setPrivateField(service, "state", ServerState.Running(4713, "127.0.0.1"))
+        setPrivateField(activity, "service", service)
+        val toggle = activity.view<Button>(R.id.btnToggle)
+
+        val down = KeyEvent(
+            31_000, 31_000, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SPACE, 0
+        )
+        val up = KeyEvent(
+            31_000, 31_050, KeyEvent.ACTION_UP, KeyEvent.KEYCODE_SPACE, 0
+        )
+
+        assertTrue(activity.dispatchKeyEvent(down))
+        idleMain()
+        assertTrue(toggle.isPressed)
+        assertTrue(service.state is ServerState.Idle)
+
+        assertTrue(activity.dispatchKeyEvent(up))
+        idleMain()
+        assertFalse(toggle.isPressed)
+    }
+
+    @Test
+    fun keyboardShortcutsYieldToTextFields() {
+        val activity = Robolectric.buildActivity(MainActivity::class.java).setup().get()
+        val service = Robolectric.buildService(PulseAudioService::class.java).create().get()
+        setPrivateField(service, "state", ServerState.Running(4713, "127.0.0.1"))
+        setPrivateField(activity, "service", service)
+        val field = activity.view<EditText>(R.id.etPort)
+        field.requestFocus()
+        idleMain()
+        assertTrue(field.isFocused)
+
+        for ((index, keyCode) in listOf(
+            KeyEvent.KEYCODE_P,
+            KeyEvent.KEYCODE_N,
+            KeyEvent.KEYCODE_S,
+            KeyEvent.KEYCODE_SPACE,
+        ).withIndex()) {
+            val down = KeyEvent(
+                32_000L + index,
+                32_000L + index,
+                KeyEvent.ACTION_DOWN,
+                keyCode,
+                0
+            )
+            val up = KeyEvent(
+                32_000L + index,
+                32_050L + index,
+                KeyEvent.ACTION_UP,
+                keyCode,
+                0
+            )
+            activity.dispatchKeyEvent(down)
+            activity.dispatchKeyEvent(up)
+            idleMain()
+        }
+
+        assertTrue(service.state is ServerState.Running)
+        assertFalse(activity.view<Button>(R.id.btnToggle).isPressed)
+        assertFalse(activity.view<Button>(R.id.btnPlayback).isPressed)
+        assertFalse(activity.view<Button>(R.id.btnPrev).isPressed)
+        assertFalse(activity.view<Button>(R.id.btnNext).isPressed)
+    }
+
+    @Test
+    fun serverStartClearsDisabledFieldFocusAndRestoresShortcuts() {
+        val activity = Robolectric.buildActivity(MainActivity::class.java).setup().get()
+        val field = activity.view<EditText>(R.id.etPort)
+        field.requestFocus()
+        idleMain()
+        assertTrue(field.isFocused)
+
+        invokeOnStateChanged(activity, ServerState.Running(4713, "127.0.0.1"))
+        idleMain()
+
+        assertFalse(field.isEnabled)
+        assertFalse(field.isFocused)
+        assertShortcutPress(activity, KeyEvent.KEYCODE_P, activity.view<Button>(R.id.btnPrev))
+    }
+
+    private fun assertShortcutPress(
+        activity: MainActivity,
+        keyCode: Int,
+        button: Button,
+    ) {
+        val down = KeyEvent(
+            30_000, 30_000, KeyEvent.ACTION_DOWN, keyCode, 0
+        )
+        val up = KeyEvent(
+            30_000, 30_050, KeyEvent.ACTION_UP, keyCode, 0
+        )
+
+        assertTrue(activity.dispatchKeyEvent(down))
+        idleMain()
+        assertTrue(button.isPressed)
+
+        assertTrue(activity.dispatchKeyEvent(up))
+        idleMain()
+        assertFalse(button.isPressed)
+    }
+
+    private fun invokeOnStateChanged(activity: MainActivity, state: ServerState) {
+        val m = MainActivity::class.java.getDeclaredMethod("onStateChanged", ServerState::class.java)
+        m.isAccessible = true
+        m.invoke(activity, state)
+    }
+
+    private fun setPrivateField(target: Any, name: String, value: Any?) {
+        val f = target.javaClass.getDeclaredField(name)
+        f.isAccessible = true
+        f.set(target, value)
+    }
+
+    private fun idleMain() {
+        shadowOf(Looper.getMainLooper()).idle()
+    }
+
+    private inline fun <reified T> MainActivity.view(id: Int): T = findViewById(id)
+}
