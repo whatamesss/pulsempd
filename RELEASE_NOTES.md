@@ -1,6 +1,6 @@
-# PulseMPD for Android 1.1.3
+# PulseMPD for Android 1.1.2
 
-Selectable PulseAudio or HTTP stream backend and compact settings.
+New look and HTTP back-end.
 
 ## New
 
@@ -17,10 +17,10 @@ Selectable PulseAudio or HTTP stream backend and compact settings.
 - **Combined MPD field** — one **MPD server:output name** field stores
   `host[:port]:output` (for example `mpd:hisense` or
   `mpd:6601:hisense`), replacing the separate MPD server and output rows.
-- **Local port** — **Port** is now **Local port** and stays visible but
-  disabled in HTTP mode.
-- **Compact settings row** — **Audio buffer (ms)**, **Dark**, and **Start at
-  boot** share one horizontal row that fits portrait, landscape, and TV
+- **Local port** — **Port** is now **Local port** and sits on the **PulseAudio**
+  radio line; it stays visible but greyed and disabled in HTTP mode.
+- **Compact settings row** — **Dark**, **Start at boot**, and **Audio buffer
+  (ms)** share one horizontal row that fits portrait, landscape, and TV
   layouts.
 - **Settings lock** — backend radios, HTTP host, Local port, MPD field,
   buffer, and toggles are locked and skipped by the D-pad while the selected
@@ -107,5 +107,5 @@ Selectable PulseAudio or HTTP stream backend and compact settings.
 
 ## Install
 
-Download `pulsempd-1.1.3-release.apk` and sideload it. The app requires
+Download `pulsempd-1.1.2-release.apk` and sideload it. The app requires
 Android 8.0 (API 26) or later.

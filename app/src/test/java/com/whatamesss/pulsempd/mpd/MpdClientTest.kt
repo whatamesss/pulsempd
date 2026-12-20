@@ -46,6 +46,7 @@ class MpdClientTest {
         assertEquals("Artist", nowPlaying.artist)
         assertEquals(12, nowPlaying.elapsedSeconds)
         assertEquals(200, nowPlaying.durationSeconds)
+        assertEquals("24:44.1k", nowPlaying.audioFormat)
         assertEquals("Playing  Song — Artist   0:12 / 3:20", nowPlaying.displayText())
     }
 
@@ -206,6 +207,7 @@ class MpdClientTest {
                 "time: 12:200\n" +
                 "elapsed: 12.345\n" +
                 "duration: 200.000\n" +
+                "audio: 44100:24:2\n" +
                 "OK\n"
         line == "currentsong" ->
             "file: music/song.flac\n" +

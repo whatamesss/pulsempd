@@ -17,6 +17,37 @@ class NowPlayingTest {
     }
 
     @Test
+    fun audioFormatComesFromMpdStatus() {
+        val nowPlaying = NowPlaying.from(
+            status = mapOf("state" to "play", "audio" to "44100:24:2"),
+            song = emptyMap(),
+        )
+
+        assertEquals("24:44.1k", nowPlaying.audioFormat)
+
+        val cd = NowPlaying.from(
+            status = mapOf("state" to "play", "audio" to "48000:16:2"),
+            song = emptyMap(),
+        )
+        assertEquals("16:48k", cd.audioFormat)
+    }
+
+    @Test
+    fun missingOrInvalidAudioFormatIsBlank() {
+        assertEquals(
+            "",
+            NowPlaying.from(status = mapOf("state" to "play"), song = emptyMap()).audioFormat,
+        )
+        assertEquals(
+            "",
+            NowPlaying.from(
+                status = mapOf("state" to "play", "audio" to "44100:f:2"),
+                song = emptyMap(),
+            ).audioFormat,
+        )
+    }
+
+    @Test
     fun pausedTrackUsesPausePrefix() {
         val nowPlaying = NowPlaying.from(
             status = mapOf("state" to "pause", "elapsed" to "12", "duration" to "200"),

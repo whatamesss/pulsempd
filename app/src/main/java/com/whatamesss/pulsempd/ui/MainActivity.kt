@@ -115,10 +115,20 @@ class MainActivity : AppCompatActivity() {
             binding.layoutNowPlaying,
             binding.tvNowPlaying,
             lifecycleScope,
-        )
+        ) { format ->
+            val state = serverState
+            if (backend == AudioBackend.HTTP && state is ServerState.Streaming) {
+                binding.tvStatus.text = httpStreamStatus(this, state, format)
+            }
+        }
         setupTransportButtons()
 
-        restoreLaunchFocus(savedInstanceState)
+        restoreLaunchFocus(
+            binding.root,
+            binding.btnToggle,
+            resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE,
+            savedInstanceState,
+        )
 
         // Load saved port and populate the field
         val savedPort = PortPreferences.load(this)
@@ -150,27 +160,6 @@ class MainActivity : AppCompatActivity() {
         }
 
         bindToService()
-    }
-
-    private fun restoreLaunchFocus(savedInstanceState: Bundle?) {
-        // On a TV the remote needs a starting point; put the selection on the
-        // Start/Stop button so OK toggles the server immediately. Skip this on
-        // recreation so an in-progress edit keeps focus. Rotation keeps the
-        // restored focus but snaps the scroll to the top in portrait and to
-        // the Now Playing row in landscape.
-        if (savedInstanceState == null) {
-            binding.btnToggle.requestFocus()
-        }
-        if (resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE) {
-            alignLandscapeLaunch(
-                binding.root,
-                binding.layoutNowPlaying,
-                binding.btnToggle,
-                requestFocus = savedInstanceState == null,
-            )
-        } else if (savedInstanceState != null) {
-            alignPortraitAfterRotation(binding.root)
-        }
     }
 
     private fun bindToService() {
@@ -401,6 +390,7 @@ class MainActivity : AppCompatActivity() {
         setControlState(binding.cbStartAtBoot, editable)
         binding.layoutPort.alpha = if (pulse && editable) 1f else 0.45f
 
+        binding.rbPulseAudio.nextFocusRightId = if (pulse) R.id.etPort else View.NO_ID
         binding.rbHttp.nextFocusDownId = if (http) R.id.etMpd else R.id.etPort
         binding.rbHttp.nextFocusRightId = if (http) R.id.etHttpHost else View.NO_ID
         binding.etHttpHost.nextFocusUpId = R.id.rbPulseAudio
@@ -702,7 +692,7 @@ class MainActivity : AppCompatActivity() {
             }
             is ServerState.Streaming -> {
                 renderToggleLabel()
-                binding.tvStatus.text = "HTTP stream playing"
+                binding.tvStatus.text = httpStreamStatus(this, state, nowPlaying.audioFormat)
                 addressDisplay.showText(state.source.url)
                 if (backend == AudioBackend.HTTP) {
                     clearHttpSourceFailure(restoreSource = true)

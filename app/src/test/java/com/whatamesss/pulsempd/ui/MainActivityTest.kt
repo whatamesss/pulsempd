@@ -97,6 +97,11 @@ class MainActivityTest {
         val context = ApplicationProvider.getApplicationContext<Context>()
         assertEquals("Client: mpd 16:44.1k", clientStatusText(context, "mpd", "16:44.1k").toString())
         assertEquals("Client: mpd", clientStatusText(context, "mpd", "").toString())
+        assertEquals(
+            "Server: mpd 24:44.1k",
+            serverStatusText(context, "mpd", "24:44.1k").toString(),
+        )
+        assertEquals("Server: mpd", serverStatusText(context, "mpd", "").toString())
 
         val activity = Robolectric.buildActivity(MainActivity::class.java).setup().get()
         invokeOnStateChanged(
@@ -314,15 +319,19 @@ class MainActivityTest {
         assertTrue(darkMode.isFocusable)
         assertTrue(startAtBoot.isFocusable)
         assertEquals(R.id.rbHttp, pulseAudio.nextFocusDownId)
+        assertEquals(R.id.etPort, pulseAudio.nextFocusRightId)
         assertEquals(R.id.etPort, http.nextFocusDownId)
         assertEquals(R.id.etMpd, httpHost.nextFocusDownId)
         assertEquals(R.id.etMpd, port.nextFocusDownId)
         assertEquals(R.id.etBuffer, mpd.nextFocusDownId)
-        assertEquals(R.id.swDarkMode, buffer.nextFocusRightId)
+        assertEquals(R.id.cbStartAtBoot, buffer.nextFocusLeftId)
+        assertEquals(View.NO_ID, buffer.nextFocusRightId)
         assertEquals(R.id.etMpd, darkMode.nextFocusUpId)
         assertEquals(R.id.etMpd, startAtBoot.nextFocusUpId)
+        assertEquals(View.NO_ID, darkMode.nextFocusLeftId)
         assertEquals(R.id.cbStartAtBoot, darkMode.nextFocusRightId)
         assertEquals(R.id.swDarkMode, startAtBoot.nextFocusLeftId)
+        assertEquals(R.id.etBuffer, startAtBoot.nextFocusRightId)
         assertEquals(R.id.btnToggle, darkMode.nextFocusDownId)
         assertEquals(R.id.btnToggle, startAtBoot.nextFocusDownId)
         assertEquals(R.id.btnNext, toggle.nextFocusUpId)
@@ -341,7 +350,8 @@ class MainActivityTest {
         assertTrue(darkMode.isFocusable)
         assertTrue(startAtBoot.isFocusable)
         val buffer = activity.view<View>(R.id.etBuffer)
-        assertEquals(R.id.swDarkMode, buffer.nextFocusRightId)
+        assertEquals(R.id.cbStartAtBoot, buffer.nextFocusLeftId)
+        assertEquals(View.NO_ID, buffer.nextFocusRightId)
         assertEquals(R.id.btnToggle, buffer.nextFocusDownId)
 
         invokeOnStateChanged(activity, ServerState.Running(4713, "127.0.0.1"))

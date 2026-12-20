@@ -12,6 +12,7 @@ import android.widget.TextView
 import androidx.core.content.ContextCompat
 import androidx.test.core.app.ApplicationProvider
 import com.whatamesss.pulsempd.R
+import com.whatamesss.pulsempd.mpd.FakeMpdServer
 import com.whatamesss.pulsempd.mpd.HttpSource
 import com.whatamesss.pulsempd.mpd.HttpSourcePreferences
 import com.whatamesss.pulsempd.mpd.HttpSourceProbe
@@ -33,6 +34,7 @@ import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
 class HttpBackendUiTest {
@@ -79,6 +81,11 @@ class HttpBackendUiTest {
         assertEquals("PULSEAUDIO STATUS", activity.view<TextView>(R.id.tvStatusLabel).text.toString())
         assertEquals("Start Pulse server", activity.view<Button>(R.id.btnToggle).text.toString())
         assertEquals("Local port", activity.view<TextView>(R.id.tvPortLabel).text.toString())
+        val pulseRow = activity.view<View>(R.id.layoutPulseRow)
+        val portRow = activity.view<View>(R.id.layoutPort)
+        assertEquals(pulseRow, pulse.parent)
+        assertEquals(pulseRow, portRow.parent)
+        assertEquals(portRow, activity.view<View>(R.id.etPort).parent)
         assertTrue(activity.view<EditText>(R.id.etPort).isEnabled)
         assertTrue(activity.view<EditText>(R.id.etMpd).isEnabled)
         assertEquals(
@@ -156,6 +163,34 @@ class HttpBackendUiTest {
     }
 
     @Test
+    fun streamingStatusShowsMpdServerAndAudioFormat() {
+        BackendPreferences.save(context, AudioBackend.HTTP)
+        HttpSourcePreferences.save(context, HttpSource("mpd", 8000))
+        FakeMpdServer().use { mpd ->
+            MpdPreferences.save(
+                context,
+                MpdPreferences.Config("127.0.0.1", mpd.port, "hisense"),
+            )
+            val activity = launch()
+
+            invokeOnStateChanged(activity, ServerState.Streaming(HttpSource("mpd", 8000)))
+            awaitMain {
+                activity.view<TextView>(R.id.tvStatus).text.toString() ==
+                    "Server: 127.0.0.1 24:44.1k"
+            }
+
+            assertEquals(
+                "Server: 127.0.0.1 24:44.1k",
+                activity.view<TextView>(R.id.tvStatus).text.toString(),
+            )
+            assertEquals(
+                "http://mpd:8000",
+                activity.view<TextView>(R.id.tvAddress).text.toString(),
+            )
+        }
+    }
+
+    @Test
     fun streamErrorsAlsoShowFailureHint() {
         BackendPreferences.save(context, AudioBackend.HTTP)
         val activity = launch()
@@ -197,7 +232,7 @@ class HttpBackendUiTest {
         invokeOnStateChanged(activity, ServerState.Streaming(HttpSource("mpd", 8000)))
         idleMain()
 
-        assertEquals("HTTP stream playing", activity.view<TextView>(R.id.tvStatus).text.toString())
+        assertEquals("Server: mpd", activity.view<TextView>(R.id.tvStatus).text.toString())
         assertEquals("http://mpd:8000", activity.view<TextView>(R.id.tvAddress).text.toString())
         assertEquals("Stop HTTP stream", toggle.text.toString())
         assertTrue(toggle.isFocused)
@@ -233,6 +268,7 @@ class HttpBackendUiTest {
         val mpd = activity.view<EditText>(R.id.etMpd)
 
         assertEquals(R.id.rbHttp, pulse.nextFocusDownId)
+        assertEquals(R.id.etPort, pulse.nextFocusRightId)
         assertEquals(R.id.etPort, http.nextFocusDownId)
         assertEquals(View.NO_ID, http.nextFocusRightId)
         assertEquals(R.id.etMpd, host.nextFocusDownId)
@@ -247,6 +283,7 @@ class HttpBackendUiTest {
         assertEquals(AudioBackend.HTTP, BackendPreferences.load(context))
         assertEquals(R.id.etMpd, http.nextFocusDownId)
         assertEquals(R.id.etHttpHost, http.nextFocusRightId)
+        assertEquals(View.NO_ID, pulse.nextFocusRightId)
         assertEquals(R.id.etHttpHost, mpd.nextFocusUpId)
         assertEquals(R.id.rbPulseAudio, host.nextFocusUpId)
 
@@ -307,9 +344,24 @@ class HttpBackendUiTest {
         assertTrue(activity.view<View>(R.id.etBuffer).parent === row)
         assertTrue(activity.view<View>(R.id.swDarkMode).parent === row)
         assertTrue(activity.view<View>(R.id.cbStartAtBoot).parent === row)
-        assertEquals("Audio buffer (ms)", (row.getChildAt(0) as TextView).text.toString())
+        assertTrue(row.getChildAt(0) === activity.view<View>(R.id.swDarkMode))
+        assertTrue(row.getChildAt(1) === activity.view<View>(R.id.cbStartAtBoot))
+        assertEquals("Audio buffer (ms)", (row.getChildAt(2) as TextView).text.toString())
+        assertTrue(row.getChildAt(3) === activity.view<View>(R.id.etBuffer))
         assertEquals("Dark", activity.view<TextView>(R.id.swDarkMode).text.toString())
         assertEquals("Start at boot", activity.view<TextView>(R.id.cbStartAtBoot).text.toString())
+    }
+
+    @Test
+    @Config(qualifiers = "w960dp-h540dp-land")
+    fun landscapeCompactRowKeepsTogglesLeftOfBuffer() {
+        val activity = launch()
+        val row = activity.view<LinearLayout>(R.id.layoutBuffer)
+
+        assertTrue(row.getChildAt(0) === activity.view<View>(R.id.swDarkMode))
+        assertTrue(row.getChildAt(1) === activity.view<View>(R.id.cbStartAtBoot))
+        assertEquals("Audio buffer (ms)", (row.getChildAt(2) as TextView).text.toString())
+        assertTrue(row.getChildAt(3) === activity.view<View>(R.id.etBuffer))
     }
 
     private fun launch(): MainActivity {

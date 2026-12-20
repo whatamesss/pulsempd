@@ -28,8 +28,11 @@ class NowPlayingRow(
     private val row: View,
     private val text: TextView,
     private val scope: LifecycleCoroutineScope,
+    private val onAudioFormat: (String) -> Unit = {},
 ) {
     private var job: Job? = null
+    var audioFormat: String = ""
+        private set
 
     fun update(state: ServerState) {
         val config = MpdPreferences.load(context)
@@ -52,18 +55,22 @@ class NowPlayingRow(
     fun stop() {
         job?.cancel()
         job = null
+        audioFormat = ""
     }
 
     private fun startPolling(config: MpdPreferences.Config) {
         text.text = "…"
         job = scope.launch {
             while (isActive) {
-                text.text = withContext(Dispatchers.IO) {
-                    MpdClient.nowPlaying(config).fold(
-                        onSuccess = { it.displayText() },
-                        onFailure = { "MPD unreachable" },
-                    )
+                val result = withContext(Dispatchers.IO) {
+                    MpdClient.nowPlaying(config)
                 }
+                text.text = result.fold(
+                    onSuccess = { it.displayText() },
+                    onFailure = { "MPD unreachable" },
+                )
+                audioFormat = result.getOrNull()?.audioFormat.orEmpty()
+                onAudioFormat(audioFormat)
                 delay(REFRESH_MS)
             }
         }

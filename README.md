@@ -8,7 +8,7 @@ or play MPD's HTTP stream directly with Android's media player.
 
 ## Screenshot
 
-<img src="docs/screenshots/pulsempd.png" width="720" alt="The main screen on Android TV: PULSEAUDIO STATUS showing Client: mpd 16:44.1k and LOCAL ADDRESS, NOW PLAYING line, MPD Control Play/Stop, Prev/Next, backend selector, Local port, MPD server:output name, and the compact audio buffer, Dark switch, and Start at boot row">
+<img src="docs/screenshots/pulsempd.png" width="720" alt="The main screen on Android TV: PULSEAUDIO STATUS showing Client: mpd 16:44.1k and LOCAL ADDRESS, NOW PLAYING line, MPD Control Play/Stop, Prev/Next, backend selector with Local port beside PulseAudio and the HTTP host beside HTTP, MPD server:output name, and the compact Dark, Start at boot, and audio buffer row">
 
 Compared with upstream:
 
@@ -42,9 +42,11 @@ protocol version 16) in Kotlin and accepts connections using the standard
 
 The **Audio buffer (ms)** field sets the PulseAudio queue size (default 2000 ms). Raise
 it if playback hiccups; lower it to reduce latency. The queue drops the oldest audio if
-it fills. It sits on one compact row with the **Dark** switch and **Start at boot** box.
-Settings, including the backend radios, HTTP host, Local port, MPD server:output name,
-buffer, and toggles, are editable with touch or the remote D-pad while the selected
+it fills. It sits on the right of the compact row after the **Dark** switch and
+**Start at boot** box.
+The **Local port** field sits on the **PulseAudio** radio line, and the HTTP host sits
+beside the **HTTP** radio. Settings, including the backend radios, HTTP host, Local
+port, MPD server:output name, buffer, and toggles, are editable with touch or the remote D-pad while the selected
 backend is stopped and are disabled and skipped by the D-pad while it is active;
 restart the server to apply a new buffer size.
 
@@ -64,8 +66,9 @@ retried under `home.arpa`. If the default or entered source cannot be reached, o
 stream fails, the field clears and shows `set host:port` in amber/yellow until you
 enter a new source. Plain LAN HTTP is allowed via the manifest's cleartext setting.
 
-In HTTP mode the **Local port** row stays visible but is greyed and disabled, and
-Start/Stop plays or stops the HTTP stream rather than opening the PulseAudio tunnel.
+In HTTP mode the **Local port** field on the PulseAudio line stays visible but is
+greyed and disabled, and Start/Stop plays or stops the HTTP stream rather than
+opening the PulseAudio tunnel.
 The configured MPD Pulse output is left off. On screen the status card shows
 `HTTP STREAM STATUS` and the active stream URL while playing.
 

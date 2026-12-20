@@ -261,15 +261,64 @@
                     android:textSize="18sp"
                     android:textColor="@color/text_primary" />
 
-                <RadioButton
-                    android:id="@+id/rbPulseAudio"
-                    android:layout_width="wrap_content"
+                <LinearLayout
+                    android:id="@+id/layoutPulseRow"
+                    android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:minHeight="44dp"
-                    android:text="PulseAudio"
-                    android:textSize="18sp"
-                    android:textColor="@color/text_primary"
-                    android:nextFocusDown="@id/rbHttp" />
+                    android:orientation="horizontal"
+                    android:gravity="center_vertical">
+
+                    <RadioButton
+                        android:id="@+id/rbPulseAudio"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:minHeight="44dp"
+                        android:text="PulseAudio"
+                        android:textSize="18sp"
+                        android:textColor="@color/text_primary"
+                        android:nextFocusDown="@id/rbHttp"
+                        android:nextFocusRight="@id/etPort" />
+
+                    <LinearLayout
+                        android:id="@+id/layoutPort"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:orientation="horizontal"
+                        android:gravity="end|center_vertical">
+
+                        <TextView
+                            android:id="@+id/tvPortLabel"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="8dp"
+                            android:layout_marginEnd="8dp"
+                            android:text="Local port"
+                            android:textSize="16sp"
+                            android:textColor="@color/text_primary" />
+
+                        <EditText
+                            android:id="@+id/etPort"
+                            android:layout_width="76dp"
+                            android:layout_height="wrap_content"
+                            android:minHeight="44dp"
+                            android:paddingTop="8dp"
+                            android:paddingBottom="8dp"
+                            android:inputType="number"
+                            android:maxLength="5"
+                            android:textSize="16sp"
+                            android:textColor="@color/text_primary"
+                            android:fontFamily="monospace"
+                            android:hint="4713"
+                            android:gravity="end"
+                            android:importantForAutofill="no"
+                            android:nextFocusUp="@id/btnToggle"
+                            android:nextFocusLeft="@id/rbPulseAudio"
+                            android:nextFocusDown="@id/etMpd" />
+
+                    </LinearLayout>
+
+                </LinearLayout>
 
                 <LinearLayout
                     android:id="@+id/layoutHttp"
@@ -312,44 +361,6 @@
 
             </LinearLayout>
 
-            <!-- Local PulseAudio server port -->
-            <LinearLayout
-                android:id="@+id/layoutPort"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:orientation="horizontal"
-                android:layout_marginTop="2dp"
-                android:gravity="center_vertical">
-
-                <TextView
-                    android:id="@+id/tvPortLabel"
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:text="Local port"
-                    android:textSize="18sp"
-                    android:textColor="@color/text_primary" />
-
-                <EditText
-                    android:id="@+id/etPort"
-                    android:layout_width="100dp"
-                    android:layout_height="wrap_content"
-                    android:minHeight="44dp"
-                    android:paddingTop="8dp"
-                    android:paddingBottom="8dp"
-                    android:inputType="number"
-                    android:maxLength="5"
-                    android:textSize="18sp"
-                    android:textColor="@color/text_primary"
-                    android:fontFamily="monospace"
-                    android:hint="4713"
-                    android:gravity="end"
-                    android:importantForAutofill="no"
-                    android:nextFocusUp="@id/rbHttp"
-                    android:nextFocusDown="@id/etMpd" />
-
-            </LinearLayout>
-
             <!-- Combined MPD server and output name: host[:port]:output -->
             <LinearLayout
                 android:id="@+id/layoutMpd"
@@ -388,7 +399,7 @@
 
             </LinearLayout>
 
-            <!-- Compact single row: buffer field, Dark, Start at boot. -->
+            <!-- Compact single row: Dark, Start at boot, then audio buffer on the right. -->
             <LinearLayout
                 android:id="@+id/layoutBuffer"
                 android:layout_width="match_parent"
@@ -397,10 +408,38 @@
                 android:gravity="center_vertical"
                 android:layout_marginTop="8dp">
 
+                <com.google.android.material.materialswitch.MaterialSwitch
+                    android:id="@+id/swDarkMode"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:minWidth="0dp"
+                    android:text="Dark"
+                    android:textSize="13sp"
+                    android:textColor="@color/text_primary"
+                    android:nextFocusUp="@id/etMpd"
+                    android:nextFocusDown="@id/btnToggle"
+                    android:nextFocusRight="@id/cbStartAtBoot" />
+
+                <com.google.android.material.checkbox.MaterialCheckBox
+                    android:id="@+id/cbStartAtBoot"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:minWidth="0dp"
+                    android:minHeight="44dp"
+                    android:text="Start at boot"
+                    android:textSize="13sp"
+                    android:textColor="@color/text_primary"
+                    android:nextFocusUp="@id/etMpd"
+                    android:nextFocusDown="@id/btnToggle"
+                    android:nextFocusLeft="@id/swDarkMode"
+                    android:nextFocusRight="@id/etBuffer" />
+
                 <TextView
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
+                    android:layout_marginStart="8dp"
+                    android:gravity="end"
                     android:maxLines="2"
                     android:text="Audio buffer (ms)"
                     android:textSize="13sp"
@@ -424,34 +463,7 @@
                     android:importantForAutofill="no"
                     android:nextFocusUp="@id/etMpd"
                     android:nextFocusDown="@id/btnToggle"
-                    android:nextFocusRight="@id/swDarkMode" />
-
-                <com.google.android.material.materialswitch.MaterialSwitch
-                    android:id="@+id/swDarkMode"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="2dp"
-                    android:minWidth="0dp"
-                    android:text="Dark"
-                    android:textSize="12sp"
-                    android:textColor="@color/text_primary"
-                    android:nextFocusUp="@id/etMpd"
-                    android:nextFocusDown="@id/btnToggle"
-                    android:nextFocusLeft="@id/etBuffer"
-                    android:nextFocusRight="@id/cbStartAtBoot" />
-
-                <com.google.android.material.checkbox.MaterialCheckBox
-                    android:id="@+id/cbStartAtBoot"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:minWidth="0dp"
-                    android:minHeight="44dp"
-                    android:text="Start at boot"
-                    android:textSize="12sp"
-                    android:textColor="@color/text_primary"
-                    android:nextFocusUp="@id/etMpd"
-                    android:nextFocusDown="@id/btnToggle"
-                    android:nextFocusLeft="@id/swDarkMode" />
+                    android:nextFocusLeft="@id/cbStartAtBoot" />
 
             </LinearLayout>
 

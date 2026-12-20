@@ -18,6 +18,9 @@ class FakeMpdServer(private val failFirstOutputs: Boolean = false) : AutoCloseab
 
     @Volatile
     var playbackState: String = "play"
+
+    @Volatile
+    var audio: String? = "44100:24:2"
     private val worker = thread(isDaemon = true) {
         var connections = 0
         while (!server.isClosed) {
@@ -67,7 +70,11 @@ class FakeMpdServer(private val failFirstOutputs: Boolean = false) : AutoCloseab
                 "OK\n"
         line.startsWith("enableoutput") || line.startsWith("disableoutput") -> "OK\n"
         line in TRANSPORT_COMMANDS -> "OK\n"
-        line == "status" -> "state: $playbackState\nOK\n"
+        line == "status" -> buildString {
+            append("state: $playbackState\n")
+            audio?.let { append("audio: $it\n") }
+            append("OK\n")
+        }
         line == "currentsong" -> "Title: Song\nArtist: Artist\nOK\n"
         else -> null
     }
