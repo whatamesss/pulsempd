@@ -388,6 +388,7 @@ class HttpBackendUiTest {
         val buffer = activity.view<View>(R.id.etBuffer)
         val portLabel = activity.view<View>(R.id.tvPortLabel)
         val bufferLabel = activity.view<View>(R.id.tvBufferLabel)
+        val mpdLabel = activity.view<View>(R.id.tvMpdLabel)
 
         assertEquals(port.layoutParams.width, buffer.layoutParams.width)
         assertEquals(
@@ -403,15 +404,18 @@ class HttpBackendUiTest {
             activity.view<EditText>(R.id.etBuffer).textSize,
         )
         assertEquals(1f, bufferLabel.alpha)
+        assertEquals(1f, mpdLabel.alpha)
 
         invokeOnStateChanged(activity, ServerState.Running(4713, "127.0.0.1"))
         idleMain()
         assertEquals(0.45f, bufferLabel.alpha)
         assertEquals(0.45f, buffer.alpha)
+        assertEquals(0.45f, mpdLabel.alpha)
 
         invokeOnStateChanged(activity, ServerState.Idle)
         idleMain()
         assertEquals(1f, bufferLabel.alpha)
+        assertEquals(1f, mpdLabel.alpha)
     }
 
     @Test

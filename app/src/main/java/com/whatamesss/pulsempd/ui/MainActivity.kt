@@ -131,7 +131,6 @@ class MainActivity : AppCompatActivity() {
 
         restoreLaunchFocus(
             binding.root,
-            binding.layoutNowPlaying,
             binding.btnToggle,
             resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE,
             savedInstanceState,
@@ -399,6 +398,7 @@ class MainActivity : AppCompatActivity() {
         setControlState(binding.cbStartAtBoot, editable)
         binding.layoutPort.alpha = if (pulse && editable) 1f else 0.45f
         binding.tvBufferLabel.alpha = if (editable) 1f else 0.45f
+        binding.tvMpdLabel.alpha = if (editable) 1f else 0.45f
 
         binding.rbPulseAudio.nextFocusRightId = if (pulse) R.id.etPort else View.NO_ID
         binding.rbHttp.nextFocusDownId = if (http) R.id.etMpd else R.id.etPort
