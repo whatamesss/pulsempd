@@ -13,8 +13,9 @@ Direct USB audio output.
 - **Automatic switching** — the DAC is selected when it attaches and permission is
   granted, and playback falls back to the existing `AudioTrack` path when the DAC is
   absent, disconnected, cannot handle the stream, or the stream is mono or below
-  44.1 kHz. Stopping playback restores the kernel `snd-usb-audio` driver so Android
-  audio can use the DAC again.
+  44.1 kHz. When SPDIF output is available, the Android fallback prefers SPDIF
+  over the internal speaker. Stopping playback restores the kernel
+  `snd-usb-audio` driver so Android audio can use the DAC again.
 - **HTTP backend unchanged** — the HTTP stream mode does not use the direct USB path.
 - **UI updates** — a **USB** label sits at the right of the header and shows the
   attached DAC model after a colon (for example `USB: SMSL USB AUDIO`), while

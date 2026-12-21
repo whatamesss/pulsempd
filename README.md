@@ -48,7 +48,8 @@ protocol version 16) in Kotlin and accepts connections using the standard
   stay on Android. The **USB** label at the right of the header (with the title
   and subtitle sharing the row in landscape) appends the attached DAC model (for
   example `USB: SMSL USB AUDIO`). It is green while direct USB is connected or
-  playing, and grey while Android audio plays.
+  playing, and grey while Android audio plays. When SPDIF output is available,
+  the Android fallback prefers it over the internal speaker.
 - Volume and mute commands update the Android `AudioTrack` fallback in real time;
   the direct USB path ignores app volume and mute so the stream stays bit-perfect.
   USB permission is requested once per attachment while the PulseAudio server is

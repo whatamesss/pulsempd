@@ -22,6 +22,7 @@ import androidx.lifecycle.lifecycleScope
 import com.whatamesss.pulsempd.R
 import com.whatamesss.pulsempd.audio.HttpStreamPlayer
 import com.whatamesss.pulsempd.audio.MediaHttpStreamPlayer
+import com.whatamesss.pulsempd.audio.preferredFallbackDevice
 import com.whatamesss.pulsempd.mpd.HttpSource
 import com.whatamesss.pulsempd.mpd.HttpSourcePreferences
 import com.whatamesss.pulsempd.mpd.HttpSourceProbe
@@ -472,6 +473,7 @@ class PulseAudioService : LifecycleService() {
                             nativeOutputRate(),
                             onFormat = ::onPlaybackFormat,
                             directOutput = usbAudioManager,
+                            preferredOutputDevice = preferredFallbackDevice(this@PulseAudioService),
                         )
                         withContext(Dispatchers.IO) { handler.run() }
                     } finally {

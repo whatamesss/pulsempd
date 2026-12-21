@@ -1,5 +1,6 @@
 package com.whatamesss.pulsempd.audio
 
+import android.media.AudioDeviceInfo
 import android.media.AudioTrack
 import io.mockk.every
 import io.mockk.just
@@ -50,6 +51,23 @@ class AudioPlayerTest {
 
         player.start()
         verify { track.play() }
+    }
+
+    @Test
+    fun startPrefersConfiguredOutputDevice() {
+        val device = mockk<AudioDeviceInfo>(relaxed = true)
+        val track = mockk<AudioTrack>(relaxed = true)
+        val player = AudioPlayer(
+            sampleRate = 48_000,
+            channels = 2,
+            paFormat = PASampleFormat.S16LE,
+            minBufferSizeProvider = { _, _, _ -> 1024 },
+            trackFactory = { _, _, _, _, _ -> track },
+            preferredDevice = device,
+        )
+
+        player.start()
+        verify { track.setPreferredDevice(device) }
     }
 
     @Test

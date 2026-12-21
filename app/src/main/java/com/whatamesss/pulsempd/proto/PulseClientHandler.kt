@@ -6,6 +6,7 @@ import com.whatamesss.pulsempd.audio.AudioPlayer
 import com.whatamesss.pulsempd.audio.DirectAudioOutput
 import com.whatamesss.pulsempd.audio.pcmBytesPerFrame
 import kotlinx.coroutines.*
+import android.media.AudioDeviceInfo
 import java.io.BufferedInputStream
 import java.io.BufferedOutputStream
 import java.io.EOFException
@@ -64,6 +65,8 @@ class PulseClientHandler(
     private val onFormat: (String) -> Unit = {},
     /** Direct output such as USB audio; null or unavailable falls back to AudioTrack. */
     private val directOutput: DirectAudioOutput? = null,
+    /** Preferred Android output for fallback AudioTrack, e.g. SPDIF on a TV. */
+    private val preferredOutputDevice: AudioDeviceInfo? = null,
 ) {
     private val input  = BufferedInputStream(socket.getInputStream())
     private val output = BufferedOutputStream(socket.getOutputStream())
@@ -303,6 +306,7 @@ class PulseClientHandler(
             channels,
             actualFormat,
             directOutput = directOutput,
+            preferredDevice = preferredOutputDevice,
         )
         player.setVolume(sinkGain())
         player.setMute(ServerAudioState.sinkMuted.get())

@@ -1,6 +1,7 @@
 package com.whatamesss.pulsempd.audio
 
 import android.media.AudioAttributes
+import android.media.AudioDeviceInfo
 import android.media.AudioFormat
 import android.media.AudioManager
 import android.media.AudioTrack
@@ -51,6 +52,7 @@ class AudioPlayer(
         },
     private val focus: PlaybackFocus = PlaybackFocus.global,
     private val directOutput: DirectAudioOutput? = null,
+    private val preferredDevice: AudioDeviceInfo? = null,
 ) {
     private var track: AudioTrack? = null
     private var directSink: DirectAudioSink? = null
@@ -375,6 +377,13 @@ class AudioPlayer(
                 AudioManager.AUDIO_SESSION_ID_GENERATE
             )
             track = t
+            if (preferredDevice != null) {
+                try {
+                    t.setPreferredDevice(preferredDevice)
+                } catch (e: Exception) {
+                    Log.w(TAG, "preferred output: ${e.message}")
+                }
+            }
             try {
                 t.setVolume(if (muted) 0f else volume)
             } catch (e: Exception) {
