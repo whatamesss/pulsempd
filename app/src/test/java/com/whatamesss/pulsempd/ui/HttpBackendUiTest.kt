@@ -382,6 +382,39 @@ class HttpBackendUiTest {
     }
 
     @Test
+    fun bufferLinesUpWithLocalPortAndDimsWithItsField() {
+        val activity = launch()
+        val port = activity.view<View>(R.id.etPort)
+        val buffer = activity.view<View>(R.id.etBuffer)
+        val portLabel = activity.view<View>(R.id.tvPortLabel)
+        val bufferLabel = activity.view<View>(R.id.tvBufferLabel)
+
+        assertEquals(port.layoutParams.width, buffer.layoutParams.width)
+        assertEquals(
+            (portLabel.layoutParams as android.view.ViewGroup.MarginLayoutParams).marginEnd,
+            (bufferLabel.layoutParams as android.view.ViewGroup.MarginLayoutParams).marginEnd,
+        )
+        assertEquals(
+            activity.view<TextView>(R.id.tvPortLabel).textSize,
+            activity.view<TextView>(R.id.tvBufferLabel).textSize,
+        )
+        assertEquals(
+            activity.view<EditText>(R.id.etPort).textSize,
+            activity.view<EditText>(R.id.etBuffer).textSize,
+        )
+        assertEquals(1f, bufferLabel.alpha)
+
+        invokeOnStateChanged(activity, ServerState.Running(4713, "127.0.0.1"))
+        idleMain()
+        assertEquals(0.45f, bufferLabel.alpha)
+        assertEquals(0.45f, buffer.alpha)
+
+        invokeOnStateChanged(activity, ServerState.Idle)
+        idleMain()
+        assertEquals(1f, bufferLabel.alpha)
+    }
+
+    @Test
     fun portraitSubtitleIsCenteredOnScreen() {
         val activity = launch()
         assertSubtitleCenteredOnScreen(activity)
@@ -405,19 +438,17 @@ class HttpBackendUiTest {
     }
 
     @Test
-    fun compactRowHoldsBufferAndBothTogglesHorizontally() {
+    fun portraitTogglesAndBufferRowsKeepControlsOrdered() {
         val activity = launch()
-        val row = activity.view<LinearLayout>(R.id.layoutBuffer)
+        val toggles = activity.view<LinearLayout>(R.id.layoutToggles)
+        val bufferRow = activity.view<LinearLayout>(R.id.layoutBufferRow)
 
-        assertEquals(LinearLayout.HORIZONTAL, row.orientation)
-        assertEquals(4, row.childCount)
-        assertTrue(activity.view<View>(R.id.etBuffer).parent === row)
-        assertTrue(activity.view<View>(R.id.swDarkMode).parent === row)
-        assertTrue(activity.view<View>(R.id.cbStartAtBoot).parent === row)
-        assertTrue(row.getChildAt(0) === activity.view<View>(R.id.swDarkMode))
-        assertTrue(row.getChildAt(1) === activity.view<View>(R.id.cbStartAtBoot))
-        assertEquals("Buffer (ms)", (row.getChildAt(2) as TextView).text.toString())
-        assertTrue(row.getChildAt(3) === activity.view<View>(R.id.etBuffer))
+        assertEquals(LinearLayout.HORIZONTAL, toggles.orientation)
+        assertTrue(toggles.getChildAt(0) === activity.view<View>(R.id.swDarkMode))
+        assertTrue(toggles.getChildAt(1) === activity.view<View>(R.id.cbStartAtBoot))
+        assertEquals(LinearLayout.HORIZONTAL, bufferRow.orientation)
+        assertEquals("Buffer (ms)", (bufferRow.getChildAt(0) as TextView).text.toString())
+        assertTrue(bufferRow.getChildAt(1) === activity.view<View>(R.id.etBuffer))
         assertEquals("Dark", activity.view<TextView>(R.id.swDarkMode).text.toString())
         assertEquals("Start at boot", activity.view<TextView>(R.id.cbStartAtBoot).text.toString())
     }
@@ -432,6 +463,14 @@ class HttpBackendUiTest {
         assertTrue(row.getChildAt(1) === activity.view<View>(R.id.cbStartAtBoot))
         assertEquals("Buffer (ms)", (row.getChildAt(2) as TextView).text.toString())
         assertTrue(row.getChildAt(3) === activity.view<View>(R.id.etBuffer))
+        assertEquals(
+            activity.view<TextView>(R.id.tvPortLabel).textSize,
+            activity.view<TextView>(R.id.tvBufferLabel).textSize,
+        )
+        assertEquals(
+            activity.view<EditText>(R.id.etPort).textSize,
+            activity.view<EditText>(R.id.etBuffer).textSize,
+        )
     }
 
     private fun launch(): MainActivity {

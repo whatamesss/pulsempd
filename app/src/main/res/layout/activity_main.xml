@@ -425,79 +425,98 @@
 
             </LinearLayout>
 
-            <!-- Compact single row: Dark, Start at boot, then audio buffer on the right. -->
+            <!-- Toggles stay on their own row; Buffer shares the right-hand
+                 label/field columns with Local port above it. -->
             <LinearLayout
                 android:id="@+id/layoutBuffer"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:orientation="horizontal"
-                android:gravity="center_vertical"
+                android:orientation="vertical"
                 android:layout_marginTop="8dp">
 
-                <com.google.android.material.materialswitch.MaterialSwitch
-                    android:id="@+id/swDarkMode"
-                    android:layout_width="wrap_content"
+                <LinearLayout
+                    android:id="@+id/layoutToggles"
+                    android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:minWidth="0dp"
-                    android:paddingStart="0dp"
-                    android:paddingEnd="0dp"
-                    android:text="Dark"
-                    android:textSize="11sp"
-                    android:textColor="@color/text_primary"
-                    android:nextFocusUp="@id/etMpd"
-                    android:nextFocusDown="@id/btnToggle"
-                    android:nextFocusRight="@id/cbStartAtBoot" />
+                    android:orientation="horizontal"
+                    android:gravity="center_vertical">
 
-                <com.google.android.material.checkbox.MaterialCheckBox
-                    android:id="@+id/cbStartAtBoot"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:minWidth="0dp"
-                    android:minHeight="44dp"
-                    android:paddingStart="0dp"
-                    android:paddingEnd="0dp"
-                    android:text="Start at boot"
-                    android:textSize="11sp"
-                    android:textColor="@color/text_primary"
-                    android:nextFocusUp="@id/etMpd"
-                    android:nextFocusDown="@id/btnToggle"
-                    android:nextFocusLeft="@id/swDarkMode"
-                    android:nextFocusRight="@id/etBuffer" />
+                    <com.google.android.material.materialswitch.MaterialSwitch
+                        android:id="@+id/swDarkMode"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:minWidth="0dp"
+                        android:paddingStart="0dp"
+                        android:paddingEnd="0dp"
+                        android:text="Dark"
+                        android:textSize="11sp"
+                        android:textColor="@color/text_primary"
+                        android:nextFocusUp="@id/etMpd"
+                        android:nextFocusDown="@id/btnToggle"
+                        android:nextFocusRight="@id/cbStartAtBoot" />
 
-                <TextView
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:layout_marginStart="8dp"
-                    android:gravity="end"
-                    android:maxLines="2"
-                    android:text="Buffer (ms)"
-                    android:textSize="11sp"
-                    android:textColor="@color/text_primary" />
+                    <com.google.android.material.checkbox.MaterialCheckBox
+                        android:id="@+id/cbStartAtBoot"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:minWidth="0dp"
+                        android:minHeight="44dp"
+                        android:paddingStart="0dp"
+                        android:paddingEnd="0dp"
+                        android:text="Start at boot"
+                        android:textSize="11sp"
+                        android:textColor="@color/text_primary"
+                        android:nextFocusUp="@id/etMpd"
+                        android:nextFocusDown="@id/btnToggle"
+                        android:nextFocusLeft="@id/swDarkMode"
+                        android:nextFocusRight="@id/etBuffer" />
 
-                <EditText
-                    android:id="@+id/etBuffer"
-                    android:layout_width="48dp"
+                </LinearLayout>
+
+                <LinearLayout
+                    android:id="@+id/layoutBufferRow"
+                    android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:minHeight="44dp"
-                    android:paddingStart="4dp"
-                    android:paddingEnd="4dp"
-                    android:paddingTop="8dp"
-                    android:paddingBottom="8dp"
-                    android:inputType="number"
-                    android:imeOptions="actionDone"
-                    android:maxLength="4"
-                    android:textSize="12sp"
-                    android:textColor="@color/text_primary"
-                    android:fontFamily="monospace"
-                    android:hint="2000"
-                    android:gravity="end"
-                    android:importantForAutofill="no"
-                    android:nextFocusUp="@id/etMpd"
-                    android:nextFocusDown="@id/btnToggle"
-                    android:nextFocusLeft="@id/cbStartAtBoot" />
+                    android:orientation="horizontal"
+                    android:gravity="center_vertical">
+
+                    <TextView
+                        android:id="@+id/tvBufferLabel"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:layout_marginStart="8dp"
+                        android:layout_marginEnd="8dp"
+                        android:gravity="end"
+                        android:maxLines="2"
+                        android:text="Buffer (ms)"
+                        android:textSize="16sp"
+                        android:textColor="@color/text_primary" />
+
+                    <EditText
+                        android:id="@+id/etBuffer"
+                        android:layout_width="76dp"
+                        android:layout_height="wrap_content"
+                        android:minHeight="44dp"
+                        android:paddingTop="8dp"
+                        android:paddingBottom="8dp"
+                        android:inputType="number"
+                        android:imeOptions="actionDone"
+                        android:maxLength="4"
+                        android:textSize="16sp"
+                        android:textColor="@color/text_primary"
+                        android:fontFamily="monospace"
+                        android:hint="2000"
+                        android:gravity="end"
+                        android:importantForAutofill="no"
+                        android:nextFocusUp="@id/etMpd"
+                        android:nextFocusDown="@id/btnToggle"
+                        android:nextFocusLeft="@id/cbStartAtBoot" />
+
+                </LinearLayout>
 
             </LinearLayout>
+
 
         </LinearLayout>
 

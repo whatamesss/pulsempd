@@ -397,6 +397,7 @@ class MainActivity : AppCompatActivity() {
         setControlState(binding.swDarkMode, editable)
         setControlState(binding.cbStartAtBoot, editable)
         binding.layoutPort.alpha = if (pulse && editable) 1f else 0.45f
+        binding.tvBufferLabel.alpha = if (editable) 1f else 0.45f
 
         binding.rbPulseAudio.nextFocusRightId = if (pulse) R.id.etPort else View.NO_ID
         binding.rbHttp.nextFocusDownId = if (http) R.id.etMpd else R.id.etPort

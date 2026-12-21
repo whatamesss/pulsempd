@@ -446,19 +446,21 @@
                     android:nextFocusRight="@id/etBuffer" />
 
                 <TextView
+                    android:id="@+id/tvBufferLabel"
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
                     android:layout_marginStart="8dp"
+                    android:layout_marginEnd="8dp"
                     android:gravity="end"
                     android:maxLines="2"
                     android:text="Buffer (ms)"
-                    android:textSize="13sp"
+                    android:textSize="16sp"
                     android:textColor="@color/text_primary" />
 
                 <EditText
                     android:id="@+id/etBuffer"
-                    android:layout_width="56dp"
+                    android:layout_width="76dp"
                     android:layout_height="wrap_content"
                     android:minHeight="44dp"
                     android:paddingTop="8dp"
@@ -466,7 +468,7 @@
                     android:inputType="number"
                     android:imeOptions="actionDone"
                     android:maxLength="4"
-                    android:textSize="14sp"
+                    android:textSize="16sp"
                     android:textColor="@color/text_primary"
                     android:fontFamily="monospace"
                     android:hint="2000"
