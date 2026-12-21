@@ -17,6 +17,8 @@
     <!-- Status text while the server is running or a client is connected. -->
     <color name="source_error">#B26A00</color>
     <color name="status_ok">#2E7D32</color>
+    <!-- Disconnected USB indicator: clearly grey on a light page. -->
+    <color name="usb_inactive">#9E9E9E</color>
 
     <!-- Brushed aluminum buttons: metal look in both light and dark. -->
     <color name="btn_text">#1A1A1A</color>

@@ -17,7 +17,7 @@ internal fun updateUsbIndicator(
     binding.tvUsb.setTextColor(
         ContextCompat.getColor(
             context,
-            if (green) R.color.status_ok else R.color.text_secondary,
+            if (green) R.color.status_ok else R.color.usb_inactive,
         )
     )
 }

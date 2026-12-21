@@ -2,6 +2,7 @@ package com.whatamesss.pulsempd.ui
 
 import android.content.Context
 import android.os.Looper
+import android.view.Gravity
 import android.view.KeyEvent
 import android.view.View
 import android.widget.Button
@@ -9,6 +10,7 @@ import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.RadioButton
 import android.widget.TextView
+import androidx.constraintlayout.widget.ConstraintLayout
 import androidx.core.content.ContextCompat
 import androidx.test.core.app.ApplicationProvider
 import com.whatamesss.pulsempd.R
@@ -377,6 +379,29 @@ class HttpBackendUiTest {
         assertEquals("mpd", mpd.host)
         assertEquals(6601, mpd.port)
         assertEquals("hisense", mpd.outputName)
+    }
+
+    @Test
+    fun portraitSubtitleIsCenteredOnScreen() {
+        val activity = launch()
+        assertSubtitleCenteredOnScreen(activity)
+    }
+
+    @Test
+    @Config(qualifiers = "w960dp-h540dp-land")
+    fun landscapeSubtitleIsCenteredOnScreenNotBetweenTitleAndUsb() {
+        val activity = launch()
+        assertSubtitleCenteredOnScreen(activity)
+    }
+
+    private fun assertSubtitleCenteredOnScreen(activity: MainActivity) {
+        val subtitle = activity.view<TextView>(R.id.tvSubtitle)
+        val params = subtitle.layoutParams as ConstraintLayout.LayoutParams
+        assertEquals(ConstraintLayout.LayoutParams.PARENT_ID, params.startToStart)
+        assertEquals(ConstraintLayout.LayoutParams.PARENT_ID, params.endToEnd)
+        assertEquals(ConstraintLayout.LayoutParams.UNSET, params.startToEnd)
+        assertEquals(ConstraintLayout.LayoutParams.UNSET, params.endToStart)
+        assertEquals(Gravity.CENTER_HORIZONTAL, subtitle.gravity and Gravity.HORIZONTAL_GRAVITY_MASK)
     }
 
     @Test

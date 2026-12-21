@@ -41,7 +41,7 @@ class UsbIndicatorUiTest {
         val title = activity.findViewById<TextView>(R.id.tvTitle)
         val usb = activity.findViewById<TextView>(R.id.tvUsb)
         val primary = context.getColor(R.color.text_primary)
-        val grey = context.getColor(R.color.text_secondary)
+        val grey = context.getColor(R.color.usb_inactive)
         val green = context.getColor(R.color.status_ok)
 
         assertEquals("PulseMPD", title.text.toString())
