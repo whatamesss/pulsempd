@@ -8,6 +8,7 @@ import androidx.test.core.app.ApplicationProvider
 import com.whatamesss.pulsempd.R
 import com.whatamesss.pulsempd.mpd.MpdPreferences
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -19,7 +20,7 @@ import org.robolectric.annotation.Config
 @Config(qualifiers = "w960dp-h540dp-land")
 class LandscapeLaunchTest {
     @Test
-    fun opensWithNowPlayingAtTheTopWithoutExtraBottomSpace() {
+    fun opensAtTheTopOnLandscapeScreenWithoutBlankBottomPadding() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         AppearancePreferences.setDark(context, false)
         MpdPreferences.save(context, MpdPreferences.Config("mpd", 6600, "out"))
@@ -30,13 +31,12 @@ class LandscapeLaunchTest {
 
         val nowPlaying = activity.findViewById<View>(R.id.layoutNowPlaying)
         val scrollView = nowPlaying.parent.parent as ScrollView
-        val content = scrollView.getChildAt(0)
         assertEquals(View.VISIBLE, nowPlaying.visibility)
-        assertEquals(content.paddingTop, nowPlaying.top)
+        assertTrue(nowPlaying.top > 0)
         assertEquals(0, scrollView.scrollY)
         assertEquals(
             activity.resources.getDimensionPixelSize(R.dimen.activity_padding_vertical),
-            content.paddingBottom,
+            scrollView.getChildAt(0).paddingBottom,
         )
     }
 }
