@@ -20,7 +20,7 @@ import org.robolectric.annotation.Config
 @Config(qualifiers = "w960dp-h540dp-land")
 class LandscapeLaunchTest {
     @Test
-    fun opensAtTheTopOnLandscapeScreenWithoutBlankBottomPadding() {
+    fun opensWithNowPlayingAtTheTopOnShortLandscapeScreen() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         AppearancePreferences.setDark(context, false)
         MpdPreferences.save(context, MpdPreferences.Config("mpd", 6600, "out"))
@@ -33,10 +33,7 @@ class LandscapeLaunchTest {
         val scrollView = nowPlaying.parent.parent as ScrollView
         assertEquals(View.VISIBLE, nowPlaying.visibility)
         assertTrue(nowPlaying.top > 0)
-        assertEquals(0, scrollView.scrollY)
-        assertEquals(
-            activity.resources.getDimensionPixelSize(R.dimen.activity_padding_vertical),
-            scrollView.getChildAt(0).paddingBottom,
-        )
+        assertTrue(scrollView.getChildAt(0).height > scrollView.height)
+        assertEquals(nowPlaying.top, scrollView.scrollY)
     }
 }

@@ -22,10 +22,9 @@ Compared with upstream:
   network reads from output writes.
 - **Direct USB DAC output** — in PulseAudio mode, a compatible USB Audio Class 2
   stereo DAC is driven directly through `usbfs` isochronous transfers at the source
-  sample rate and precision (44.1 kHz and above), bypassing Android's audio mixer
+  sample rate and precision, bypassing Android's audio mixer
   and resampling. The normal `AudioTrack` path takes over automatically when the
-  DAC is absent, disconnected, does not support the stream, or the stream is mono
-  or below 44.1 kHz.
+  DAC is absent, disconnected, does not support the stream, or the stream is mono.
 - **One client at a time** — extra PulseAudio connections are refused.
 - **MPD control** — starting/stopping the server enables/disables a configured MPD
   output, and the main screen shows what MPD is playing.
@@ -44,8 +43,7 @@ protocol version 16) in Kotlin and accepts connections using the standard
   coroutine, so slow audio writes do not stall network reads. With a supported USB
   DAC attached, the writer sends the stream directly to the DAC at the source rate
   and converts integer formats losslessly to the DAC's 32-bit PCM; otherwise it
-  falls back to Android `AudioTrack`. Mono and low-rate (below 44.1 kHz) streams
-  stay on Android. The **USB** label at the right of the header (with the title
+  falls back to Android `AudioTrack`. Mono streams stay on Android. The **USB** label at the right of the header (with the title
   and subtitle sharing the row in landscape) appends the attached DAC model (for
   example `USB: SMSL USB AUDIO`). It is green while direct USB is connected or
   playing, and grey while Android audio plays. When SPDIF output is available,
@@ -301,7 +299,6 @@ For direct USB, the DAC must expose:
 - An isochronous OUT endpoint with `bInterval = 1`
 - An **explicit feedback IN endpoint** with a 4-byte feedback packet
 - A UAC2 clock source/selector with writable sample-rate control
-- A sample rate of 44.1 kHz or higher
 
 Other DACs that don’t meet all of those — for example UAC1 DACs, implicit-feedback
 DACs, 24-bit-only alternate settings, fixed-rate DACs, full-speed DACs, or multichannel

@@ -131,6 +131,7 @@ class MainActivity : AppCompatActivity() {
 
         restoreLaunchFocus(
             binding.root,
+            binding.layoutNowPlaying,
             binding.btnToggle,
             resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE,
             savedInstanceState,
