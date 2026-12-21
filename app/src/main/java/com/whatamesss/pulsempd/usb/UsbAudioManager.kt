@@ -1,0 +1,441 @@
+package com.whatamesss.pulsempd.usb
+
+import android.app.PendingIntent
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.hardware.usb.UsbConstants
+import android.hardware.usb.UsbDevice
+import android.hardware.usb.UsbDeviceConnection
+import android.hardware.usb.UsbManager
+import android.os.Build
+import android.util.Log
+import androidx.core.content.ContextCompat
+import com.whatamesss.pulsempd.audio.DirectAudioOutput
+import com.whatamesss.pulsempd.audio.DirectAudioSink
+import com.whatamesss.pulsempd.audio.pcmBytesPerFrame
+import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicLong
+
+internal const val MIN_DIRECT_SAMPLE_RATE = 44_100
+
+/** Low-rate streams stay on Android's audio stack instead of direct USB. */
+internal fun supportsDirectSampleRate(sampleRate: Int): Boolean =
+    sampleRate >= MIN_DIRECT_SAMPLE_RATE
+
+/**
+ * Finds a supported USB Audio Class 2 DAC, obtains permission to open it, and
+ * opens direct PCM sinks for playback. Permission is requested once per
+ * attachment while the PulseAudio server is active; after that the sink is
+ * selected automatically whenever the DAC is present and the stream format is
+ * supported.
+ */
+@Suppress("TooManyFunctions")
+class UsbAudioManager(context: Context) : DirectAudioOutput {
+    private data class ReadyDevice(val device: UsbDevice, val topology: UsbAudioTopology)
+
+    private val appContext = context.applicationContext
+    private val usbManager = appContext.getSystemService(UsbManager::class.java)
+    private val executor = Executors.newSingleThreadExecutor { runnable ->
+        Thread(runnable, "UsbAudioManager").apply { isDaemon = true }
+    }
+    private val versionCounter = AtomicLong(0)
+    private val activeSinkCount = AtomicInteger(0)
+    private val permissionAction = "${appContext.packageName}.USB_AUDIO_PERMISSION"
+
+    @Volatile
+    private var ready: ReadyDevice? = null
+
+    @Volatile
+    private var requestedDeviceName: String? = null
+
+    private var registered = false
+    @Volatile
+    private var active = false
+
+    /** Invoked when DAC readiness or direct-sink activity changes. */
+    var stateListener: (() -> Unit)? = null
+
+    override val version: Long
+        get() = versionCounter.get()
+
+    val isReady: Boolean
+        get() = ready != null
+
+    val isDirectActive: Boolean
+        get() = activeSinkCount.get() > 0
+
+    private val receiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            when (intent.action) {
+                permissionAction -> onPermissionResult(intent)
+                UsbManager.ACTION_USB_DEVICE_ATTACHED -> {
+                    val device = deviceFrom(intent) ?: return
+                    onDeviceAttached(device)
+                }
+
+                UsbManager.ACTION_USB_DEVICE_DETACHED -> {
+                    val device = deviceFrom(intent) ?: return
+                    onDeviceDetached(device)
+                }
+            }
+        }
+    }
+
+    fun register() {
+        if (registered || usbManager == null) return
+        val filter = IntentFilter().apply {
+            addAction(permissionAction)
+            addAction(UsbManager.ACTION_USB_DEVICE_ATTACHED)
+            addAction(UsbManager.ACTION_USB_DEVICE_DETACHED)
+        }
+        runCatching {
+            ContextCompat.registerReceiver(
+                appContext,
+                receiver,
+                filter,
+                ContextCompat.RECEIVER_NOT_EXPORTED,
+            )
+            registered = true
+        }.onFailure { Log.w(TAG, "Could not register USB receiver", it) }
+        refresh()
+    }
+
+    fun unregister() {
+        active = false
+        if (registered) {
+            runCatching { appContext.unregisterReceiver(receiver) }
+            registered = false
+        }
+        requestedDeviceName = null
+        clearReady()
+        executor.shutdownNow()
+    }
+
+    fun setActive(value: Boolean) {
+        if (active == value) return
+        active = value
+        if (active) {
+            refresh()
+        } else {
+            requestedDeviceName = null
+            clearReady()
+        }
+    }
+
+    override fun isAvailable(): Boolean = ready != null
+
+    override fun open(sampleRate: Int, channels: Int, format: Int): DirectAudioSink? {
+        if (!supportsDirectSampleRate(sampleRate) ||
+            !UsbPcmConverter.supports(format, channels)
+        ) {
+            return null
+        }
+        val manager = usbManager
+        val current = ready
+        return if (manager != null && current != null) {
+            openSink(manager, current, sampleRate, channels, format)
+        } else {
+            null
+        }
+    }
+
+    private fun openSink(
+        manager: UsbManager,
+        readyDevice: ReadyDevice,
+        sampleRate: Int,
+        channels: Int,
+        format: Int,
+    ): DirectAudioSink? {
+        val device = readyDevice.device
+        val connection = if (manager.hasPermission(device)) {
+            runCatching { manager.openDevice(device) }.getOrNull()
+        } else {
+            null
+        }
+        val handle = if (connection != null) {
+            openNative(connection, readyDevice.topology, sampleRate)
+        } else {
+            0L
+        }
+        val sink = if (connection != null && handle != 0L) {
+            UsbAudioSink(connection, handle, format, channels)
+        } else {
+            null
+        }
+        if (connection != null && handle == 0L) {
+            runCatching { connection.close() }
+        }
+        if (sink != null) {
+            activeSinkCount.incrementAndGet()
+            stateListener?.invoke()
+            Log.i(TAG, "Direct USB audio opened at $sampleRate Hz")
+        }
+        return sink
+    }
+
+    @Suppress("TooGenericExceptionCaught")
+    private fun openNative(
+        connection: UsbDeviceConnection,
+        topology: UsbAudioTopology,
+        sampleRate: Int,
+    ): Long = try {
+        UsbAudioNative.open(
+            fd = connection.fileDescriptor,
+            controlIface = topology.controlInterface,
+            streamIface = topology.format.interfaceId,
+            alt = topology.format.altSetting,
+            outEndpoint = topology.format.outEndpoint,
+            feedbackEndpoint = topology.format.feedbackEndpoint,
+            clockId = topology.clockSourceId,
+            maxPacketSize = topology.format.maxPacketSize,
+            rate = sampleRate,
+        )
+    } catch (t: Throwable) {
+        Log.w(TAG, "Could not open USB audio", t)
+        0L
+    }
+
+    private fun refresh() {
+        val manager = usbManager ?: return
+        val devices = runCatching { manager.deviceList.values.toList() }.getOrDefault(emptyList())
+        val candidate = devices.firstOrNull(::isAudioDevice)
+        if (candidate == null) {
+            clearReady()
+            return
+        }
+        if (manager.hasPermission(candidate)) {
+            inspect(candidate)
+        } else if (active) {
+            requestPermission(candidate)
+        } else {
+            clearReady()
+        }
+    }
+
+    private fun onDeviceAttached(device: UsbDevice) {
+        if (!isAudioDevice(device)) return
+        requestedDeviceName = null
+        val manager = usbManager ?: return
+        if (manager.hasPermission(device)) {
+            inspect(device)
+        } else if (active) {
+            requestPermission(device)
+        }
+    }
+
+    private fun onDeviceDetached(device: UsbDevice) {
+        clearReady(device.deviceName)
+        if (requestedDeviceName == device.deviceName) {
+            requestedDeviceName = null
+        }
+        if (ready == null && active) refresh()
+    }
+
+    private fun onPermissionResult(intent: Intent) {
+        val granted = intent.getBooleanExtra(UsbManager.EXTRA_PERMISSION_GRANTED, false)
+        val device = deviceFrom(intent)
+        if (device == null || requestedDeviceName == device.deviceName) {
+            requestedDeviceName = null
+        }
+        if (granted && device != null && isAudioDevice(device)) {
+            inspect(device)
+        } else if (!granted) {
+            clearReady(device?.deviceName)
+        }
+    }
+
+    private fun requestPermission(device: UsbDevice) {
+        if (requestedDeviceName == device.deviceName) return
+        val manager = usbManager ?: return
+        requestedDeviceName = device.deviceName
+        val intent = Intent(permissionAction).setPackage(appContext.packageName)
+        val flags = PendingIntent.FLAG_UPDATE_CURRENT or
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) PendingIntent.FLAG_MUTABLE else 0
+        val pendingIntent = PendingIntent.getBroadcast(appContext, 0, intent, flags)
+        runCatching { manager.requestPermission(device, pendingIntent) }
+            .onFailure {
+                requestedDeviceName = null
+                Log.w(TAG, "Could not request USB permission", it)
+            }
+    }
+
+    private fun inspect(device: UsbDevice) {
+        val manager = usbManager ?: return
+        runCatching {
+            executor.execute { inspectDevice(manager, device) }
+        }.onFailure {
+            clearReady(device.deviceName)
+            Log.w(TAG, "Could not inspect USB device", it)
+        }
+    }
+
+    @Suppress("TooGenericExceptionCaught")
+    private fun inspectDevice(manager: UsbManager, device: UsbDevice) {
+        try {
+            val connection = runCatching { manager.openDevice(device) }.getOrNull()
+            if (connection == null) {
+                clearReady(device.deviceName)
+                return
+            }
+            try {
+                val topology = readTopology(connection)
+                if (topology == null) {
+                    clearReady(device.deviceName)
+                } else {
+                    // If a previous process died while holding the interfaces,
+                    // reconnect the kernel driver before this stream claims them.
+                    runCatching {
+                        UsbAudioNative.ensureDriver(
+                            connection.fileDescriptor,
+                            topology.controlInterface,
+                            topology.format.interfaceId,
+                        )
+                    }
+                    updateReady(manager, device, topology)
+                }
+            } finally {
+                runCatching { connection.close() }
+            }
+        } catch (t: Throwable) {
+            clearReady(device.deviceName)
+            Log.w(TAG, "Could not inspect USB device", t)
+        }
+    }
+
+    private fun readTopology(connection: UsbDeviceConnection): UsbAudioTopology? {
+        val descriptor = ByteArray(4096)
+        val length = connection.controlTransfer(
+            0x80, 6, 0x0200, 0, descriptor, descriptor.size, 2000
+        )
+        return if (length > 0) UsbAudioDescriptor.parse(descriptor, length) else null
+    }
+
+    private fun updateReady(
+        manager: UsbManager,
+        device: UsbDevice,
+        topology: UsbAudioTopology,
+    ) {
+        var changed = false
+        synchronized(this) {
+            val stillAttached = runCatching {
+                manager.deviceList.values.any {
+                    it.deviceName == device.deviceName
+                }
+            }.getOrDefault(false)
+            if (!stillAttached) {
+                if (ready?.device?.deviceName == device.deviceName) {
+                    ready = null
+                    versionCounter.incrementAndGet()
+                    changed = true
+                }
+            } else {
+                val current = ready
+                if (current?.device?.deviceName != device.deviceName ||
+                    current.topology != topology
+                ) {
+                    ready = ReadyDevice(device, topology)
+                    versionCounter.incrementAndGet()
+                    changed = true
+                }
+            }
+        }
+        if (changed) stateListener?.invoke()
+    }
+
+    private fun clearReady(deviceName: String? = null) {
+        var changed = false
+        synchronized(this) {
+            val current = ready ?: return
+            if (deviceName != null && current.device.deviceName != deviceName) return
+            ready = null
+            versionCounter.incrementAndGet()
+            changed = true
+        }
+        if (changed) stateListener?.invoke()
+    }
+
+    private fun isAudioDevice(device: UsbDevice): Boolean {
+        for (index in 0 until device.interfaceCount) {
+            if (device.getInterface(index).interfaceClass == UsbConstants.USB_CLASS_AUDIO) {
+                return true
+            }
+        }
+        return false
+    }
+
+    private fun deviceFrom(intent: Intent): UsbDevice? =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            intent.getParcelableExtra(UsbManager.EXTRA_DEVICE, UsbDevice::class.java)
+        } else {
+            @Suppress("DEPRECATION")
+            intent.getParcelableExtra(UsbManager.EXTRA_DEVICE)
+        }
+
+    private inner class UsbAudioSink(
+        private val connection: UsbDeviceConnection,
+        handle: Long,
+        private val format: Int,
+        private val channels: Int,
+    ) : DirectAudioSink {
+        private val lock = Any()
+        private var nativeHandle = handle
+        private var closed = false
+
+        override fun write(data: ByteArray, offset: Int, length: Int): Int {
+            val sourceFrameBytes = pcmBytesPerFrame(format, channels)
+            val frames = length / sourceFrameBytes
+            val converted = if (frames == 0) {
+                null
+            } else {
+                UsbPcmConverter.toS32LE(
+                    data, format, channels, offset, frames * sourceFrameBytes
+                )
+            }
+            return when {
+                frames == 0 -> 0
+                converted == null -> -1
+                else -> synchronized(lock) {
+                    if (closed || nativeHandle == 0L) {
+                        -1
+                    } else {
+                        val accepted = UsbAudioNative.write(
+                            nativeHandle, converted, 0, converted.size
+                        )
+                        if (accepted < 0) -1 else (accepted / OUTPUT_FRAME_BYTES) * sourceFrameBytes
+                    }
+                }
+            }
+        }
+
+        override fun flush() {
+            synchronized(lock) {
+                if (!closed && nativeHandle != 0L) {
+                    UsbAudioNative.flush(nativeHandle)
+                }
+            }
+        }
+
+        override fun close() {
+            synchronized(lock) {
+                if (closed) return
+                closed = true
+                val handle = nativeHandle
+                nativeHandle = 0
+                if (handle != 0L) {
+                    runCatching { UsbAudioNative.close(handle) }
+                }
+            }
+            runCatching { connection.close() }
+            activeSinkCount.decrementAndGet()
+            stateListener?.invoke()
+        }
+    }
+
+    private companion object {
+        const val TAG = "UsbAudioManager"
+        const val OUTPUT_FRAME_BYTES = 8
+    }
+}

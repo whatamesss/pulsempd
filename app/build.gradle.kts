@@ -18,8 +18,8 @@ val keystoreProperties = Properties().apply {
 }
 
 // Bump both values together, then tag the release (see README → Releases).
-val appVersionCode = 16
-val appVersionName = "1.1.2"
+val appVersionCode = 17
+val appVersionName = "1.1.3"
 
 // Robolectric normally downloads its Android runtime jars from Maven Central
 // while the test JVM is running. Resolve them through Gradle instead and hand
@@ -48,6 +48,7 @@ val prepareRobolectricDeps by tasks.registering(Sync::class) {
 android {
     namespace = "com.whatamesss.pulsempd"
     compileSdk = 34
+    ndkVersion = "26.1.10909125"
 
     defaultConfig {
         applicationId = "com.whatamesss.pulsempd"
@@ -55,6 +56,22 @@ android {
         targetSdk = 34
         versionCode = appVersionCode
         versionName = appVersionName
+
+        externalNativeBuild {
+            cmake {
+                arguments += listOf("-DANDROID_STL=none")
+            }
+        }
+        ndk {
+            abiFilters += listOf("armeabi-v7a", "arm64-v8a", "x86_64")
+        }
+    }
+
+    externalNativeBuild {
+        cmake {
+            path = file("src/main/cpp/CMakeLists.txt")
+            version = "3.22.1"
+        }
     }
 
     signingConfigs {

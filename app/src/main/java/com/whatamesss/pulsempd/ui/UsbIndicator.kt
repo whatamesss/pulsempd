@@ -1,0 +1,22 @@
+package com.whatamesss.pulsempd.ui
+
+import android.content.Context
+import androidx.core.content.ContextCompat
+import com.whatamesss.pulsempd.R
+import com.whatamesss.pulsempd.databinding.ActivityMainBinding
+import com.whatamesss.pulsempd.service.PulseAudioService
+
+/** Greys the USB label during Android playback; green means direct USB is ready/active. */
+internal fun updateUsbIndicator(
+    context: Context,
+    binding: ActivityMainBinding,
+    service: PulseAudioService?,
+) {
+    val green = service?.isUsbIndicatorGreen() == true
+    binding.tvUsb.setTextColor(
+        ContextCompat.getColor(
+            context,
+            if (green) R.color.status_ok else R.color.text_secondary,
+        )
+    )
+}

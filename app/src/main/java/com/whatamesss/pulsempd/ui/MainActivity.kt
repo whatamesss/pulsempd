@@ -74,12 +74,18 @@ class MainActivity : AppCompatActivity() {
             service = b.service
             bound = true
             b.service.stateListener = ::onStateChanged
+            b.service.usbStateListener = {
+                runOnUiThread { updateUsbIndicator(this@MainActivity, binding, service) }
+            }
             b.service.uiVisible = lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
             onStateChanged(b.service.state)
+            updateUsbIndicator(this@MainActivity, binding, service)
         }
         override fun onServiceDisconnected(name: ComponentName?) {
+            service?.usbStateListener = null
             service = null
             bound = false
+            updateUsbIndicator(this@MainActivity, binding, null)
         }
     }
 
@@ -572,6 +578,7 @@ class MainActivity : AppCompatActivity() {
         }
         if (bound) {
             service?.stateListener = null
+            service?.usbStateListener = null
             unbindService(connection)
             bound = false
         }
@@ -638,7 +645,9 @@ class MainActivity : AppCompatActivity() {
             // Settings are editable only while the selected backend is stopped.
             setSettingsEnabled(!state.isServerActive())
             binding.tvStatus.setTextColor(statusColor(this, state))
+            binding.tvTitle.setTextColor(titleColor(this, state))
             renderState(state)
+            updateUsbIndicator(this, binding, service)
             if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
                 nowPlaying.update(state)
             }

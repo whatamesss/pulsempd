@@ -324,6 +324,129 @@ class AudioPlayerTest {
     }
 
     @Test
+    fun directOutputWritesRawSourcePcmWithoutCreatingTrack() {
+        val sink = RecordingSink()
+        val direct = FakeDirectOutput(available = true, version = 1L) { sink }
+        val created = AtomicInteger(0)
+        val player = AudioPlayer(
+            44_100, 2, PASampleFormat.FLOAT32LE,
+            minBufferSizeProvider = { _, _, _ -> 1024 },
+            trackFactory = { _, _, _, _, _ ->
+                created.incrementAndGet()
+                mockk(relaxed = true)
+            },
+            directOutput = direct,
+        )
+        val input = byteArrayOf(1, 2, 3, 4, 5, 6, 7, 8)
+
+        player.start()
+        player.write(input)
+        player.flush()
+
+        assertEquals(0, created.get())
+        assertEquals(1, direct.openCount.get())
+        assertEquals(1, sink.flushCount)
+        assertArrayEquals(input, sink.writes.single())
+        assertFalse(sink.closed)
+
+        player.stop()
+        assertTrue(sink.closed)
+    }
+
+    @Test
+    fun directFailureFallsBackToAudioTrackWithoutRetrying() {
+        val sink = RecordingSink(failWrites = true)
+        val direct = FakeDirectOutput(available = true, version = 1L) { sink }
+        val track = mockk<AudioTrack>(relaxed = true)
+        val written = java.io.ByteArrayOutputStream()
+        every { track.playState } returns AudioTrack.PLAYSTATE_PLAYING
+        every {
+            track.write(any<ByteArray>(), any(), any(), AudioTrack.WRITE_NON_BLOCKING)
+        } answers {
+            val data = firstArg<ByteArray>()
+            val offset = secondArg<Int>()
+            val length = thirdArg<Int>()
+            written.write(data, offset, length)
+            length
+        }
+        val created = AtomicInteger(0)
+        val player = AudioPlayer(
+            44_100, 2, PASampleFormat.S16LE,
+            minBufferSizeProvider = { _, _, _ -> 1024 },
+            trackFactory = { _, _, _, _, _ ->
+                created.incrementAndGet()
+                track
+            },
+            directOutput = direct,
+        )
+        val input = byteArrayOf(1, 0, 2, 0)
+
+        player.start()
+        player.write(input)
+        player.write(byteArrayOf(3, 0, 4, 0))
+
+        assertEquals(1, created.get())
+        assertEquals(1, direct.openCount.get())
+        assertTrue(sink.closed)
+        assertArrayEquals(
+            byteArrayOf(1, 0, 2, 0, 3, 0, 4, 0),
+            written.toByteArray()
+        )
+        player.stop()
+    }
+
+    @Test
+    fun hotplugDetachAndAttachSwitchesBetweenUsbAndTrack() {
+        val firstSink = RecordingSink()
+        val secondSink = RecordingSink()
+        val direct = FakeDirectOutput(available = true, version = 1L) { firstSink }
+        val track = mockk<AudioTrack>(relaxed = true)
+        val trackWritten = java.io.ByteArrayOutputStream()
+        every { track.playState } returns AudioTrack.PLAYSTATE_PLAYING
+        every {
+            track.write(any<ByteArray>(), any(), any(), AudioTrack.WRITE_NON_BLOCKING)
+        } answers {
+            val data = firstArg<ByteArray>()
+            val offset = secondArg<Int>()
+            val length = thirdArg<Int>()
+            trackWritten.write(data, offset, length)
+            length
+        }
+        val created = AtomicInteger(0)
+        val player = AudioPlayer(
+            44_100, 2, PASampleFormat.S16LE,
+            minBufferSizeProvider = { _, _, _ -> 1024 },
+            trackFactory = { _, _, _, _, _ ->
+                created.incrementAndGet()
+                track
+            },
+            directOutput = direct,
+        )
+
+        player.start()
+        player.write(byteArrayOf(1, 0, 2, 0))
+        assertArrayEquals(byteArrayOf(1, 0, 2, 0), firstSink.writes.single())
+
+        direct.available = false
+        direct.version = 2L
+        player.write(byteArrayOf(3, 0, 4, 0))
+        assertTrue(firstSink.closed)
+        assertEquals(1, created.get())
+        assertArrayEquals(byteArrayOf(3, 0, 4, 0), trackWritten.toByteArray())
+
+        direct.available = true
+        direct.version = 3L
+        direct.sinkFactory = { secondSink }
+        player.write(byteArrayOf(5, 0, 6, 0))
+        assertArrayEquals(byteArrayOf(5, 0, 6, 0), secondSink.writes.single())
+        verify { track.stop() }
+        verify { track.release() }
+
+        player.stop()
+        assertTrue(secondSink.closed)
+    }
+
+    @Test
     fun focusLossDiscardsQueuedPcmAndFocusGainRebuildsTrack() {
         val focus = PlaybackFocus()
         val firstTrack = mockk<AudioTrack>(relaxed = true)
@@ -442,5 +565,44 @@ class AudioPlayerTest {
         val f = AudioPlayer::class.java.getDeclaredField("playbackJob")
         f.isAccessible = true
         f.set(player, job)
+    }
+
+    private class FakeDirectOutput(
+        @Volatile var available: Boolean,
+        @Volatile override var version: Long,
+        @Volatile var sinkFactory: () -> DirectAudioSink? = { null },
+    ) : DirectAudioOutput {
+        val openCount = AtomicInteger(0)
+
+        override fun isAvailable(): Boolean = available
+
+        override fun open(sampleRate: Int, channels: Int, format: Int): DirectAudioSink? {
+            openCount.incrementAndGet()
+            return sinkFactory()
+        }
+    }
+
+    private class RecordingSink(private val failWrites: Boolean = false) : DirectAudioSink {
+        val writes = mutableListOf<ByteArray>()
+        @Volatile
+        var flushCount = 0
+        @Volatile
+        var closed = false
+
+        override fun write(data: ByteArray, offset: Int, length: Int): Int {
+            if (failWrites) return -1
+            synchronized(writes) {
+                writes.add(data.copyOfRange(offset, offset + length))
+            }
+            return length
+        }
+
+        override fun flush() {
+            flushCount++
+        }
+
+        override fun close() {
+            closed = true
+        }
     }
 }

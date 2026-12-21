@@ -4,8 +4,11 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import com.whatamesss.pulsempd.audio.AudioBuffer
+import com.whatamesss.pulsempd.audio.DirectAudioOutput
+import com.whatamesss.pulsempd.audio.DirectAudioSink
 import com.whatamesss.pulsempd.audio.pcmBytesPerFrame
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -13,8 +16,11 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import java.io.BufferedInputStream
 import java.io.BufferedOutputStream
+import java.io.ByteArrayOutputStream
 import java.net.ServerSocket
 import java.net.Socket
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import kotlin.concurrent.thread
 
 @RunWith(RobolectricTestRunner::class)
@@ -407,6 +413,50 @@ class PulseClientHandlerTest {
     }
 
     @Test
+    fun playbackStreamWritesToDirectOutputWhenAvailable() {
+        val received = ByteArrayOutputStream()
+        val written = CountDownLatch(1)
+        val sink = object : DirectAudioSink {
+            override fun write(data: ByteArray, offset: Int, length: Int): Int {
+                synchronized(received) { received.write(data, offset, length) }
+                written.countDown()
+                return length
+            }
+
+            override fun flush() = Unit
+            override fun close() = Unit
+        }
+        val direct = object : DirectAudioOutput {
+            override val version: Long = 1L
+            override fun isAvailable(): Boolean = true
+            override fun open(sampleRate: Int, channels: Int, format: Int): DirectAudioSink = sink
+        }
+        withHarness(directOutput = direct) { h ->
+            h.authV16()
+            h.sendCommand(
+                command = PACommand.CREATE_PLAYBACK_STREAM,
+                tag = 44,
+                body = {
+                    writePlaybackCreateBodyV16(
+                        it,
+                        corked = false,
+                        format = PASampleFormat.S16LE,
+                        rate = 44_100
+                    )
+                }
+            )
+            val reply = TagStructReader(h.readCommandFrame().payload)
+            assertEquals(PACommand.REPLY.toLong(), reply.readU32())
+            assertEquals(44L, reply.readU32())
+
+            val pcm = byteArrayOf(1, 0, 2, 0)
+            h.sendAudio(0, pcm)
+            assertTrue(written.await(5, TimeUnit.SECONDS))
+            assertArrayEquals(pcm, synchronized(received) { received.toByteArray() })
+        }
+    }
+
+    @Test
     fun createPlaybackAccepts24Bit48kStream() {
         withHarness(bufferMillis = 500) { h ->
             h.authV16()
@@ -755,9 +805,10 @@ class PulseClientHandlerTest {
     private fun withHarness(
         bufferMillis: Int = AudioBuffer.DEFAULT_MILLIS,
         sinkRate: Int = PAConst.SAMPLE_RATE,
+        directOutput: DirectAudioOutput? = null,
         block: (Harness) -> Unit
     ) {
-        val harness = Harness(bufferMillis, sinkRate)
+        val harness = Harness(bufferMillis, sinkRate, directOutput)
         try {
             block(harness)
         } finally {
@@ -772,7 +823,8 @@ class PulseClientHandlerTest {
 
     private class Harness(
         bufferMillis: Int = AudioBuffer.DEFAULT_MILLIS,
-        sinkRate: Int = PAConst.SAMPLE_RATE
+        sinkRate: Int = PAConst.SAMPLE_RATE,
+        directOutput: DirectAudioOutput? = null
     ) {
         private val serverSocket = ServerSocket(0)
         private val clientSocket = Socket("127.0.0.1", serverSocket.localPort).apply { soTimeout = 10_000 }
@@ -786,7 +838,8 @@ class PulseClientHandlerTest {
             scope,
             bufferMillis,
             sinkRate,
-            onFormat = { summary -> synchronized(formats) { formats.add(summary) } }
+            onFormat = { summary -> synchronized(formats) { formats.add(summary) } },
+            directOutput = directOutput,
         )
         private val runner = thread(start = true, name = "PulseClientHandlerTest") { handler.run() }
         private val input = BufferedInputStream(clientSocket.getInputStream())

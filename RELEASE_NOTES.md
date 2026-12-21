@@ -1,8 +1,27 @@
-# PulseMPD for Android 1.1.2
+# PulseMPD for Android 1.1.3
 
-New look and HTTP back-end.
+Direct USB audio output.
 
 ## New
+
+- **Direct USB DAC output** — in PulseAudio mode, a supported USB Audio Class 2
+  stereo DAC is opened directly through `usbfs` isochronous transfers, bypassing
+  Android's 48 kHz mixer and resampling. The source sample rate (44.1 kHz and
+  above) is preserved, and S16/S24/S24_32/S32 input is expanded losslessly to the
+  DAC's 32-bit PCM; Float32 is converted with clamping. Volume and mute are not
+  applied on the direct path.
+- **Automatic switching** — the DAC is selected when it attaches and permission is
+  granted, and playback falls back to the existing `AudioTrack` path when the DAC is
+  absent, disconnected, cannot handle the stream, or the stream is mono or below
+  44.1 kHz. Stopping playback restores the kernel `snd-usb-audio` driver so Android
+  audio can use the DAC again.
+- **HTTP backend unchanged** — the HTTP stream mode does not use the direct USB path.
+- **UI updates** — a **USB** label sits between the title and subtitle, green while
+  direct USB is connected or playing and grey while Android audio plays. The
+  **Backend** heading is gone and the title is smaller and turns yellow while the
+  service is running.
+
+## From 1.1.2
 
 - **Selectable audio backend** — choose **PulseAudio** (the built-in local
   PulseAudio server) or **HTTP** (play an MPD `httpd` stream directly with
@@ -102,8 +121,11 @@ New look and HTTP back-end.
 
 ## Known limits
 
-- Audio is played back through a 16-bit `AudioTrack`; float32 and 24-bit
-  input are converted, not passed through bit-exact.
+- Direct USB output supports UAC2 stereo PCM devices with an explicit feedback
+  endpoint at 44.1 kHz and above; other DACs, mono streams, and low-rate streams
+  use the Android fallback.
+- The fallback path plays through a 16-bit `AudioTrack`; float32 and 24-bit input
+  are converted there, not passed through bit-exact.
 - `adb reboot` and power loss bypass the Android framework, so the shutdown
   receiver never runs. The boot receiver disables a stale MPD output when the
   device starts, or the next app start does it when broadcasts stay blocked
@@ -114,5 +136,5 @@ New look and HTTP back-end.
 
 ## Install
 
-Download `pulsempd-1.1.2-release.apk` and sideload it. The app requires
+Download `pulsempd-1.1.3-release.apk` and sideload it. The app requires
 Android 8.0 (API 26) or later.

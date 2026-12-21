@@ -10,6 +10,9 @@ import android.os.Looper
 import android.provider.Settings
 import androidx.test.core.app.ApplicationProvider
 import com.whatamesss.pulsempd.audio.PlaybackFocus
+import com.whatamesss.pulsempd.usb.UsbAudioManager
+import io.mockk.every
+import io.mockk.mockk
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -511,6 +514,30 @@ class PulseAudioServiceTest {
         val state = service.state
         assertTrue(state is ServerState.Error)
         assertEquals("broken", (state as ServerState.Error).message)
+    }
+
+    @Test
+    fun usbIndicatorGreenOnlyWhenDirectActiveOrDacReadyAndIdle() {
+        val service = Robolectric.buildService(PulseAudioService::class.java).create().get()
+        val manager = mockk<UsbAudioManager>(relaxed = true)
+        every { manager.isReady } returns false
+        every { manager.isDirectActive } returns false
+        setPrivateField(service, "usbAudioManager", manager)
+
+        assertFalse(service.isUsbIndicatorGreen())
+
+        every { manager.isReady } returns true
+        assertTrue(service.isUsbIndicatorGreen())
+
+        setPrivateField(
+            service,
+            "state",
+            ServerState.ClientConnected("127.0.0.1", "127.0.0.1", 4713)
+        )
+        assertFalse(service.isUsbIndicatorGreen())
+
+        every { manager.isDirectActive } returns true
+        assertTrue(service.isUsbIndicatorGreen())
     }
 
     private fun awaitCondition(message: String, timeoutMs: Long = 10_000, condition: () -> Boolean) {

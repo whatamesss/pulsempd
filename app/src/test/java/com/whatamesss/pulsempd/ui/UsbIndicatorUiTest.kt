@@ -1,0 +1,81 @@
+package com.whatamesss.pulsempd.ui
+
+import android.content.Context
+import android.os.Looper
+import android.widget.TextView
+import androidx.test.core.app.ApplicationProvider
+import com.whatamesss.pulsempd.R
+import com.whatamesss.pulsempd.mpd.HttpSourceProbe
+import com.whatamesss.pulsempd.mpd.MpdPreferences
+import com.whatamesss.pulsempd.service.AudioBackend
+import com.whatamesss.pulsempd.service.BackendPreferences
+import com.whatamesss.pulsempd.service.PulseAudioService
+import com.whatamesss.pulsempd.service.ServerState
+import io.mockk.every
+import io.mockk.mockk
+import org.junit.Assert.assertEquals
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+
+@RunWith(RobolectricTestRunner::class)
+class UsbIndicatorUiTest {
+
+    @Before
+    fun setUp() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        AppearancePreferences.setDark(context, false)
+        BackendPreferences.save(context, AudioBackend.PULSEAUDIO)
+        MpdPreferences.save(context, MpdPreferences.Config("", MpdPreferences.DEFAULT_PORT, ""))
+        MpdPreferences.markDefaultsApplied(context)
+        HttpSourceProbe.resolver = { it }
+    }
+
+    @Test
+    fun titleAndUsbIndicatorReflectServerAndDirectUsbState() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val activity = Robolectric.buildActivity(MainActivity::class.java).setup().get()
+        val title = activity.findViewById<TextView>(R.id.tvTitle)
+        val usb = activity.findViewById<TextView>(R.id.tvUsb)
+        val primary = context.getColor(R.color.text_primary)
+        val yellow = context.getColor(R.color.title_running)
+        val grey = context.getColor(R.color.text_secondary)
+        val green = context.getColor(R.color.status_ok)
+
+        assertEquals("PulseMPD", title.text.toString())
+        assertEquals(primary, title.currentTextColor)
+        assertEquals("USB", usb.text.toString())
+        assertEquals(grey, usb.currentTextColor)
+
+        val service = mockk<PulseAudioService>(relaxed = true)
+        every { service.isUsbIndicatorGreen() } returns true
+        val serviceField = MainActivity::class.java.getDeclaredField("service")
+        serviceField.isAccessible = true
+        serviceField.set(activity, service)
+        invokeOnStateChanged(activity, ServerState.Running(port = 4713, ip = "127.0.0.1"))
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(yellow, title.currentTextColor)
+        assertEquals(green, usb.currentTextColor)
+
+        every { service.isUsbIndicatorGreen() } returns false
+        invokeOnStateChanged(
+            activity,
+            ServerState.ClientConnected("127.0.0.1", "127.0.0.1", 4713, "16:44.1k")
+        )
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(grey, usb.currentTextColor)
+
+        invokeOnStateChanged(activity, ServerState.Idle)
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(primary, title.currentTextColor)
+    }
+
+    private fun invokeOnStateChanged(activity: MainActivity, state: ServerState) {
+        val m = MainActivity::class.java.getDeclaredMethod("onStateChanged", ServerState::class.java)
+        m.isAccessible = true
+        m.invoke(activity, state)
+    }
+}

@@ -37,7 +37,7 @@ internal fun pcmBytesPerFrame(paFormat: Int, channels: Int): Int = when (paForma
     else -> 2 * channels
 }
 
-@Suppress("TooManyFunctions")
+@Suppress("TooManyFunctions", "LongParameterList", "LargeClass")
 class AudioPlayer(
     private val sampleRate: Int,
     private val channels: Int,
@@ -50,8 +50,12 @@ class AudioPlayer(
             AudioTrack(attrs, fmt, bufSize, mode, sessionId)
         },
     private val focus: PlaybackFocus = PlaybackFocus.global,
+    private val directOutput: DirectAudioOutput? = null,
 ) {
     private var track: AudioTrack? = null
+    private var directSink: DirectAudioSink? = null
+    private var directSinkVersion = -1L
+    private var lastDirectAttemptVersion = Long.MIN_VALUE
     private var playbackJob: Job? = null
     @Volatile
     private var pcmQueue: PcmAudioQueue? = null
@@ -92,12 +96,18 @@ class AudioPlayer(
     private class ChunkWrite(val bytes: Int, val track: AudioTrack?)
 
     fun start() {
-        synchronized(trackLock) {
+        val staleSink = synchronized(trackLock) {
             releasePending = false
             playbackPaused = false
             focusResetPending = false
-            createAndStartTrackLocked()
+            if (directOutput == null) {
+                createAndStartTrackLocked()
+                null
+            } else {
+                ensureOutputReadyLocked()
+            }
         }
+        releaseDirectSink(staleSink)
     }
 
     /**
@@ -118,9 +128,15 @@ class AudioPlayer(
             bufferMillis, sampleRate, pcmBytesPerFrame(paFormat, channels)
         )
         pcmQueue = PcmAudioQueue(capacity)
-        synchronized(trackLock) {
-            if (track == null) createAndStartTrackLocked()
+        val staleSink = synchronized(trackLock) {
+            if (directOutput == null) {
+                if (track == null) createAndStartTrackLocked()
+                null
+            } else {
+                ensureOutputReadyLocked()
+            }
         }
+        releaseDirectSink(staleSink)
 
         playbackJob = scope.launch(Dispatchers.IO) {
             try {
@@ -161,6 +177,13 @@ class AudioPlayer(
         pcmQueue?.clear()
 
         synchronized(trackLock) {
+            directSink?.let {
+                try {
+                    it.flush()
+                } catch (e: Exception) {
+                    Log.w(TAG, "flush USB audio: ${e.message}")
+                }
+            }
             track?.let {
                 try {
                     val wasPlaying = it.playState == AudioTrack.PLAYSTATE_PLAYING
@@ -236,6 +259,13 @@ class AudioPlayer(
             if (releasePending) return
             if (!enabled) {
                 focusResetPending = true
+                directSink?.let {
+                    try {
+                        it.flush()
+                    } catch (e: Exception) {
+                        Log.w(TAG, "focus pause USB: ${e.message}")
+                    }
+                }
                 track?.let {
                     try {
                         it.pause()
@@ -250,23 +280,71 @@ class AudioPlayer(
 
     private fun ensureTrackReady() {
         if (releasePending || playbackPaused || !focus.isEnabled()) return
-        synchronized(trackLock) {
+        val staleSink = synchronized(trackLock) {
             if (releasePending || playbackPaused || !focus.isEnabled()) return
-            val existing = track
-            if (focusResetPending || existing == null) {
-                focusResetPending = false
+            ensureOutputReadyLocked()
+        }
+        releaseDirectSink(staleSink)
+    }
+
+    /**
+     * Selects direct USB when possible, otherwise keeps the AudioTrack
+     * fallback running. Returns a stale direct sink that must be closed after
+     * [trackLock] is released.
+     */
+    private fun ensureOutputReadyLocked(): DirectAudioSink? {
+        val staleSink = prepareDirectOutputLocked()
+        if (directSink != null) {
+            focusResetPending = false
+        } else {
+            ensureFallbackTrackLocked()
+        }
+        return staleSink
+    }
+
+    private fun prepareDirectOutputLocked(): DirectAudioSink? {
+        val direct = directOutput ?: return null
+        val currentVersion = direct.version
+        val activeSink = directSink
+        val staleSink = if (activeSink != null && directSinkVersion != currentVersion) {
+            directSink = null
+            directSinkVersion = -1L
+            activeSink
+        } else {
+            null
+        }
+        if (directSink == null && currentVersion != lastDirectAttemptVersion) {
+            lastDirectAttemptVersion = currentVersion
+            openDirectIfAvailableLocked(direct, currentVersion)
+        }
+        return staleSink
+    }
+
+    private fun openDirectIfAvailableLocked(direct: DirectAudioOutput, version: Long) {
+        if (!direct.isAvailable()) return
+        val sink = direct.open(sampleRate, channels, paFormat) ?: return
+        val existing = track
+        track = null
+        if (existing != null) stopAndReleaseLocked(existing)
+        directSink = sink
+        directSinkVersion = version
+    }
+
+    private fun ensureFallbackTrackLocked() {
+        val existing = track
+        if (focusResetPending || existing == null) {
+            focusResetPending = false
+            track = null
+            if (existing != null) stopAndReleaseLocked(existing)
+            createAndStartTrackLocked()
+        } else if (existing.playState != AudioTrack.PLAYSTATE_PLAYING) {
+            try {
+                existing.play()
+            } catch (e: Exception) {
+                Log.w(TAG, "resume track: ${e.message}")
                 track = null
-                if (existing != null) stopAndReleaseLocked(existing)
+                stopAndReleaseLocked(existing)
                 createAndStartTrackLocked()
-            } else if (existing.playState != AudioTrack.PLAYSTATE_PLAYING) {
-                try {
-                    existing.play()
-                } catch (e: Exception) {
-                    Log.w(TAG, "resume track: ${e.message}")
-                    track = null
-                    stopAndReleaseLocked(existing)
-                    createAndStartTrackLocked()
-                }
             }
         }
     }
@@ -413,32 +491,123 @@ class AudioPlayer(
     private fun CoroutineScope.shouldDiscard(): Boolean =
         isActive && !releasePending && !focus.isEnabled()
 
+    private class DirectWriteResult(val done: Boolean, val sourceOffset: Int)
+
     /** Write one PCM frame, called by the playback worker. */
     fun write(pcm: ByteArray) {
         val generation = flushGeneration
-        val s16 = toS16(pcm)
         writing = true
-
         try {
-            var offset = 0
-            while (offset < s16.size && writeAllowed(generation)) {
-                val length = minOf(WRITE_CHUNK_BYTES, s16.size - offset)
-                val result = writeChunk(s16, offset, length, generation)
-                val n = result.bytes
-                if (n == WRITE_SKIPPED) return
-                if (n == 0) {
-                    Thread.sleep(WRITE_RETRY_MS)
-                    continue
-                }
-                if (n < 0) {
-                    Log.w(TAG, "AudioTrack write error $n")
-                    discardTrack(result.track)
-                    return
-                }
-                offset += n
-            }
+            writePcm(pcm, generation)
         } finally {
             writing = false
+        }
+    }
+
+    private fun writePcm(pcm: ByteArray, generation: Long) {
+        if (directOutput != null) ensureTrackReady()
+        val sink = synchronized(trackLock) { directSink }
+        val sourceOffset = if (sink == null) 0 else writeDirectOrFallback(sink, pcm, generation)
+        if (sourceOffset < 0) return
+        val remaining = if (sourceOffset == 0) pcm else pcm.copyOfRange(sourceOffset, pcm.size)
+        writeTrack(toS16(remaining), generation)
+    }
+
+    /**
+     * Writes to a direct sink and falls back to AudioTrack on failure. Returns
+     * the source offset that still needs to be played, or a negative value when
+     * the chunk is already handled or should be dropped.
+     */
+    private fun writeDirectOrFallback(
+        sink: DirectAudioSink,
+        pcm: ByteArray,
+        generation: Long,
+    ): Int {
+        val result = writeDirect(sink, pcm, generation)
+        if (result.done) return -1
+        val failedSink = synchronized(trackLock) {
+            if (directSink === sink) {
+                directSink = null
+                directSinkVersion = -1L
+                lastDirectAttemptVersion = directOutput?.version ?: Long.MIN_VALUE
+                sink
+            } else {
+                null
+            }
+        }
+        releaseDirectSink(failedSink)
+        return if (writeAllowed(generation)) {
+            ensureTrackReady()
+            result.sourceOffset
+        } else {
+            -1
+        }
+    }
+
+    private fun writeTrack(s16: ByteArray, generation: Long) {
+        var offset = 0
+        while (offset < s16.size && writeAllowed(generation)) {
+            val length = minOf(WRITE_CHUNK_BYTES, s16.size - offset)
+            val result = writeChunk(s16, offset, length, generation)
+            val n = result.bytes
+            if (n == WRITE_SKIPPED) return
+            if (n == 0) {
+                Thread.sleep(WRITE_RETRY_MS)
+            } else if (n < 0) {
+                Log.w(TAG, "AudioTrack write error $n")
+                discardTrack(result.track)
+                return
+            } else {
+                offset += n
+            }
+        }
+    }
+
+    private fun writeDirect(
+        sink: DirectAudioSink,
+        pcm: ByteArray,
+        generation: Long,
+    ): DirectWriteResult {
+        val frameBytes = pcmBytesPerFrame(paFormat, channels)
+        var offset = 0
+        var done = true
+        var stop = false
+        while (!stop && done && shouldContinueDirectWrite(offset, pcm.size, generation)) {
+            var length = minOf(WRITE_CHUNK_BYTES, pcm.size - offset)
+            length -= length % frameBytes
+            if (length <= 0) {
+                stop = true
+            } else {
+                when (val accepted = writeDirectChunk(sink, pcm, offset, length, generation)) {
+                    WRITE_SKIPPED -> stop = true
+                    in Int.MIN_VALUE until 0 -> done = false
+                    0 -> Thread.sleep(WRITE_RETRY_MS)
+                    else -> offset += accepted
+                }
+            }
+        }
+        return DirectWriteResult(done, offset)
+    }
+
+    private fun shouldContinueDirectWrite(offset: Int, size: Int, generation: Long): Boolean =
+        offset < size && writeAllowed(generation)
+
+    private fun writeDirectChunk(
+        sink: DirectAudioSink,
+        pcm: ByteArray,
+        offset: Int,
+        length: Int,
+        generation: Long,
+    ): Int = synchronized(trackLock) {
+        if (!writeAllowed(generation) || directSink !== sink) {
+            WRITE_SKIPPED
+        } else {
+            try {
+                sink.write(pcm, offset, length)
+            } catch (e: Exception) {
+                Log.w(TAG, "USB audio write: ${e.message}")
+                -1
+            }
         }
     }
 
@@ -522,6 +691,7 @@ class AudioPlayer(
         focus.removeListener(focusListener)
         val job: Job?
         val expectedTrack: AudioTrack?
+        val expectedSink: DirectAudioSink?
         synchronized(trackLock) {
             playbackPaused = true
             releasePending = true
@@ -538,16 +708,34 @@ class AudioPlayer(
                     Log.w(TAG, "stop track: ${e.message}")
                 }
             }
+            directSink?.let {
+                try {
+                    it.flush()
+                } catch (e: Exception) {
+                    Log.w(TAG, "stop USB audio: ${e.message}")
+                }
+            }
             expectedTrack = track
+            expectedSink = directSink
+            directSink = null
+            directSinkVersion = -1L
             job = playbackJob
             playbackJob = null
         }
-        if (job == null) {
+        // Closing the USB sink restores the kernel driver before a replacement
+        // stream can try to open the DAC.
+        releaseDirectSink(expectedSink)
+        val released = java.util.concurrent.atomic.AtomicBoolean(false)
+        fun releaseOnce() {
+            if (!released.compareAndSet(false, true)) return
             releaseTrack(expectedTrack)
+        }
+        if (job == null) {
+            releaseOnce()
         } else {
-            job.invokeOnCompletion { releaseTrack(expectedTrack) }
+            job.invokeOnCompletion { releaseOnce() }
             job.cancel()
-            if (job.isCompleted) releaseTrack(expectedTrack)
+            if (job.isCompleted) releaseOnce()
         }
     }
 
@@ -556,9 +744,23 @@ class AudioPlayer(
         playbackJob = null
         releasePending = true
         flushGeneration++
-        val expectedTrack = synchronized(trackLock) { track }
-        job.invokeOnCompletion { releaseTrack(expectedTrack) }
+        val expectedTrack: AudioTrack?
+        val expectedSink: DirectAudioSink?
+        synchronized(trackLock) {
+            expectedTrack = track
+            expectedSink = directSink
+            directSink = null
+            directSinkVersion = -1L
+        }
+        releaseDirectSink(expectedSink)
+        val released = java.util.concurrent.atomic.AtomicBoolean(false)
+        fun releaseOnce() {
+            if (!released.compareAndSet(false, true)) return
+            releaseTrack(expectedTrack)
+        }
+        job.invokeOnCompletion { releaseOnce() }
         job.cancel()
+        if (job.isCompleted) releaseOnce()
     }
 
     private fun discardTrack(expected: AudioTrack?) {
@@ -585,6 +787,15 @@ class AudioPlayer(
             if (expected != null && t !== expected) return
             track = null
             stopAndReleaseLocked(t)
+        }
+    }
+
+    private fun releaseDirectSink(sink: DirectAudioSink?) {
+        if (sink == null) return
+        try {
+            sink.close()
+        } catch (e: Exception) {
+            Log.w(TAG, "release USB audio: ${e.message}")
         }
     }
 }

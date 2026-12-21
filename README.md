@@ -3,8 +3,9 @@
 PulseMPD is a fork of [PulseServer for Android](https://github.com/ModdingFox/pulseaudio-android),
 maintained at [whatamesss/pulsempd](https://github.com/whatamesss/pulsempd). It can run a
 PulseAudio native-protocol server on Android so Linux machines can play audio through
-the phone or TV — no root, no native libraries, and no PulseAudio installed on Android —
-or play MPD's HTTP stream directly with Android's media player.
+the phone or TV — no root and no PulseAudio installed on Android — or play MPD's HTTP
+stream directly with Android's media player. PulseAudio mode also includes a small JNI
+helper that can send PCM straight to a supported USB DAC.
 
 ## Screenshot
 
@@ -18,7 +19,13 @@ Compared with upstream:
 - **Playback only** — microphone capture and the `RECORD_AUDIO` permission are gone;
   record/source commands are rejected.
 - **Buffered playback** — a bounded PCM queue (0–3000 ms, default 2000 ms) decouples
-  network reads from `AudioTrack` writes.
+  network reads from output writes.
+- **Direct USB DAC output** — in PulseAudio mode, a compatible USB Audio Class 2
+  stereo DAC is driven directly through `usbfs` isochronous transfers at the source
+  sample rate and precision (44.1 kHz and above), bypassing Android's audio mixer
+  and resampling. The normal `AudioTrack` path takes over automatically when the
+  DAC is absent, disconnected, does not support the stream, or the stream is mono
+  or below 44.1 kHz.
 - **One client at a time** — extra PulseAudio connections are refused.
 - **MPD control** — starting/stopping the server enables/disables a configured MPD
   output, and the main screen shows what MPD is playing.
@@ -33,9 +40,17 @@ PulseMPD implements PulseAudio's native binary wire protocol (tagstruct framing,
 protocol version 16) in Kotlin and accepts connections using the standard
 `module-tunnel-sink` module.
 
-- Incoming PCM is queued into a bounded buffer and drained to `AudioTrack` by a
-  separate writer coroutine, so slow audio writes do not stall network reads.
-- Volume and mute commands update the Android stream in real time.
+- Incoming PCM is queued into a bounded buffer and drained by a separate writer
+  coroutine, so slow audio writes do not stall network reads. With a supported USB
+  DAC attached, the writer sends the stream directly to the DAC at the source rate
+  and converts integer formats losslessly to the DAC's 32-bit PCM; otherwise it
+  falls back to Android `AudioTrack`. Mono and low-rate (below 44.1 kHz) streams
+  stay on Android. The **USB** label between the title and subtitle is green
+  while direct USB is connected or playing, and grey while Android audio plays.
+- Volume and mute commands update the Android `AudioTrack` fallback in real time;
+  the direct USB path ignores app volume and mute so the stream stays bit-perfect.
+  USB permission is requested once per attachment while the PulseAudio server is
+  active, and switching to HTTP leaves the USB path unused.
 - Only one connection is served at a time.
 - With the HTTP backend selected, a foreground service pauses/resumes a framework
   `MediaPlayer` reading MPD's HTTP stream instead of opening the PulseAudio socket.
@@ -51,7 +66,7 @@ backend is stopped and are disabled and skipped by the D-pad while it is active;
 restart the server to apply a new buffer size. Text fields return to normal touch
 editing, including the soft keyboard, as soon as the backend stops again.
 
-Choose the backend at **Backend**:
+Choose the backend:
 
 - **PulseAudio** (default) — the local PulseAudio server tunnel described below.
 - **HTTP** — PulseMPD plays the stream served by MPD's `httpd` output using Android's
@@ -111,13 +126,16 @@ the server must keep running.
 
 1. Install the app.
 2. Grant the **Notification** permission when prompted (Android 13+).
-3. Choose **PulseAudio** or **HTTP** under **Backend**. For HTTP, enter the MPD HTTP
+3. Choose **PulseAudio** or **HTTP**. For HTTP, enter the MPD HTTP
    stream as `host:port` (default `mpd:8000`, for example `mpd:8000` or
    `mpd.home.arpa:8000`).
 4. For PulseAudio mode, set **Local port** if needed (default `4713`).
 5. Select **Start Pulse server** (or **Start Pulse server and enable MPD output** when
    MPD is configured) or **Play http stream**.
-6. Note the address under **LOCAL ADDRESS** (PulseAudio mode) or the stream URL
+6. With a supported USB DAC attached in PulseAudio mode, approve the system USB
+   permission prompt once. Playback uses the DAC directly while it is connected and
+   falls back to Android audio automatically otherwise.
+7. Note the address under **LOCAL ADDRESS** (PulseAudio mode) or the stream URL
    under **REMOTE ADDRESS** while playing (HTTP mode).
 
 ### Linux
@@ -262,10 +280,36 @@ stops; these shortcuts are ignored while typing in a text field.
 - Android 8.0 (API 26) or later
 - PulseAudio backend: Linux with PulseAudio (tested with PulseAudio 15/16) on the same
   local network
+- Direct USB output (optional): a UAC2 stereo PCM DAC with an explicit feedback
+  endpoint, such as the SMSL USB AUDIO tested on the Hisense TV. Other DACs fall back
+  to Android audio.
 - HTTP backend: MPD with its `httpd` output enabled on the same local network; FLAC is
   decoded by Android on 8.0+, while other formats need a platform codec
 
+### Direct USB DAC compatibility
+
+Not all Android-supported DACs — direct USB is limited to DACs that match what the
+parser currently supports. The SMSL USB AUDIO tested on the Hisense happens to match.
+
+For direct USB, the DAC must expose:
+
+- USB Audio Class 2 (`UAC2`), not UAC1
+- A stereo PCM streaming alternate setting with **32-bit samples in a 4-byte subslot**
+- An isochronous OUT endpoint with `bInterval = 1`
+- An **explicit feedback IN endpoint** with a 4-byte feedback packet
+- A UAC2 clock source/selector with writable sample-rate control
+- A sample rate of 44.1 kHz or higher
+
+Other DACs that don’t meet all of those — for example UAC1 DACs, implicit-feedback
+DACs, 24-bit-only alternate settings, fixed-rate DACs, full-speed DACs, or multichannel
+devices — will fall back to Android’s normal USB audio path through `AudioTrack`. So
+they should still play (at Android’s mixer rate), just not bit-perfect direct. The SMSL
+is currently the only DAC the direct path is known to work with.
+
 ## Building
+
+Requires the Android SDK with NDK `26.1.10909125` and CMake `3.22.1` for the small
+USB audio JNI library.
 
 ```bash
 ./gradlew assembleRelease

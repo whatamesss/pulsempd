@@ -92,6 +92,13 @@ internal fun statusColor(context: Context, state: ServerState): Int = when (stat
     is ServerState.Error -> context.getColor(R.color.colorError)
 }
 
+internal fun titleColor(context: Context, state: ServerState): Int =
+    if (state.isServerActive()) {
+        context.getColor(R.color.title_running)
+    } else {
+        context.getColor(R.color.text_primary)
+    }
+
 internal fun setControlState(view: View, enabled: Boolean) {
     view.isEnabled = enabled
     view.isFocusable = enabled

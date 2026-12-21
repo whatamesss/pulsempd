@@ -31,6 +31,7 @@ import com.whatamesss.pulsempd.mpd.MpdPreferences
 import com.whatamesss.pulsempd.proto.PAConst
 import com.whatamesss.pulsempd.proto.PulseClientHandler
 import com.whatamesss.pulsempd.ui.BufferPreferences
+import com.whatamesss.pulsempd.usb.UsbAudioManager
 import com.whatamesss.pulsempd.ui.MainActivity
 import kotlinx.coroutines.*
 import java.net.ServerSocket
@@ -76,6 +77,9 @@ class PulseAudioService : LifecycleService() {
 
     var stateListener: ((ServerState) -> Unit)? = null
 
+    /** Invoked when direct-USB readiness or active playback changes. */
+    var usbStateListener: (() -> Unit)? = null
+
     /**
      * Whether the main screen is resumed. The media session uses this to ignore
      * transport stop/pause commands that a TV launcher sends when the app goes
@@ -100,6 +104,7 @@ class PulseAudioService : LifecycleService() {
     @Volatile
     private var focusResumeJob: Job? = null
     private val mpdOutput by lazy { MpdOutputController(this) }
+    private lateinit var usbAudioManager: UsbAudioManager
     private lateinit var mediaSession: MpdMediaSession
     private val mediaButtonReceiver = RemoteButtonReceiver()
     private var wakeLock: PowerManager.WakeLock? = null
@@ -134,6 +139,9 @@ class PulseAudioService : LifecycleService() {
         // recreate the accessibility binding that died with the old process.
         AccessibilitySession.restore(this)
         createNotificationChannel()
+        usbAudioManager = UsbAudioManager(this)
+        usbAudioManager.stateListener = { usbStateListener?.invoke() }
+        usbAudioManager.register()
         registerShutdownReceiver()
         registerMediaButtonReceiver()
         mediaSession = MpdMediaSession(
@@ -211,6 +219,7 @@ class PulseAudioService : LifecycleService() {
         unregisterMediaButtonReceiver()
         RemoteKeyDispatcher.unregister(this)
         stopServerInternal(awaitMpdDisable = true, stopService = false)
+        usbAudioManager.unregister()
         mediaSession.release()
         super.onDestroy()
     }
@@ -304,6 +313,7 @@ class PulseAudioService : LifecycleService() {
     }
 
     private fun startPulseAudio() {
+        usbAudioManager.setActive(true)
         serverJob = lifecycleScope.launch(Dispatchers.IO) {
             try {
                 val ss = ServerSocket(activePort)
@@ -326,6 +336,7 @@ class PulseAudioService : LifecycleService() {
                     serverSocket = null
                     state = ServerState.Error("Server stopped listening")
                     updateNotification("Error: server stopped listening")
+                    usbAudioManager.setActive(false)
                     mpdOutput.disableBlocking()
                     releaseLocks()
                 }
@@ -339,6 +350,7 @@ class PulseAudioService : LifecycleService() {
                 }
                 // Any error stops the server from listening, so MPD must not
                 // keep writing into the tunnel.
+                usbAudioManager.setActive(false)
                 mpdOutput.disableBlocking()
                 releaseLocks()
             }
@@ -346,6 +358,7 @@ class PulseAudioService : LifecycleService() {
     }
 
     private fun startHttp() {
+        usbAudioManager.setActive(false)
         val source = HttpSourcePreferences.load(this)
         updateNotification("Connecting to ${source.display}…")
         // The HTTP backend consumes MPD's HTTP stream; the PulseAudio tunnel
@@ -457,7 +470,8 @@ class PulseAudioService : LifecycleService() {
                             this,
                             BufferPreferences.load(this@PulseAudioService),
                             nativeOutputRate(),
-                            onFormat = ::onPlaybackFormat
+                            onFormat = ::onPlaybackFormat,
+                            directOutput = usbAudioManager,
                         )
                         withContext(Dispatchers.IO) { handler.run() }
                     } finally {
@@ -498,6 +512,18 @@ class PulseAudioService : LifecycleService() {
         mediaSession.dispatch(command)
     }
 
+    /**
+     * The USB indicator is green while direct USB is playing or a supported
+     * DAC is connected and idle. Android fallback/HTTP playback greys it out.
+     */
+    fun isUsbIndicatorGreen(): Boolean {
+        if (!::usbAudioManager.isInitialized) return false
+        val readyAndIdle = usbAudioManager.isReady &&
+            state !is ServerState.ClientConnected &&
+            state !is ServerState.Streaming
+        return usbAudioManager.isDirectActive || readyAndIdle
+    }
+
     fun stopServer() {
         ServerRunState.markStopped(this)
         stopServerInternal()
@@ -508,6 +534,7 @@ class PulseAudioService : LifecycleService() {
         stopService: Boolean = true,
     ) {
         cancelFocusResume()
+        usbAudioManager.setActive(false)
         val job = serverJob
         serverJob = null
         job?.cancel()

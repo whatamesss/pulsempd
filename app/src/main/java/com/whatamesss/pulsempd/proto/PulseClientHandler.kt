@@ -3,6 +3,7 @@ package com.whatamesss.pulsempd.proto
 import android.util.Log
 import com.whatamesss.pulsempd.audio.AudioBuffer
 import com.whatamesss.pulsempd.audio.AudioPlayer
+import com.whatamesss.pulsempd.audio.DirectAudioOutput
 import com.whatamesss.pulsempd.audio.pcmBytesPerFrame
 import kotlinx.coroutines.*
 import java.io.BufferedInputStream
@@ -46,6 +47,7 @@ private const val MAXLENGTH_MS = 1600 // maxlength
  * This is a playback-only server: record/source commands are rejected, so no
  * microphone permission or capture code is needed.
  */
+@Suppress("LongParameterList")
 class PulseClientHandler(
     private val socket: Socket,
     private val onStatus: (String) -> Unit,
@@ -60,6 +62,8 @@ class PulseClientHandler(
     private val sinkRate: Int = PAConst.SAMPLE_RATE,
     /** Receives a compact bits/rate label such as `16:44.1k`. */
     private val onFormat: (String) -> Unit = {},
+    /** Direct output such as USB audio; null or unavailable falls back to AudioTrack. */
+    private val directOutput: DirectAudioOutput? = null,
 ) {
     private val input  = BufferedInputStream(socket.getInputStream())
     private val output = BufferedOutputStream(socket.getOutputStream())
@@ -294,7 +298,12 @@ class PulseClientHandler(
         playbackChannelId = chanId
         playbackCorked   = corked
 
-        val player = AudioPlayer(actualRate, channels, actualFormat)
+        val player = AudioPlayer(
+            actualRate,
+            channels,
+            actualFormat,
+            directOutput = directOutput,
+        )
         player.setVolume(sinkGain())
         player.setMute(ServerAudioState.sinkMuted.get())
         audioPlayer = player
