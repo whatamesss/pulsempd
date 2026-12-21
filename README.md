@@ -9,7 +9,7 @@ helper that can send PCM straight to a supported USB DAC.
 
 ## Screenshot
 
-<img src="docs/screenshots/pulsempd.png" width="720" alt="The main screen on Android TV: PULSEAUDIO STATUS showing Client: mpd 16:44.1k and LOCAL ADDRESS, NOW PLAYING line, MPD Control Play/Stop, Prev/Next, backend selector with Local port beside PulseAudio and the HTTP host beside HTTP, MPD server:output name, and the compact Dark, Start at boot, and audio buffer row">
+<img src="docs/screenshots/pulsempd.png" width="720" alt="The main screen on Android TV: PULSEAUDIO STATUS showing Client: mpd 16:44.1k and LOCAL ADDRESS, NOW PLAYING line, MPD Control Play/Stop, Prev/Next, backend selector with Local port beside PulseAudio and the HTTP host beside HTTP, MPD server:output, and the compact Dark, Start at boot, and audio buffer row">
 
 Compared with upstream:
 
@@ -64,7 +64,7 @@ it fills. It sits on the right of the compact row after the **Dark** switch and
 **Start at boot** box.
 The **Local port** field sits on the **PulseAudio** radio line, and the HTTP host sits
 beside the **HTTP** radio. Settings, including the backend radios, HTTP host, Local
-port, MPD server:output name, buffer, and toggles, are editable with touch or the remote D-pad while the selected
+port, MPD server:output, buffer, and toggles, are editable with touch or the remote D-pad while the selected
 backend is stopped and are disabled and skipped by the D-pad while it is active;
 restart the server to apply a new buffer size. Text fields return to normal touch
 editing, including the soft keyboard, as soon as the backend stops again.
@@ -164,7 +164,7 @@ PULSE_SERVER=tcp:<ip>:<port> paplay /path/to/file.wav
 
 ### MPD
 
-Set the combined **MPD server:output name** field as `host[:port]:output`, for example
+Set the combined **MPD server:output** field as `host[:port]:output`, for example
 `mpd:hisense`, or `mpd:6601:hisense` when MPD uses a custom port. The final colon
 separates the output name from the `host[:port]` before it (default MPD port 6600). On
 first launch the field is prefilled: the server defaults to `mpd` (falling back to

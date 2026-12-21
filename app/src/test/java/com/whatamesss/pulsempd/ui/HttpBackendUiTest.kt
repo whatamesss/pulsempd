@@ -92,7 +92,7 @@ class HttpBackendUiTest {
         assertTrue(activity.view<EditText>(R.id.etPort).isEnabled)
         assertTrue(activity.view<EditText>(R.id.etMpd).isEnabled)
         assertEquals(
-            "MPD server:output name",
+            "MPD server:output",
             (activity.view<View>(R.id.layoutMpd) as android.view.ViewGroup)
                 .getChildAt(0).let { (it as TextView).text.toString() }
         )

@@ -42,7 +42,7 @@ Direct USB audio output.
   during playback, the source is kept and the status reads `mpd stopped` in
   amber instead of reporting a configuration error. Plain LAN HTTP is enabled
   in the manifest.
-- **Combined MPD field** — one **MPD server:output name** field stores
+- **Combined MPD field** — one **MPD server:output** field stores
   `host[:port]:output` (for example `mpd:hisense` or
   `mpd:6601:hisense`), replacing the separate MPD server and output rows.
 - **Local port** — **Port** is now **Local port** and sits on the **PulseAudio**
