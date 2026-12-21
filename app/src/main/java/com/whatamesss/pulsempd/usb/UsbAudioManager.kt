@@ -67,6 +67,9 @@ class UsbAudioManager(context: Context) : DirectAudioOutput {
     val isDirectActive: Boolean
         get() = activeSinkCount.get() > 0
 
+    val dacModel: String?
+        get() = ready?.device?.let(::deviceModel)
+
     private val receiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
             when (intent.action) {
@@ -356,6 +359,10 @@ class UsbAudioManager(context: Context) : DirectAudioOutput {
         }
         if (changed) stateListener?.invoke()
     }
+
+    private fun deviceModel(device: UsbDevice): String? =
+        device.productName?.trim()?.takeIf { it.isNotEmpty() }
+            ?: device.manufacturerName?.trim()?.takeIf { it.isNotEmpty() }
 
     private fun isAudioDevice(device: UsbDevice): Boolean {
         for (index in 0 until device.interfaceCount) {

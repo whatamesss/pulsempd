@@ -524,6 +524,10 @@ class PulseAudioServiceTest {
         every { manager.isDirectActive } returns false
         setPrivateField(service, "usbAudioManager", manager)
 
+        every { manager.dacModel } returns null
+        assertEquals("USB", service.usbIndicatorLabel())
+        every { manager.dacModel } returns "SMSL USB AUDIO"
+        assertEquals("USB: SMSL USB AUDIO", service.usbIndicatorLabel())
         assertFalse(service.isUsbIndicatorGreen())
 
         every { manager.isReady } returns true

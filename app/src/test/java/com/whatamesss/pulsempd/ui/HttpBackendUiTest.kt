@@ -391,7 +391,7 @@ class HttpBackendUiTest {
         assertTrue(activity.view<View>(R.id.cbStartAtBoot).parent === row)
         assertTrue(row.getChildAt(0) === activity.view<View>(R.id.swDarkMode))
         assertTrue(row.getChildAt(1) === activity.view<View>(R.id.cbStartAtBoot))
-        assertEquals("Audio buffer (ms)", (row.getChildAt(2) as TextView).text.toString())
+        assertEquals("Buffer (ms)", (row.getChildAt(2) as TextView).text.toString())
         assertTrue(row.getChildAt(3) === activity.view<View>(R.id.etBuffer))
         assertEquals("Dark", activity.view<TextView>(R.id.swDarkMode).text.toString())
         assertEquals("Start at boot", activity.view<TextView>(R.id.cbStartAtBoot).text.toString())
@@ -405,7 +405,7 @@ class HttpBackendUiTest {
 
         assertTrue(row.getChildAt(0) === activity.view<View>(R.id.swDarkMode))
         assertTrue(row.getChildAt(1) === activity.view<View>(R.id.cbStartAtBoot))
-        assertEquals("Audio buffer (ms)", (row.getChildAt(2) as TextView).text.toString())
+        assertEquals("Buffer (ms)", (row.getChildAt(2) as TextView).text.toString())
         assertTrue(row.getChildAt(3) === activity.view<View>(R.id.etBuffer))
     }
 

@@ -51,6 +51,7 @@ class UsbIndicatorUiTest {
 
         val service = mockk<PulseAudioService>(relaxed = true)
         every { service.isUsbIndicatorGreen() } returns true
+        every { service.usbIndicatorLabel() } returns "USB: SMSL USB AUDIO"
         val serviceField = MainActivity::class.java.getDeclaredField("service")
         serviceField.isAccessible = true
         serviceField.set(activity, service)
@@ -58,6 +59,7 @@ class UsbIndicatorUiTest {
         shadowOf(Looper.getMainLooper()).idle()
         assertEquals(green, title.currentTextColor)
         assertEquals(green, usb.currentTextColor)
+        assertEquals("USB: SMSL USB AUDIO", usb.text.toString())
 
         every { service.isUsbIndicatorGreen() } returns false
         invokeOnStateChanged(

@@ -45,8 +45,10 @@ protocol version 16) in Kotlin and accepts connections using the standard
   DAC attached, the writer sends the stream directly to the DAC at the source rate
   and converts integer formats losslessly to the DAC's 32-bit PCM; otherwise it
   falls back to Android `AudioTrack`. Mono and low-rate (below 44.1 kHz) streams
-  stay on Android. The **USB** label between the title and subtitle is green
-  while direct USB is connected or playing, and grey while Android audio plays.
+  stay on Android. The **USB** label at the right of the header (with the title
+  and subtitle sharing the row in landscape) appends the attached DAC model (for
+  example `USB: SMSL USB AUDIO`). It is green while direct USB is connected or
+  playing, and grey while Android audio plays.
 - Volume and mute commands update the Android `AudioTrack` fallback in real time;
   the direct USB path ignores app volume and mute so the stream stays bit-perfect.
   USB permission is requested once per attachment while the PulseAudio server is
@@ -55,7 +57,7 @@ protocol version 16) in Kotlin and accepts connections using the standard
 - With the HTTP backend selected, a foreground service pauses/resumes a framework
   `MediaPlayer` reading MPD's HTTP stream instead of opening the PulseAudio socket.
 
-The **Audio buffer (ms)** field sets the PulseAudio queue size (default 2000 ms). Raise
+The **Buffer (ms)** field sets the PulseAudio queue size (default 2000 ms). Raise
 it if playback hiccups; lower it to reduce latency. The queue drops the oldest audio if
 it fills. It sits on the right of the compact row after the **Dark** switch and
 **Start at boot** box.

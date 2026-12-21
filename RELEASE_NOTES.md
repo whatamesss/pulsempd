@@ -16,10 +16,12 @@ Direct USB audio output.
   44.1 kHz. Stopping playback restores the kernel `snd-usb-audio` driver so Android
   audio can use the DAC again.
 - **HTTP backend unchanged** — the HTTP stream mode does not use the direct USB path.
-- **UI updates** — a **USB** label sits between the title and subtitle, green while
-  direct USB is connected or playing and grey while Android audio plays. The
-  **Backend** heading is gone, the title is smaller, and the title turns green
-  while the service is running.
+- **UI updates** — a **USB** label sits at the right of the header and shows the
+  attached DAC model after a colon (for example `USB: SMSL USB AUDIO`), while
+  **network audio on android** is centered. It is green while direct USB is
+  connected or playing and grey while Android audio plays. The **Backend**
+  heading is gone, the buffer label reads **Buffer (ms)**, the title is smaller,
+  and the title turns green while the service is running.
 
 ## From 1.1.2
 

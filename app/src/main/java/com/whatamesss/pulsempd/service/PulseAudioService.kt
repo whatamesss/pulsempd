@@ -524,6 +524,12 @@ class PulseAudioService : LifecycleService() {
         return usbAudioManager.isDirectActive || readyAndIdle
     }
 
+    /** Label for the USB indicator, including the attached DAC model when known. */
+    fun usbIndicatorLabel(): String {
+        val model = if (::usbAudioManager.isInitialized) usbAudioManager.dacModel else null
+        return if (model.isNullOrBlank()) "USB" else "USB: $model"
+    }
+
     fun stopServer() {
         ServerRunState.markStopped(this)
         stopServerInternal()
