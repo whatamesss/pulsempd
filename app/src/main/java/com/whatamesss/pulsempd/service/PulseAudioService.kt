@@ -57,6 +57,8 @@ sealed class ServerState {
         val format: String = "",
     ) : ServerState()
     data class Streaming(val source: HttpSource)       : ServerState()
+    /** Playback ended because the remote MPD stream went away, not a config error. */
+    data class MpdStopped(val source: HttpSource)      : ServerState()
     data class Error(val message: String)             : ServerState()
 }
 
@@ -362,22 +364,49 @@ class PulseAudioService : LifecycleService() {
             withContext(Dispatchers.Main) {
                 player.play(
                     url = resolved.url,
-                    onStarted = { onHttpStarted(resolved) },
-                    onError = { message -> failHttp(message.ifBlank { "HTTP stream failed" }) },
+                    onStarted = { onHttpStarted(resolved, player) },
+                    onError = { message -> onHttpError(resolved, player, message) },
                 )
             }
             awaitCancellation()
         }
     }
 
-    private fun onHttpStarted(source: HttpSource) {
+    private fun onHttpStarted(source: HttpSource, player: HttpStreamPlayer) {
         val isCurrent = activeBackend == AudioBackend.HTTP &&
             serverJob?.isActive == true &&
+            httpPlayer === player &&
             httpSource == source
         if (isCurrent) {
             state = ServerState.Streaming(source)
             updateNotification("Streaming ${source.url}")
         }
+    }
+
+    /**
+     * A stream that fails after playback started usually means MPD or its HTTP
+     * output stopped. Keep the configured source and show a warning instead of
+     * treating it as a bad address that must be re-entered.
+     */
+    private fun onHttpError(source: HttpSource, player: HttpStreamPlayer, message: String) {
+        if (httpPlayer !== player) return
+        if (state is ServerState.Streaming) {
+            onHttpStopped(source)
+        } else {
+            failHttp(message.ifBlank { "HTTP stream failed" })
+        }
+    }
+
+    private fun onHttpStopped(source: HttpSource) {
+        val job = serverJob
+        serverJob = null
+        job?.cancel()
+        stopHttpPlayer()
+        releaseLocks()
+        ServerRunState.markStopped(this)
+        state = ServerState.MpdStopped(source)
+        stopForeground(STOP_FOREGROUND_REMOVE)
+        stopSelf()
     }
 
     private fun failHttp(message: String) {

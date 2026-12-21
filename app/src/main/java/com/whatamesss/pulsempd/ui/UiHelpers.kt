@@ -10,9 +10,12 @@ import android.os.Build
 import android.os.PowerManager
 import android.provider.Settings
 import android.util.Log
+import android.view.View
+import android.widget.EditText
 import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
+import com.whatamesss.pulsempd.R
 import com.whatamesss.pulsempd.service.ServerState
 
 private const val TAG = "UiHelpers"
@@ -76,3 +79,25 @@ internal fun ServerState.isServerActive(): Boolean =
         this is ServerState.Running ||
         this is ServerState.ClientConnected ||
         this is ServerState.Streaming
+
+// Readable across the room: neutral when stopped, primary while
+// starting, green while running, amber when MPD stops, red on error.
+internal fun statusColor(context: Context, state: ServerState): Int = when (state) {
+    is ServerState.Idle -> context.getColor(R.color.text_primary)
+    is ServerState.Starting -> context.getColor(R.color.colorPrimary)
+    is ServerState.Running,
+    is ServerState.ClientConnected,
+    is ServerState.Streaming -> context.getColor(R.color.status_ok)
+    is ServerState.MpdStopped -> context.getColor(R.color.source_error)
+    is ServerState.Error -> context.getColor(R.color.colorError)
+}
+
+internal fun setControlState(view: View, enabled: Boolean) {
+    view.isEnabled = enabled
+    view.isFocusable = enabled
+    // Changing isFocusable clears touch-mode focus on an EditText, so the
+    // soft keyboard would never open again after a server run. Restore it
+    // explicitly when the field becomes editable again.
+    if (view is EditText) view.isFocusableInTouchMode = enabled
+    view.alpha = if (enabled) 1f else 0.45f
+}

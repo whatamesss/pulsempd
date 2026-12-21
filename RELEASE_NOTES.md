@@ -12,11 +12,14 @@ New look and HTTP back-end.
 - **HTTP stream mode** — the HTTP host field sits beside the **HTTP** radio,
   defaults to `mpd:8000`, and is greyed while PulseAudio is selected. FLAC is
   decoded natively on Android 8+; other formats use platform codecs. If the
-  source cannot be reached or the stream fails, the field clears and shows
+  source cannot be reached before playback starts, the field clears and shows
   `set host:port` in amber. While playing, `HTTP STREAM STATUS` reads
   `playing` plus the stream format (for example `playing 16:44.1k`) and the
-  address section is titled **REMOTE ADDRESS**. Plain LAN HTTP is enabled in
-  the manifest.
+  address section is titled **REMOTE ADDRESS**. When stopped, HTTP mode shows
+  `playback stopped` and the button reads **Play http stream**. If MPD stops
+  during playback, the source is kept and the status reads `mpd stopped` in
+  amber instead of reporting a configuration error. Plain LAN HTTP is enabled
+  in the manifest.
 - **Combined MPD field** — one **MPD server:output name** field stores
   `host[:port]:output` (for example `mpd:hisense` or
   `mpd:6601:hisense`), replacing the separate MPD server and output rows.
@@ -27,7 +30,8 @@ New look and HTTP back-end.
   layouts.
 - **Settings lock** — backend radios, HTTP host, Local port, MPD field,
   buffer, and toggles are locked and skipped by the D-pad while the selected
-  backend is active, and editable while it is stopped.
+  backend is active, and editable while it is stopped. Text fields regain
+  touch focus and the soft keyboard when the backend stops.
 
 ## From 1.1.1
 

@@ -117,7 +117,8 @@ class HttpBackendUiTest {
         assertEquals(0.45f, portRow.alpha)
         assertEquals("HTTP STREAM STATUS", activity.view<TextView>(R.id.tvStatusLabel).text.toString())
         assertEquals("REMOTE ADDRESS", activity.view<TextView>(R.id.tvAddressLabel).text.toString())
-        assertEquals("Start HTTP stream", activity.view<Button>(R.id.btnToggle).text.toString())
+        assertEquals("playback stopped", activity.view<TextView>(R.id.tvStatus).text.toString())
+        assertEquals("Play http stream", activity.view<Button>(R.id.btnToggle).text.toString())
 
         // Tapping the selected radio again must not leave both radios unchecked.
         http.performClick()
@@ -135,6 +136,7 @@ class HttpBackendUiTest {
         assertTrue(port.isEnabled)
         assertEquals(1f, portRow.alpha)
         assertEquals("LOCAL ADDRESS", activity.view<TextView>(R.id.tvAddressLabel).text.toString())
+        assertEquals("Server stopped", activity.view<TextView>(R.id.tvStatus).text.toString())
     }
 
     @Test
@@ -153,7 +155,7 @@ class HttpBackendUiTest {
         )
         assertNotEquals(ContextCompat.getColor(context, R.color.text_secondary), host.currentHintTextColor)
         assertTrue(host.isEnabled && host.isFocusable)
-        assertEquals("Start HTTP stream", activity.view<Button>(R.id.btnToggle).text.toString())
+        assertEquals("Play http stream", activity.view<Button>(R.id.btnToggle).text.toString())
 
         host.setText("mpd.home.arpa:8123")
         idleMain()
@@ -196,6 +198,37 @@ class HttpBackendUiTest {
                 activity.view<TextView>(R.id.tvAddress).text.toString(),
             )
         }
+    }
+
+    @Test
+    fun mpdStoppingKeepsHttpSourceAndShowsYellowWarning() {
+        BackendPreferences.save(context, AudioBackend.HTTP)
+        HttpSourcePreferences.save(context, HttpSource("mpd", 8000))
+        val activity = launch()
+        val host = activity.view<EditText>(R.id.etHttpHost)
+        val status = activity.view<TextView>(R.id.tvStatus)
+
+        invokeOnStateChanged(activity, ServerState.Streaming(HttpSource("mpd", 8000)))
+        idleMain()
+        invokeOnStateChanged(activity, ServerState.MpdStopped(HttpSource("mpd", 8000)))
+        idleMain()
+
+        assertEquals("mpd stopped", status.text.toString())
+        assertEquals(
+            ContextCompat.getColor(context, R.color.source_error),
+            status.currentTextColor,
+        )
+        assertEquals("HTTP STREAM STATUS", activity.view<TextView>(R.id.tvStatusLabel).text.toString())
+        assertEquals("REMOTE ADDRESS", activity.view<TextView>(R.id.tvAddressLabel).text.toString())
+        assertEquals("http://mpd:8000", activity.view<TextView>(R.id.tvAddress).text.toString())
+        assertEquals("mpd:8000", host.text.toString())
+        assertEquals("host:port", host.hint.toString())
+        assertEquals(
+            ContextCompat.getColor(context, R.color.text_secondary),
+            host.currentHintTextColor,
+        )
+        assertTrue(host.isEnabled && host.isFocusable && host.isFocusableInTouchMode)
+        assertEquals("Play http stream", activity.view<Button>(R.id.btnToggle).text.toString())
     }
 
     @Test
@@ -258,12 +291,16 @@ class HttpBackendUiTest {
         assertTrue(pulse.isEnabled && pulse.isFocusable)
         assertTrue(http.isEnabled && http.isFocusable)
         assertTrue(host.isEnabled && host.isFocusable)
+        assertTrue(host.isFocusableInTouchMode)
         assertFalse(port.isEnabled)
         assertTrue(mpd.isEnabled && mpd.isFocusable)
+        assertTrue(mpd.isFocusableInTouchMode)
         assertTrue(buffer.isEnabled && buffer.isFocusable)
+        assertTrue(buffer.isFocusableInTouchMode)
         assertTrue(dark.isEnabled && dark.isFocusable)
         assertTrue(boot.isEnabled && boot.isFocusable)
-        assertEquals("Start HTTP stream", toggle.text.toString())
+        assertEquals("playback stopped", activity.view<TextView>(R.id.tvStatus).text.toString())
+        assertEquals("Play http stream", toggle.text.toString())
     }
 
     @Test

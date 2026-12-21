@@ -48,7 +48,8 @@ The **Local port** field sits on the **PulseAudio** radio line, and the HTTP hos
 beside the **HTTP** radio. Settings, including the backend radios, HTTP host, Local
 port, MPD server:output name, buffer, and toggles, are editable with touch or the remote D-pad while the selected
 backend is stopped and are disabled and skipped by the D-pad while it is active;
-restart the server to apply a new buffer size.
+restart the server to apply a new buffer size. Text fields return to normal touch
+editing, including the soft keyboard, as soon as the backend stops again.
 
 Choose the backend at **Backend**:
 
@@ -62,9 +63,11 @@ The HTTP host field sits beside the **HTTP** radio and is greyed and disabled in
 PulseAudio mode. Its default source is `mpd:8000` (port 8000 when omitted). A
 single-label host is first tried as written and only retried as `host.home.arpa` when
 the bare name does not resolve; a resolved host that refuses the connection is not
-retried under `home.arpa`. If the default or entered source cannot be reached, or the
-stream fails, the field clears and shows `set host:port` in amber/yellow until you
-enter a new source. Plain LAN HTTP is allowed via the manifest's cleartext setting.
+retried under `home.arpa`. If the default or entered source cannot be reached before
+playback starts, the field clears and shows `set host:port` in amber/yellow until you
+enter a new source. If MPD stops while the stream is playing, the configured source is
+kept and the status reads `mpd stopped` in amber/yellow. Plain LAN HTTP is allowed via
+the manifest's cleartext setting.
 
 In HTTP mode the **Local port** field on the PulseAudio line stays visible but is
 greyed and disabled, and Start/Stop plays or stops the HTTP stream rather than
@@ -72,7 +75,8 @@ opening the PulseAudio tunnel.
 The configured MPD Pulse output is left off. On screen the status card shows
 `HTTP STREAM STATUS` as `playing` plus the audio format (for example
 `playing 16:44.1k`), and the active stream URL under **REMOTE ADDRESS** while
-playing.
+playing. When stopped in HTTP mode, the status reads `playback stopped` and the
+button reads **Play http stream**.
 
 The **Dark** switch uses a black background with grey text and controls, and remembers
 its choice. The **Start at boot** checkbox starts the server automatically after a full
@@ -112,7 +116,7 @@ the server must keep running.
    `mpd.home.arpa:8000`).
 4. For PulseAudio mode, set **Local port** if needed (default `4713`).
 5. Select **Start Pulse server** (or **Start Pulse server and enable MPD output** when
-   MPD is configured) or **Start HTTP stream**.
+   MPD is configured) or **Play http stream**.
 6. Note the address under **LOCAL ADDRESS** (PulseAudio mode) or the stream URL
    under **REMOTE ADDRESS** while playing (HTTP mode).
 

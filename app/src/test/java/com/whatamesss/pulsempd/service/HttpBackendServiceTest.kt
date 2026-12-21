@@ -112,8 +112,9 @@ class HttpBackendServiceTest {
     }
 
     @Test
-    fun playerErrorAfterStreamingMovesToErrorAndReleasesPlayer() {
+    fun playerErrorAfterStreamingShowsMpdStoppedAndKeepsSource() {
         BackendPreferences.save(context, AudioBackend.HTTP)
+        HttpSourcePreferences.save(context, HttpSource("mpd", 8000))
         val players = installPlayers()
         val service = Robolectric.buildService(PulseAudioService::class.java).create().get()
         try {
@@ -122,11 +123,15 @@ class HttpBackendServiceTest {
             val player = players.single()
 
             player.fail("HTTP stream ended")
-            awaitCondition("Stream error did not surface") { service.state is ServerState.Error }
+            awaitCondition("MPD stop did not surface") {
+                service.state is ServerState.MpdStopped
+            }
 
-            val error = service.state as ServerState.Error
-            assertEquals("HTTP stream ended", error.message)
+            val stopped = service.state as ServerState.MpdStopped
+            assertEquals(HttpSource("mpd", 8000), stopped.source)
             assertEquals(1, player.stopCount)
+            assertFalse(ServerRunState.isWanted(context))
+            assertEquals(HttpSource("mpd", 8000), HttpSourcePreferences.load(context))
         } finally {
             service.stopServer()
         }

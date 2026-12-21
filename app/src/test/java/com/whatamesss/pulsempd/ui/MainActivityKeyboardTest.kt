@@ -177,6 +177,28 @@ class MainActivityKeyboardTest {
         assertTrue(toggle.isFocused)
     }
 
+    @Test
+    fun textFieldsStayTouchFocusableAfterServerStops() {
+        val activity = Robolectric.buildActivity(MainActivity::class.java).setup().get()
+        val fields = listOf(
+            activity.view<EditText>(R.id.etPort),
+            activity.view<EditText>(R.id.etMpd),
+            activity.view<EditText>(R.id.etBuffer),
+        )
+
+        invokeOnStateChanged(activity, ServerState.Running(4713, "127.0.0.1"))
+        idleMain()
+        fields.forEach { assertFalse(it.isEnabled) }
+
+        invokeOnStateChanged(activity, ServerState.Idle)
+        idleMain()
+        fields.forEach { field ->
+            assertTrue(field.isEnabled)
+            assertTrue(field.isFocusable)
+            assertTrue("${field.id} must reopen the soft keyboard", field.isFocusableInTouchMode)
+        }
+    }
+
     private fun assertShortcutPress(
         activity: MainActivity,
         keyCode: Int,

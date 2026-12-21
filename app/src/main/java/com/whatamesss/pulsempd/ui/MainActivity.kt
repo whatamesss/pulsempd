@@ -380,6 +380,7 @@ class MainActivity : AppCompatActivity() {
         val pulse = !http
         binding.tvStatusLabel.text = if (http) "HTTP STREAM STATUS" else "PULSEAUDIO STATUS"
         binding.tvAddressLabel.text = if (http) "REMOTE ADDRESS" else "LOCAL ADDRESS"
+        if (serverState is ServerState.Idle) binding.tvStatus.text = stoppedStatusText(http)
 
         setControlState(binding.rbPulseAudio, editable)
         setControlState(binding.rbHttp, editable)
@@ -409,12 +410,6 @@ class MainActivity : AppCompatActivity() {
             http -> binding.rbHttp.requestFocus()
             else -> binding.rbPulseAudio.requestFocus()
         }
-    }
-
-    private fun setControlState(view: View, enabled: Boolean) {
-        view.isEnabled = enabled
-        view.isFocusable = enabled
-        view.alpha = if (enabled) 1f else 0.45f
     }
 
     override fun onPause() {
@@ -602,7 +597,8 @@ class MainActivity : AppCompatActivity() {
         if (svc == null) return
 
         when (svc.state) {
-            is ServerState.Idle, is ServerState.Error -> startServerFromUi()
+            is ServerState.Idle, is ServerState.MpdStopped, is ServerState.Error ->
+                startServerFromUi()
             else -> svc.stopServer()
         }
     }
@@ -641,7 +637,7 @@ class MainActivity : AppCompatActivity() {
             serverState = state
             // Settings are editable only while the selected backend is stopped.
             setSettingsEnabled(!state.isServerActive())
-            binding.tvStatus.setTextColor(statusColor(state))
+            binding.tvStatus.setTextColor(statusColor(this, state))
             renderState(state)
             if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
                 nowPlaying.update(state)
@@ -649,22 +645,11 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    // Readable across the room: neutral when stopped, primary while
-    // starting, green while running, red on error.
-    private fun statusColor(state: ServerState): Int = when (state) {
-        is ServerState.Idle -> getColor(R.color.text_primary)
-        is ServerState.Starting -> getColor(R.color.colorPrimary)
-        is ServerState.Running,
-        is ServerState.ClientConnected,
-        is ServerState.Streaming -> getColor(R.color.status_ok)
-        is ServerState.Error -> getColor(R.color.colorError)
-    }
-
     private fun renderState(state: ServerState) {
         when (state) {
             is ServerState.Idle -> {
                 renderToggleLabel()
-                binding.tvStatus.text = "Server stopped"
+                binding.tvStatus.text = stoppedStatusText(backend == AudioBackend.HTTP)
                 addressDisplay.showLocal()
             }
             is ServerState.Starting -> {
@@ -698,6 +683,11 @@ class MainActivity : AppCompatActivity() {
                 if (backend == AudioBackend.HTTP) {
                     clearHttpSourceFailure(restoreSource = true)
                 }
+            }
+            is ServerState.MpdStopped -> {
+                renderToggleLabel()
+                binding.tvStatus.text = "mpd stopped"
+                addressDisplay.showText(state.source.url)
             }
             is ServerState.Error -> {
                 renderToggleLabel()
@@ -773,7 +763,7 @@ internal fun toggleButtonLabel(
     mpdConfigured: Boolean,
     backend: AudioBackend = AudioBackend.PULSEAUDIO,
 ): String = when (backend) {
-    AudioBackend.HTTP -> if (isServerActive) "Stop HTTP stream" else "Start HTTP stream"
+    AudioBackend.HTTP -> if (isServerActive) "Stop HTTP stream" else "Play http stream"
     AudioBackend.PULSEAUDIO -> when {
         isServerActive && mpdConfigured -> "Stop Pulse server and disable MPD output"
         isServerActive -> "Stop Pulse server"
@@ -781,6 +771,9 @@ internal fun toggleButtonLabel(
         else -> "Start Pulse server"
     }
 }
+
+internal fun stoppedStatusText(http: Boolean): String =
+    if (http) "playback stopped" else "Server stopped"
 
 /**
  * Saves the buffer field. Empty or non-numeric input falls back to the stored
