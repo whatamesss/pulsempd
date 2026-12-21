@@ -94,7 +94,7 @@ internal fun statusColor(context: Context, state: ServerState): Int = when (stat
 
 internal fun titleColor(context: Context, state: ServerState): Int =
     if (state.isServerActive()) {
-        context.getColor(R.color.title_running)
+        context.getColor(R.color.status_ok)
     } else {
         context.getColor(R.color.text_primary)
     }

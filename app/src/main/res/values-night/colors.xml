@@ -16,7 +16,6 @@
     <color name="colorError">#CF6679</color>
     <color name="source_error">#FFC107</color>
     <color name="status_ok">#66BB6A</color>
-    <color name="title_running">#FFD54F</color>
     <!-- Focus outline on the aluminum buttons stays bright against a dark page. -->
     <color name="btn_edge_focused">#90CAF9</color>
 </resources>

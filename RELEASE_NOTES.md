@@ -18,8 +18,8 @@ Direct USB audio output.
 - **HTTP backend unchanged** — the HTTP stream mode does not use the direct USB path.
 - **UI updates** — a **USB** label sits between the title and subtitle, green while
   direct USB is connected or playing and grey while Android audio plays. The
-  **Backend** heading is gone and the title is smaller and turns yellow while the
-  service is running.
+  **Backend** heading is gone, the title is smaller, and the title turns green
+  while the service is running.
 
 ## From 1.1.2
 

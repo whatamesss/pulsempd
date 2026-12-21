@@ -41,7 +41,6 @@ class UsbIndicatorUiTest {
         val title = activity.findViewById<TextView>(R.id.tvTitle)
         val usb = activity.findViewById<TextView>(R.id.tvUsb)
         val primary = context.getColor(R.color.text_primary)
-        val yellow = context.getColor(R.color.title_running)
         val grey = context.getColor(R.color.text_secondary)
         val green = context.getColor(R.color.status_ok)
 
@@ -57,7 +56,7 @@ class UsbIndicatorUiTest {
         serviceField.set(activity, service)
         invokeOnStateChanged(activity, ServerState.Running(port = 4713, ip = "127.0.0.1"))
         shadowOf(Looper.getMainLooper()).idle()
-        assertEquals(yellow, title.currentTextColor)
+        assertEquals(green, title.currentTextColor)
         assertEquals(green, usb.currentTextColor)
 
         every { service.isUsbIndicatorGreen() } returns false
