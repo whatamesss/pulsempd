@@ -5,16 +5,18 @@ Direct USB audio output.
 ## New
 
 - **Direct USB DAC output** — in PulseAudio mode, a supported USB Audio Class 2
-  stereo DAC is opened directly through `usbfs` isochronous transfers, bypassing
-  Android's 48 kHz mixer and resampling. The source sample rate is preserved, and S16/S24/S24_32/S32 input is expanded losslessly to the
+  stereo DAC is opened directly through `usbfs` isochronous transfers for streams
+  at 44.1 kHz and above, bypassing Android's 48 kHz mixer and resampling. The source sample rate is preserved, and S16/S24/S24_32/S32 input is expanded losslessly to the
   DAC's 32-bit PCM; Float32 is converted with clamping. Volume and mute are not
   applied on the direct path.
 - **Automatic switching** — the DAC is selected when it attaches and permission is
   granted, and playback falls back to the existing `AudioTrack` path when the DAC is
-  absent, disconnected, cannot handle the stream, or the stream is mono. When
-  SPDIF output is available, the Android fallback prefers SPDIF
-  over the internal speaker. Stopping playback restores the kernel
-  `snd-usb-audio` driver so Android audio can use the DAC again.
+  absent, disconnected, cannot handle the stream, or the stream is mono. Sub-44.1 kHz
+  streams (such as 24 kHz and 32 kHz) use Android's media stack instead of direct
+  USB, routed to the connected USB DAC when one is attached. When no USB DAC is
+  attached, the Android fallback prefers SPDIF over the internal speaker. Stopping
+  playback restores the kernel `snd-usb-audio` driver so Android audio can use the
+  DAC again.
 - **HTTP backend unchanged** — the HTTP stream mode does not use the direct USB path.
 - **UI updates** — a **USB** label sits at the right of the header and shows the
   attached DAC model after a colon (for example `USB: SMSL USB AUDIO`), while

@@ -19,6 +19,12 @@ import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
 
+internal const val MIN_DIRECT_SAMPLE_RATE = 44_100
+
+/** Sub-44.1 kHz streams use Android's media stack instead of direct USB. */
+internal fun supportsDirectSampleRate(sampleRate: Int): Boolean =
+    sampleRate >= MIN_DIRECT_SAMPLE_RATE
+
 /**
  * Finds a supported USB Audio Class 2 DAC, obtains permission to open it, and
  * opens direct PCM sinks for playback. Permission is requested once per
@@ -125,7 +131,9 @@ class UsbAudioManager(context: Context) : DirectAudioOutput {
     override fun isAvailable(): Boolean = ready != null
 
     override fun open(sampleRate: Int, channels: Int, format: Int): DirectAudioSink? {
-        if (!UsbPcmConverter.supports(format, channels)) {
+        if (!supportsDirectSampleRate(sampleRate) ||
+            !UsbPcmConverter.supports(format, channels)
+        ) {
             return null
         }
         val manager = usbManager

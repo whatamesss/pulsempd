@@ -52,7 +52,7 @@ class AudioPlayer(
         },
     private val focus: PlaybackFocus = PlaybackFocus.global,
     private val directOutput: DirectAudioOutput? = null,
-    private val preferredDevice: AudioDeviceInfo? = null,
+    private val preferredDeviceProvider: () -> AudioDeviceInfo? = { null },
 ) {
     private var track: AudioTrack? = null
     private var directSink: DirectAudioSink? = null
@@ -377,6 +377,7 @@ class AudioPlayer(
                 AudioManager.AUDIO_SESSION_ID_GENERATE
             )
             track = t
+            val preferredDevice = preferredDeviceProvider()
             if (preferredDevice != null) {
                 try {
                     t.setPreferredDevice(preferredDevice)

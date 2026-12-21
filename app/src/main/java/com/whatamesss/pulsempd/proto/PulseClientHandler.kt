@@ -65,8 +65,8 @@ class PulseClientHandler(
     private val onFormat: (String) -> Unit = {},
     /** Direct output such as USB audio; null or unavailable falls back to AudioTrack. */
     private val directOutput: DirectAudioOutput? = null,
-    /** Preferred Android output for fallback AudioTrack, e.g. SPDIF on a TV. */
-    private val preferredOutputDevice: AudioDeviceInfo? = null,
+    /** Preferred Android output for fallback AudioTrack, e.g. a USB DAC or SPDIF. */
+    private val preferredOutputDeviceProvider: () -> AudioDeviceInfo? = { null },
 ) {
     private val input  = BufferedInputStream(socket.getInputStream())
     private val output = BufferedOutputStream(socket.getOutputStream())
@@ -306,7 +306,7 @@ class PulseClientHandler(
             channels,
             actualFormat,
             directOutput = directOutput,
-            preferredDevice = preferredOutputDevice,
+            preferredDeviceProvider = preferredOutputDeviceProvider,
         )
         player.setVolume(sinkGain())
         player.setMute(ServerAudioState.sinkMuted.get())

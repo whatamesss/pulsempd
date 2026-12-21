@@ -63,7 +63,7 @@ class AudioPlayerTest {
             paFormat = PASampleFormat.S16LE,
             minBufferSizeProvider = { _, _, _ -> 1024 },
             trackFactory = { _, _, _, _, _ -> track },
-            preferredDevice = device,
+            preferredDeviceProvider = { device },
         )
 
         player.start()

@@ -473,7 +473,9 @@ class PulseAudioService : LifecycleService() {
                             nativeOutputRate(),
                             onFormat = ::onPlaybackFormat,
                             directOutput = usbAudioManager,
-                            preferredOutputDevice = preferredFallbackDevice(this@PulseAudioService),
+                            preferredOutputDeviceProvider = {
+                                preferredFallbackDevice(this@PulseAudioService)
+                            },
                         )
                         withContext(Dispatchers.IO) { handler.run() }
                     } finally {
