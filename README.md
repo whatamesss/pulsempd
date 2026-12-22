@@ -168,6 +168,18 @@ Or connect for a single command:
 PULSE_SERVER=tcp:<ip>:<port> paplay /path/to/file.wav
 ```
 
+The helper script `scripts/pulsempd-tunnel.sh` connects the local PulseAudio
+server to a PulseMPD TCP sink and makes it the default output, then restores the
+previous default sink when disabled:
+
+```bash
+./scripts/pulsempd-tunnel.sh [HOST[:PORT]]
+./scripts/pulsempd-tunnel.sh --disable
+```
+
+It defaults to `hisense:4713`; set `PULSEMPD_SERVER` or pass `HOST[:PORT]` to use
+another address.
+
 ### MPD
 
 Set the combined **MPD server:output** field as `host[:port]:output`, for example
