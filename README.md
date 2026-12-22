@@ -178,7 +178,10 @@ previous default sink when disabled:
 ```
 
 It defaults to `hisense:4713`; set `PULSEMPD_SERVER` or pass `HOST[:PORT]` to use
-another address.
+another address. The tunnel buffer defaults to 1000 ms; override it with
+`PULSEMPD_LATENCY_MS` (for example `PULSEMPD_LATENCY_MS=1500
+./scripts/pulsempd-tunnel.sh`). On PipeWire, `PULSEMPD_RECONNECT_MS` sets the
+reconnect interval (default `1000`).
 
 ### MPD
 

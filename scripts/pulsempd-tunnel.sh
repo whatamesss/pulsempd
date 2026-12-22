@@ -16,6 +16,8 @@ set -euo pipefail
 DEFAULT_PORT=4713
 DEFAULT_SERVER="${PULSEMPD_SERVER:-hisense:$DEFAULT_PORT}"
 SINK_NAME="pulsempd_tunnel"
+LATENCY_MS="${PULSEMPD_LATENCY_MS:-1000}"
+RECONNECT_MS="${PULSEMPD_RECONNECT_MS:-1000}"
 STATE_DIR="${XDG_RUNTIME_DIR:-${TMPDIR:-/tmp}}"
 STATE_FILE="$STATE_DIR/pulsempd-tunnel.$UID.state"
 
@@ -30,6 +32,10 @@ Usage: ${0##*/} [HOST[:PORT]]
 Connects the local PulseAudio server to PulseMPD at HOST:PORT (default
 hisense:$DEFAULT_PORT) with module-tunnel-sink and makes it the default sink.
 --disable unloads the tunnel and restores the previous default sink.
+
+Environment:
+  PULSEMPD_LATENCY_MS    tunnel buffer in ms (default: $LATENCY_MS)
+  PULSEMPD_RECONNECT_MS  PipeWire reconnect interval in ms (default: $RECONNECT_MS)
 EOF
 }
 
@@ -174,6 +180,13 @@ enable_tunnel() {
         die "invalid server '$input' (use HOST or HOST:PORT)"
     fi
 
+    if [[ ! "$LATENCY_MS" =~ ^[0-9]+$ ]] || ((10#$LATENCY_MS < 1)); then
+        die "PULSEMPD_LATENCY_MS must be a positive integer"
+    fi
+    if [[ ! "$RECONNECT_MS" =~ ^[0-9]+$ ]] || ((10#$RECONNECT_MS < 0)); then
+        die "PULSEMPD_RECONNECT_MS must be a non-negative integer"
+    fi
+
     read_state
     local keep_previous="$PREVIOUS_SINK"
     local current_default
@@ -208,10 +221,14 @@ enable_tunnel() {
         done < <(pactl list short sinks 2>/dev/null || true)
     fi
 
+    local module_args="server=tcp:$target sink_name=$SINK_NAME latency_msec=$LATENCY_MS"
+    if pactl info 2>/dev/null | grep -qi 'pipewire'; then
+        module_args+=" reconnect_interval_ms=$RECONNECT_MS"
+    fi
+
     local module_id=""
     for _attempt in 1 2 3; do
-        module_id=$(pactl load-module module-tunnel-sink \
-            "server=tcp:$target sink_name=$SINK_NAME") ||
+        module_id=$(pactl load-module module-tunnel-sink "$module_args") ||
             die "could not load module-tunnel-sink for $target"
         if [[ ! "$module_id" =~ ^[0-9]+$ ]]; then
             die "unexpected response from pactl load-module: $module_id"
