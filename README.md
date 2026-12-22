@@ -98,7 +98,7 @@ The configured MPD Pulse output is left off. On screen the status card shows
 `HTTP STREAM STATUS` as `playing` plus the audio format (for example
 `playing 16:44.1k`), and the active stream URL under **REMOTE ADDRESS** while
 playing. When stopped in HTTP mode, the status reads `playback stopped` and the
-button reads **Play http stream**.
+button reads **Play HTTP stream**.
 
 The **Dark** switch uses a black background with grey text and controls, and remembers
 its choice. The **Start at boot** checkbox starts the server automatically after a full
@@ -138,7 +138,7 @@ the server must keep running.
    `mpd.home.arpa:8000`).
 4. For PulseAudio mode, set **Local port** if needed (default `4713`).
 5. Select **Start Pulse server** (or **Start Pulse server and enable MPD output** when
-   MPD is configured) or **Play http stream**.
+   MPD is configured) or **Play HTTP stream**.
 6. With a supported USB DAC attached in PulseAudio mode, approve the system USB
    permission prompt once. Playback uses the DAC directly while it is connected and
    falls back to Android audio automatically otherwise.

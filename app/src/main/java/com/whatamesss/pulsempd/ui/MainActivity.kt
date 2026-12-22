@@ -774,7 +774,7 @@ internal fun toggleButtonLabel(
     mpdConfigured: Boolean,
     backend: AudioBackend = AudioBackend.PULSEAUDIO,
 ): String = when (backend) {
-    AudioBackend.HTTP -> if (isServerActive) "Stop HTTP stream" else "Play http stream"
+    AudioBackend.HTTP -> if (isServerActive) "Stop HTTP stream" else "Play HTTP stream"
     AudioBackend.PULSEAUDIO -> when {
         isServerActive && mpdConfigured -> "Stop Pulse server and disable MPD output"
         isServerActive -> "Stop Pulse server"

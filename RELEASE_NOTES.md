@@ -40,7 +40,7 @@ Direct USB audio output.
   status reads `HTTP stream timed out`. While playing, `HTTP STREAM STATUS` reads
   `playing` plus the stream format (for example `playing 16:44.1k`) and the
   address section is titled **REMOTE ADDRESS**. When stopped, HTTP mode shows
-  `playback stopped` and the button reads **Play http stream**. If MPD stops
+  `playback stopped` and the button reads **Play HTTP stream**. If MPD stops
   during playback, the source is kept and the status reads `mpd stopped` in
   amber instead of reporting a configuration error. Plain LAN HTTP is enabled
   in the manifest.

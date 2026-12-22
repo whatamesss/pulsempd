@@ -120,7 +120,7 @@ class HttpBackendUiTest {
         assertEquals("HTTP STREAM STATUS", activity.view<TextView>(R.id.tvStatusLabel).text.toString())
         assertEquals("REMOTE ADDRESS", activity.view<TextView>(R.id.tvAddressLabel).text.toString())
         assertEquals("playback stopped", activity.view<TextView>(R.id.tvStatus).text.toString())
-        assertEquals("Play http stream", activity.view<Button>(R.id.btnToggle).text.toString())
+        assertEquals("Play HTTP stream", activity.view<Button>(R.id.btnToggle).text.toString())
 
         // Tapping the selected radio again must not leave both radios unchecked.
         http.performClick()
@@ -157,7 +157,7 @@ class HttpBackendUiTest {
         )
         assertNotEquals(ContextCompat.getColor(context, R.color.text_secondary), host.currentHintTextColor)
         assertTrue(host.isEnabled && host.isFocusable)
-        assertEquals("Play http stream", activity.view<Button>(R.id.btnToggle).text.toString())
+        assertEquals("Play HTTP stream", activity.view<Button>(R.id.btnToggle).text.toString())
 
         host.setText("mpd.home.arpa:8123")
         idleMain()
@@ -230,7 +230,7 @@ class HttpBackendUiTest {
             host.currentHintTextColor,
         )
         assertTrue(host.isEnabled && host.isFocusable && host.isFocusableInTouchMode)
-        assertEquals("Play http stream", activity.view<Button>(R.id.btnToggle).text.toString())
+        assertEquals("Play HTTP stream", activity.view<Button>(R.id.btnToggle).text.toString())
     }
 
     @Test
@@ -302,7 +302,7 @@ class HttpBackendUiTest {
         assertTrue(dark.isEnabled && dark.isFocusable)
         assertTrue(boot.isEnabled && boot.isFocusable)
         assertEquals("playback stopped", activity.view<TextView>(R.id.tvStatus).text.toString())
-        assertEquals("Play http stream", toggle.text.toString())
+        assertEquals("Play HTTP stream", toggle.text.toString())
     }
 
     @Test
