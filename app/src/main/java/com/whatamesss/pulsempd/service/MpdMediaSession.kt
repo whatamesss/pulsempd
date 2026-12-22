@@ -145,6 +145,7 @@ class MpdMediaSession(
     private var focusHeld = false
     private var focusSuppressed = false
     private var mdpPlaying = false
+    private var clientPlaying = false
     private var focusRetryJob: Job? = null
     private var outputFocusSuppressed = false
     private var resumeAfterFocusGain = false
@@ -168,11 +169,22 @@ class MpdMediaSession(
         startStatePolling()
     }
 
+    /**
+     * An external PulseAudio client can play even when MPD is stopped, so it
+     * needs its own claim on audio focus and local playback.
+     */
+    fun setClientPlaying(playing: Boolean) = onMain {
+        if (clientPlaying == playing) return@onMain
+        clientPlaying = playing
+        updateAudioFocus(currentPlaybackState)
+    }
+
     fun release() = onMain {
         stateJob?.cancel()
         stateJob = null
         stopFocusRetry()
         mdpPlaying = false
+        clientPlaying = false
         focusSuppressed = false
         val hadOutputSuppression =
             outputFocusSuppressed || resumeAfterFocusGain || awaitingFocusResume
@@ -286,7 +298,7 @@ class MpdMediaSession(
         cancelExpiredFocusResume(state)
         when {
             awaitingFocusResume -> ensureFocusForResume()
-            mdpPlaying -> updatePlayingFocus()
+            mdpPlaying || clientPlaying -> updatePlayingFocus()
             outputFocusSuppressed && resumeAfterFocusGain &&
                 state == PlaybackState.STATE_PAUSED -> updateSuppressedPauseFocus()
             else -> releaseFocus()
@@ -386,7 +398,7 @@ class MpdMediaSession(
         focusSuppressed = false
         stopFocusRetry()
         if (!outputFocusSuppressed) {
-            PlaybackFocus.global.setEnabled(mdpPlaying || awaitingFocusResume)
+            PlaybackFocus.global.setEnabled(mdpPlaying || awaitingFocusResume || clientPlaying)
             return
         }
         val resume = resumeAfterFocusGain
@@ -398,7 +410,7 @@ class MpdMediaSession(
         } else {
             0L
         }
-        PlaybackFocus.global.setEnabled(mdpPlaying || resume)
+        PlaybackFocus.global.setEnabled(mdpPlaying || resume || clientPlaying)
         onFocusRestored(resume)
     }
 
@@ -416,7 +428,7 @@ class MpdMediaSession(
                 abandonFocus()
                 suppressOutputForFocus(resume)
                 PlaybackFocus.global.setEnabled(false)
-                if (resume) scheduleFocusRetry()
+                if (resume || clientPlaying) scheduleFocusRetry()
             }
             AudioManager.AUDIOFOCUS_LOSS_TRANSIENT,
             AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> {
@@ -453,6 +465,7 @@ class MpdMediaSession(
 
     private fun wantsFocus(): Boolean =
         mdpPlaying ||
+            clientPlaying ||
             awaitingFocusResume ||
             (outputFocusSuppressed && resumeAfterFocusGain)
 

@@ -56,7 +56,9 @@ protocol version 16) in Kotlin and accepts connections using the standard
   the direct USB path ignores app volume and mute so the stream stays bit-perfect.
   USB permission is requested once per attachment while the PulseAudio server is
   active, and switching to HTTP leaves the USB path unused.
-- Only one connection is served at a time.
+- Only one connection is served at a time. A connected client plays even while MPD
+  is stopped; audio focus is requested for its stream and released when the stream
+  ends.
 - With the HTTP backend selected, a foreground service pauses/resumes a framework
   `MediaPlayer` reading MPD's HTTP stream instead of opening the PulseAudio socket.
 

@@ -360,6 +360,7 @@ class PulseAudioService : LifecycleService() {
 
     private fun startHttp() {
         usbAudioManager.setActive(false)
+        mediaSession.setClientPlaying(false)
         val source = HttpSourcePreferences.load(this)
         updateNotification("Connecting to ${source.display}…")
         // The HTTP backend consumes MPD's HTTP stream; the PulseAudio tunnel
@@ -476,6 +477,7 @@ class PulseAudioService : LifecycleService() {
                             preferredOutputDeviceProvider = {
                                 preferredFallbackDevice(this@PulseAudioService)
                             },
+                            onPlaybackActive = mediaSession::setClientPlaying,
                         )
                         withContext(Dispatchers.IO) { handler.run() }
                     } finally {
@@ -556,6 +558,7 @@ class PulseAudioService : LifecycleService() {
         runCatching { serverSocket?.close() }
         serverSocket = null
         activeClient.getAndSet(null)?.let { runCatching { it.close() } }
+        mediaSession.setClientPlaying(false)
 
         // Whenever the server stops listening, stop MPD as well so it never
         // keeps writing into a tunnel that is gone. A later start (including

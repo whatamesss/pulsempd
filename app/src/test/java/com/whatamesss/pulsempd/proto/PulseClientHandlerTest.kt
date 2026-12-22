@@ -9,8 +9,10 @@ import org.junit.Assert.assertEquals
 import com.whatamesss.pulsempd.audio.AudioBuffer
 import com.whatamesss.pulsempd.audio.DirectAudioOutput
 import com.whatamesss.pulsempd.audio.DirectAudioSink
+import com.whatamesss.pulsempd.audio.PlaybackFocus
 import com.whatamesss.pulsempd.audio.pcmBytesPerFrame
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -26,6 +28,11 @@ import kotlin.concurrent.thread
 @RunWith(RobolectricTestRunner::class)
 @Suppress("LargeClass")
 class PulseClientHandlerTest {
+
+    @Before
+    fun resetPlaybackFocus() {
+        PlaybackFocus.global.resetForTests()
+    }
 
     @Test
     fun authAndSetClientNameReplyWithExpectedFields() {
@@ -292,6 +299,50 @@ class PulseClientHandlerTest {
             assertEquals(PACommand.REPLY.toLong(), deleteReply.readU32())
             assertEquals(41L, deleteReply.readU32())
             assertTrue(h.awaitFormat("16:44.1k"))
+        }
+    }
+
+    @Test
+    fun playbackActiveTracksCreateCorkAndDelete() {
+        withHarness { h ->
+            h.authV16()
+            h.sendCommand(
+                command = PACommand.CREATE_PLAYBACK_STREAM,
+                tag = 45,
+                body = { writePlaybackCreateBodyV16(it, corked = false) }
+            )
+            assertReplyTag(h.readCommandFrame(), 45)
+            assertTrue(h.awaitPlaybackStates(listOf(true)))
+
+            h.sendCommand(
+                command = PACommand.CORK_PLAYBACK_STREAM,
+                tag = 46,
+                body = {
+                    it.writeU32(0)
+                    it.writeBoolean(true)
+                }
+            )
+            assertReplyTag(h.readCommandFrame(), 46)
+            assertTrue(h.awaitPlaybackStates(listOf(true, false)))
+
+            h.sendCommand(
+                command = PACommand.CORK_PLAYBACK_STREAM,
+                tag = 47,
+                body = {
+                    it.writeU32(0)
+                    it.writeBoolean(false)
+                }
+            )
+            assertReplyTag(h.readCommandFrame(), 47)
+            assertTrue(h.awaitPlaybackStates(listOf(true, false, true)))
+
+            h.sendCommand(
+                command = PACommand.DELETE_PLAYBACK_STREAM,
+                tag = 48,
+                body = { it.writeU32(0) }
+            )
+            assertReplyTag(h.readCommandFrame(), 48)
+            assertTrue(h.awaitPlaybackStates(listOf(true, false, true, false)))
         }
     }
 
@@ -832,6 +883,7 @@ class PulseClientHandlerTest {
         private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         private val statuses = mutableListOf<String>()
         private val formats = mutableListOf<String>()
+        private val playbackStates = mutableListOf<Boolean>()
         private val handler = PulseClientHandler(
             serverClient,
             { msg -> synchronized(statuses) { statuses.add(msg) } },
@@ -840,6 +892,9 @@ class PulseClientHandlerTest {
             sinkRate,
             onFormat = { summary -> synchronized(formats) { formats.add(summary) } },
             directOutput = directOutput,
+            onPlaybackActive = { active ->
+                synchronized(playbackStates) { playbackStates.add(active) }
+            },
         )
         private val runner = thread(start = true, name = "PulseClientHandlerTest") { handler.run() }
         private val input = BufferedInputStream(clientSocket.getInputStream())
@@ -892,6 +947,17 @@ class PulseClientHandlerTest {
                 Thread.sleep(10)
             }
             return hasStatusContaining(text)
+        }
+
+        fun awaitPlaybackStates(expected: List<Boolean>, timeoutMs: Long = 5_000): Boolean {
+            val deadline = System.currentTimeMillis() + timeoutMs
+            while (System.currentTimeMillis() < deadline) {
+                synchronized(playbackStates) {
+                    if (playbackStates == expected) return true
+                }
+                Thread.sleep(10)
+            }
+            synchronized(playbackStates) { return playbackStates == expected }
         }
 
         fun awaitFormat(text: String, timeoutMs: Long = 5_000): Boolean {

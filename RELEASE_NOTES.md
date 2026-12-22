@@ -18,6 +18,9 @@ Direct USB audio output.
   playback restores the kernel `snd-usb-audio` driver so Android audio can use the
   DAC again.
 - **HTTP backend unchanged** — the HTTP stream mode does not use the direct USB path.
+- **External PulseAudio clients** — a connected client can play even while MPD is
+  stopped; the server requests audio focus for the client stream instead of dropping
+  its audio until MPD plays.
 - **UI updates** — a **USB** label sits at the right of the header and shows the
   attached DAC model after a colon (for example `USB: SMSL USB AUDIO`), while
   **network audio on android** is centered. It is green while direct USB is

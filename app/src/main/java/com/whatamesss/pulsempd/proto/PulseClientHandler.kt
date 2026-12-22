@@ -67,6 +67,8 @@ class PulseClientHandler(
     private val directOutput: DirectAudioOutput? = null,
     /** Preferred Android output for fallback AudioTrack, e.g. a USB DAC or SPDIF. */
     private val preferredOutputDeviceProvider: () -> AudioDeviceInfo? = { null },
+    /** Called when an audible playback stream starts or stops. */
+    private val onPlaybackActive: (Boolean) -> Unit = {},
 ) {
     private val input  = BufferedInputStream(socket.getInputStream())
     private val output = BufferedOutputStream(socket.getOutputStream())
@@ -85,6 +87,7 @@ class PulseClientHandler(
     private val creditLock = Object()
     private var playbackCredit: PlaybackCredit? = null
     private var playbackCorked = false
+    private var playbackActive = false
 
     // Volume state is shared across all connections via ServerAudioState
     private var playbackRequestJob: Job? = null
@@ -313,6 +316,7 @@ class PulseClientHandler(
         audioPlayer = player
         player.startBuffered(scope, effectiveBufferMs)
         if (corked) player.pause()
+        setPlaybackActive(!corked)
 
         val credit = PlaybackCredit(actualTl, actualMin)
         val initialCredit = credit.outstanding
@@ -394,6 +398,7 @@ class PulseClientHandler(
         r.readU32()  // channel index
         val cork = r.readBoolean()
         playbackCorked = cork
+        if (audioPlayer != null) setPlaybackActive(!cork)
         if (cork) {
             audioPlayer?.pause()
         } else {
@@ -452,8 +457,15 @@ class PulseClientHandler(
         playbackRequestJob = null
         playbackChannelId = null
         synchronized(creditLock) { playbackCredit = null }
+        setPlaybackActive(false)
         audioPlayer?.stop()
         audioPlayer = null
+    }
+
+    private fun setPlaybackActive(active: Boolean) {
+        if (playbackActive == active) return
+        playbackActive = active
+        onPlaybackActive(active)
     }
 
     private fun handleDeletePlayback(r: TagStructReader, tag: Long) {

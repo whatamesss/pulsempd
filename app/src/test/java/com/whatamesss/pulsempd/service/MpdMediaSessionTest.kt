@@ -405,6 +405,86 @@ class MpdMediaSessionTest {
     }
 
     @Test
+    fun pulseClientRequestsFocusWhileMpdIsStopped() {
+        FakeMpdServer().use { mpd ->
+            val context = ApplicationProvider.getApplicationContext<Context>()
+            MpdPreferences.save(context, MpdPreferences.Config("127.0.0.1", mpd.port, "Android"))
+            val audioManager = context.getSystemService(AudioManager::class.java)
+            val shadowAudio = shadowOf(audioManager)
+            shadowAudio.setIsMusicActive(false)
+            mpd.playbackState = "stop"
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+            val session = MpdMediaSession(context, scope)
+            try {
+                session.activate()
+                idleMain()
+                assertNull(shadowAudio.lastAudioFocusRequest)
+                awaitCondition("Stopped MPD did not disable local playback") {
+                    !PlaybackFocus.global.isEnabled()
+                }
+
+                session.setClientPlaying(true)
+                awaitFocusRequest(shadowAudio)
+                idleMain()
+                assertTrue(PlaybackFocus.global.isEnabled())
+
+                // The periodic MPD poll must not abandon focus for the client.
+                advanceMain(5_500)
+                assertTrue(PlaybackFocus.global.isEnabled())
+
+                session.setClientPlaying(false)
+                idleMain()
+                assertFalse(PlaybackFocus.global.isEnabled())
+                assertNotNull(shadowAudio.lastAbandonedAudioFocusRequest)
+            } finally {
+                session.release()
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun pulseClientReacquiresFocusAfterOtherAppStops() {
+        FakeMpdServer().use { mpd ->
+            val context = ApplicationProvider.getApplicationContext<Context>()
+            MpdPreferences.save(context, MpdPreferences.Config("127.0.0.1", mpd.port, "Android"))
+            val audioManager = context.getSystemService(AudioManager::class.java)
+            val shadowAudio = shadowOf(audioManager)
+            shadowAudio.setIsMusicActive(false)
+            mpd.playbackState = "stop"
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+            val session = MpdMediaSession(context, scope)
+            try {
+                session.activate()
+                session.setClientPlaying(true)
+                val first = awaitFocusRequest(shadowAudio)
+                idleMain()
+                assertTrue(PlaybackFocus.global.isEnabled())
+
+                shadowAudio.setIsMusicActive(true)
+                first.listener.onAudioFocusChange(AudioManager.AUDIOFOCUS_LOSS)
+                idleMain()
+                assertFalse(PlaybackFocus.global.isEnabled())
+
+                advanceMain(1_000)
+                assertTrue(
+                    shadowAudio.lastAudioFocusRequest.audioFocusRequest ===
+                        first.audioFocusRequest
+                )
+
+                shadowAudio.setIsMusicActive(false)
+                val second = awaitNewFocusRequest(shadowAudio, first.audioFocusRequest)
+                idleMain()
+                assertTrue(second.audioFocusRequest !== first.audioFocusRequest)
+                assertTrue(PlaybackFocus.global.isEnabled())
+            } finally {
+                session.release()
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
     fun focusLossSuppressesOutputAndRestoresAfterMpdAutoPause() {
         FakeMpdServer().use { mpd ->
             val context = ApplicationProvider.getApplicationContext<Context>()
@@ -553,6 +633,17 @@ class MpdMediaSessionTest {
             idleMain()
             elapsed += step
         }
+    }
+
+    private fun awaitCondition(message: String, timeoutMs: Long = 5_000, condition: () -> Boolean) {
+        val deadline = System.currentTimeMillis() + timeoutMs
+        while (System.currentTimeMillis() < deadline) {
+            shadowOf(Looper.getMainLooper()).idleFor(100, TimeUnit.MILLISECONDS)
+            Thread.sleep(20)
+            idleMain()
+            if (condition()) return
+        }
+        throw AssertionError(message)
     }
 
     private fun isSessionActive(session: MpdMediaSession): Boolean {
