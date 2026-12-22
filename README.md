@@ -168,20 +168,8 @@ Or connect for a single command:
 PULSE_SERVER=tcp:<ip>:<port> paplay /path/to/file.wav
 ```
 
-The helper script `scripts/pulsempd-tunnel.sh` connects the local PulseAudio
-server to a PulseMPD TCP sink and makes it the default output, then restores the
-previous default sink when disabled:
-
-```bash
-./scripts/pulsempd-tunnel.sh [HOST[:PORT]]
-./scripts/pulsempd-tunnel.sh --disable
-```
-
-It defaults to `hisense:4713`; set `PULSEMPD_SERVER` or pass `HOST[:PORT]` to use
-another address. The tunnel buffer defaults to 1000 ms; override it with
-`PULSEMPD_LATENCY_MS` (for example `PULSEMPD_LATENCY_MS=1500
-./scripts/pulsempd-tunnel.sh`). On PipeWire, `PULSEMPD_RECONNECT_MS` sets the
-reconnect interval (default `1000`).
+For a scripted setup that also manages the default sink, see
+[`scripts/README.md`](scripts/README.md).
 
 ### MPD
 
