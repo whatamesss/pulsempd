@@ -36,7 +36,8 @@ Direct USB audio output.
   defaults to `mpd:8000`, and is greyed while PulseAudio is selected. FLAC is
   decoded natively on Android 8+; other formats use platform codecs. If the
   source cannot be reached before playback starts, the field clears and shows
-  `set host:port` in amber. While playing, `HTTP STREAM STATUS` reads
+  `set host:port` in amber. If MPD is not playing and sends no stream data, the
+  status reads `HTTP stream timed out`. While playing, `HTTP STREAM STATUS` reads
   `playing` plus the stream format (for example `playing 16:44.1k`) and the
   address section is titled **REMOTE ADDRESS**. When stopped, HTTP mode shows
   `playback stopped` and the button reads **Play http stream**. If MPD stops

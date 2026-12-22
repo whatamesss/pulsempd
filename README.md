@@ -85,7 +85,9 @@ single-label host is first tried as written and only retried as `host.home.arpa`
 the bare name does not resolve; a resolved host that refuses the connection is not
 retried under `home.arpa`. If the default or entered source cannot be reached before
 playback starts, the field clears and shows `set host:port` in amber/yellow until you
-enter a new source. If MPD stops while the stream is playing, the configured source is
+enter a new source. If MPD accepts the connection but does not send stream data (for
+example, MPD is running but not playing), the status reads `HTTP stream timed out`. If
+MPD stops while the stream is playing, the configured source is
 kept and the status reads `mpd stopped` in amber/yellow. Plain LAN HTTP is allowed via
 the manifest's cleartext setting.
 

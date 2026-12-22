@@ -6,6 +6,15 @@ import android.util.Log
 
 private const val TAG = "HttpStreamPlayer"
 
+/** MediaPlayer's hidden MEDIA_ERROR_SYSTEM extra, reported when no data arrives. */
+private const val MEDIA_ERROR_SYSTEM = Int.MIN_VALUE
+
+internal fun mediaPlayerErrorMessage(what: Int, extra: Int): String = when {
+    extra == MEDIA_ERROR_SYSTEM || extra == MediaPlayer.MEDIA_ERROR_TIMED_OUT ->
+        "HTTP stream timed out"
+    else -> "HTTP player error $what/$extra"
+}
+
 /**
  * Player interface kept small so service lifecycle tests can supply a fake
  * without touching Android's real HTTP stack.
@@ -58,7 +67,7 @@ class MediaHttpStreamPlayer : HttpStreamPlayer {
         }
         mp.setOnErrorListener { failed, what, extra ->
             if (player === failed) {
-                onError("HTTP player error $what/$extra")
+                onError(mediaPlayerErrorMessage(what, extra))
             }
             true
         }
