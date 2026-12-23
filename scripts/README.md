@@ -10,11 +10,13 @@ previous default so `--disable` can restore it.
 
 ```bash
 ./scripts/pulsempd-tunnel.sh [HOST[:PORT]]
+./scripts/pulsempd-tunnel.sh --nodefault [HOST[:PORT]]
 ./scripts/pulsempd-tunnel.sh --disable
 ```
 
 It defaults to `hisense:4713`. Override the target with `HOST[:PORT]` or
-`PULSEMPD_SERVER`.
+`PULSEMPD_SERVER`. `--nodefault` creates the sink without changing the current
+default sink.
 
 The tunnel buffer defaults to 1000 ms and reconnects every 1000 ms on PipeWire:
 

@@ -26,11 +26,12 @@ die()  { printf 'error: %s\n' "$*" >&2; exit 1; }
 
 usage() {
     cat <<EOF
-Usage: ${0##*/} [HOST[:PORT]]
+Usage: ${0##*/} [--nodefault] [HOST[:PORT]]
        ${0##*/} --disable
 
 Connects the local PulseAudio server to PulseMPD at HOST:PORT (default
 hisense:$DEFAULT_PORT) with module-tunnel-sink and makes it the default sink.
+--nodefault creates the tunnel sink without changing the default sink.
 --disable unloads the tunnel and restores the previous default sink.
 
 Environment:
@@ -168,6 +169,7 @@ enable_tunnel() {
     require_pactl
 
     local input="$1"
+    local nodefault="${2:-false}"
     input="${input#tcp:}"
     local target
 
@@ -250,34 +252,56 @@ enable_tunnel() {
     fi
     write_state "$module_id" "$keep_previous" "$target"
 
-    pactl set-default-sink "$SINK_NAME" >/dev/null
-    info "Connected PulseMPD at $target; default sink is now $SINK_NAME"
-    if [[ -n "$keep_previous" ]]; then
-        info "Previous default sink: $keep_previous"
+    if [[ "$nodefault" == "true" ]]; then
+        info "Connected PulseMPD at $target; default sink left unchanged"
+    else
+        pactl set-default-sink "$SINK_NAME" >/dev/null
+        info "Connected PulseMPD at $target; default sink is now $SINK_NAME"
+        if [[ -n "$keep_previous" ]]; then
+            info "Previous default sink: $keep_previous"
+        fi
     fi
 }
 
-case "${1:-}" in
-    --disable|-d)
-        if (($# != 1)); then
+DISABLE=false
+NODEFAULT=false
+SERVER=""
+
+while (($# > 0)); do
+    case "$1" in
+        --disable|-d)
+            DISABLE=true
+            ;;
+        --nodefault)
+            NODEFAULT=true
+            ;;
+        --help|-h)
+            usage
+            exit 0
+            ;;
+        -*)
+            printf 'error: unknown option: %s\n' "$1" >&2
             usage >&2
             exit 1
-        fi
-        disable_tunnel
-        ;;
-    --help|-h)
-        usage
-        ;;
-    -*)
-        printf 'error: unknown option: %s\n' "$1" >&2
+            ;;
+        *)
+            if [[ -n "$SERVER" ]]; then
+                printf 'error: unexpected argument: %s\n' "$1" >&2
+                usage >&2
+                exit 1
+            fi
+            SERVER="$1"
+            ;;
+    esac
+    shift
+done
+
+if [[ "$DISABLE" == "true" ]]; then
+    if [[ "$NODEFAULT" == "true" || -n "$SERVER" ]]; then
         usage >&2
         exit 1
-        ;;
-    *)
-        if (($# > 1)); then
-            usage >&2
-            exit 1
-        fi
-        enable_tunnel "${1:-$DEFAULT_SERVER}"
-        ;;
-esac
+    fi
+    disable_tunnel
+else
+    enable_tunnel "${SERVER:-$DEFAULT_SERVER}" "$NODEFAULT"
+fi
