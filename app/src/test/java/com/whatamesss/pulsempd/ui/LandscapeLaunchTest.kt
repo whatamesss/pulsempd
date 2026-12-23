@@ -8,6 +8,9 @@ import android.widget.TextView
 import androidx.test.core.app.ApplicationProvider
 import com.whatamesss.pulsempd.R
 import com.whatamesss.pulsempd.mpd.MpdPreferences
+import io.mockk.every
+import io.mockk.mockk
+import io.mockk.verify
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -62,6 +65,21 @@ class LandscapeLaunchTest {
         shadowOf(Looper.getMainLooper()).idle()
 
         assertEquals(maxScroll(scrollView), scrollView.scrollY)
+    }
+
+    @Test
+    fun launchFocusRequestsTouchModeFocusForStartStop() {
+        val activity = launchActivity()
+        val nowPlaying = activity.findViewById<View>(R.id.layoutNowPlaying)
+        val scrollView = nowPlaying.parent.parent as ScrollView
+        val target = mockk<View>(relaxed = true)
+        every { target.requestFocusFromTouch() } returns true
+
+        alignLaunchScroll(scrollView, target, landscape = true, requestFocus = true)
+        shadowOf(Looper.getMainLooper()).idle()
+
+        verify { target.requestFocusFromTouch() }
+        verify(exactly = 0) { target.requestFocus() }
     }
 
     @Test

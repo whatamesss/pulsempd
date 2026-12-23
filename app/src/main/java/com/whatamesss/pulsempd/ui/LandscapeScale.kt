@@ -7,7 +7,7 @@ import kotlin.math.roundToInt
 
 /** Reference landscape viewport (Hisense TV overridden to 1920x1080 at 320dpi). */
 private const val REFERENCE_WIDTH_DP = 960f
-private const val REFERENCE_HEIGHT_DP = 540f
+internal const val REFERENCE_HEIGHT_DP = 540f
 private const val REFERENCE_DENSITY_DPI = 160f
 
 /**

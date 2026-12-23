@@ -40,7 +40,9 @@ fun alignLaunchScroll(
 
     scrollView.doOnLayout {
         scrollView.post {
-            if (requestFocus) focusTarget.requestFocus()
+            // Touch-mode devices otherwise auto-focus the first EditText
+            // (Local port) and open the keyboard instead of selecting Start.
+            if (requestFocus) focusTarget.requestFocusFromTouch()
             applyScroll()
             // Reassert after the focus pass has finished settling.
             scrollView.post { applyScroll() }

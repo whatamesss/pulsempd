@@ -104,6 +104,11 @@ class MainActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         binding = ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
+        expandLandscapeControlsIfNeeded(
+            binding,
+            resources.configuration,
+            resources.displayMetrics,
+        )
         backend = BackendPreferences.load(this)
         // Arm remote key handling for this app session, even with the server
         // stopped. It stays armed while backgrounded and is released on exit

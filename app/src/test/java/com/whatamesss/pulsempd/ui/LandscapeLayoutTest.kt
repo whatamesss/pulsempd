@@ -38,19 +38,21 @@ class LandscapeLayoutTest {
         assertTrue(transport.width > settings.width * 0.6f)
 
         // The controls stretch between Now Playing and the bottom-pinned toggle,
-        // letting the transport buttons grow into the extra key2 height.
+        // letting the transport buttons grow into the extra key2 height. The
+        // Start/Stop button also grows to a comfortable full-width touch target.
         assertEquals(nowPlaying.bottom, controls.top - dp(activity, 12))
         assertEquals(toggle.top, controls.bottom + dp(activity, 12))
         assertEquals(root.height - padding, toggle.bottom)
-        assertTrue(controls.height > dp(activity, 300))
+        assertTrue(controls.height > dp(activity, 280))
         assertTrue(play.height > dp(activity, 160))
         assertTrue(prev.height > dp(activity, 100))
         assertTrue(play.width >= transport.width)
+        assertEquals(dp(activity, 84), toggle.height)
     }
 
     @Test
     @Config(qualifiers = "w960dp-h540dp-land-mdpi")
-    fun referenceLandscapeStillFitsWithoutVerticalOverflow() {
+    fun referenceLandscapeKeepsCompactButtonsWithBottomPinnedStartStop() {
         val activity = launchActivity()
 
         val root = activity.findViewById<View>(R.id.tvTitle).parent as View
@@ -59,9 +61,12 @@ class LandscapeLayoutTest {
         val toggle = activity.findViewById<View>(R.id.btnToggle)
         val padding = activity.resources.getDimensionPixelSize(R.dimen.activity_padding_vertical)
 
-        assertTrue(transport.width >= root.width * 0.35f)
+        // TV layout keeps the original 240dp transport column and compact
+        // Start/Stop height, but pins Start/Stop to the bottom edge.
+        assertEquals(dp(activity, 240), transport.width)
+        assertEquals(dp(activity, 52), toggle.height)
         assertEquals(root.height - padding, toggle.bottom)
-        assertEquals(toggle.top, controls.bottom + dp(activity, 12))
+        assertTrue(toggle.top > controls.bottom)
         assertTrue(controls.height >= dp(activity, 220))
     }
 
