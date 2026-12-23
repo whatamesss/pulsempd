@@ -13,7 +13,7 @@ internal fun updateUsbIndicator(
     service: PulseAudioService?,
 ) {
     val green = service?.isUsbIndicatorGreen() == true
-    binding.tvUsb.text = service?.usbIndicatorLabel() ?: "USB"
+    binding.tvUsb.text = service?.usbIndicatorLabel() ?: "USB:"
     binding.tvUsb.setTextColor(
         ContextCompat.getColor(
             context,

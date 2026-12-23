@@ -45,7 +45,7 @@
         android:id="@+id/tvUsb"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:text="USB"
+        android:text="USB:"
         android:textSize="12sp"
         android:textStyle="bold"
         android:letterSpacing="0.12"

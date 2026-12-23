@@ -46,7 +46,7 @@ class UsbIndicatorUiTest {
 
         assertEquals("PulseMPD", title.text.toString())
         assertEquals(primary, title.currentTextColor)
-        assertEquals("USB", usb.text.toString())
+        assertEquals("USB:", usb.text.toString())
         assertEquals(grey, usb.currentTextColor)
 
         val service = mockk<PulseAudioService>(relaxed = true)
