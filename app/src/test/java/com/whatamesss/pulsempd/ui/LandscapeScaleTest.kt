@@ -29,6 +29,15 @@ class LandscapeScaleTest {
     }
 
     @Test
+    fun highResolutionLandscapeScreenScalesToDisplaySize() {
+        val override = landscapeScaleOverride(
+            config(Configuration.ORIENTATION_LANDSCAPE),
+            metrics(3840, 2160, 240),
+        )
+        assertEquals(640, override?.densityDpi)
+    }
+
+    @Test
     fun referenceLandscapeScreenKeepsItsDensity() {
         assertNull(
             landscapeScaleOverride(
@@ -39,13 +48,21 @@ class LandscapeScaleTest {
     }
 
     @Test
-    fun smallerLandscapeScreenKeepsItsDensity() {
-        assertNull(
-            landscapeScaleOverride(
-                config(Configuration.ORIENTATION_LANDSCAPE),
-                metrics(1080, 1620, 460), // key2 landscape: below the reference
-            )
+    fun smallerLandscapeScreenScalesDownToReferenceProportions() {
+        val override = landscapeScaleOverride(
+            config(Configuration.ORIENTATION_LANDSCAPE),
+            metrics(1620, 1080, 460), // key2 landscape: 563x376dp -> 960x640dp
         )
+        assertEquals(270, override?.densityDpi)
+    }
+
+    @Test
+    fun ultrawideLandscapeFitsHeightAndKeepsExtraWidth() {
+        val override = landscapeScaleOverride(
+            config(Configuration.ORIENTATION_LANDSCAPE),
+            metrics(2560, 1080, 240),
+        )
+        assertEquals(320, override?.densityDpi)
     }
 
     @Test
