@@ -5,7 +5,7 @@
     <dimen name="activity_padding_vertical">16dp</dimen>
 
     <!-- Transport row sizing, shared by portrait and landscape. -->
-    <dimen name="transport_primary_height">64dp</dimen>
+    <dimen name="transport_primary_height">84dp</dimen>
     <dimen name="transport_row_height">56dp</dimen>
     <dimen name="server_button_min_height">52dp</dimen>
 

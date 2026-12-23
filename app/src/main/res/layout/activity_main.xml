@@ -209,7 +209,7 @@
                 android:paddingTop="0dp"
                 android:paddingBottom="0dp"
                 android:includeFontPadding="false"
-                android:textSize="20sp"
+                android:textSize="24sp"
                 android:nextFocusDown="@id/btnNext"
                 style="@style/Widget.PulseMPD.AluminumButton" />
 
