@@ -2,7 +2,9 @@ package com.whatamesss.pulsempd.ui
 
 import android.content.Context
 import android.os.Looper
+import android.util.TypedValue
 import android.view.View
+import android.widget.TextView
 import androidx.test.core.app.ApplicationProvider
 import com.whatamesss.pulsempd.R
 import com.whatamesss.pulsempd.mpd.MpdPreferences
@@ -48,6 +50,10 @@ class LandscapeLayoutTest {
         assertTrue(prev.height > dp(activity, 100))
         assertTrue(play.width >= transport.width)
         assertEquals(dp(activity, 84), toggle.height)
+        assertEquals(sp(activity, 32f), textSize(activity, R.id.btnPlayback), 0.5f)
+        assertEquals(sp(activity, 28f), textSize(activity, R.id.btnPrev), 0.5f)
+        assertEquals(sp(activity, 28f), textSize(activity, R.id.btnNext), 0.5f)
+        assertEquals(sp(activity, 24f), textSize(activity, R.id.btnToggle), 0.5f)
     }
 
     @Test
@@ -68,10 +74,22 @@ class LandscapeLayoutTest {
         assertEquals(root.height - padding, toggle.bottom)
         assertTrue(toggle.top > controls.bottom)
         assertTrue(controls.height >= dp(activity, 220))
+        assertEquals(sp(activity, 24f), textSize(activity, R.id.btnPlayback), 0.5f)
+        assertEquals(sp(activity, 18f), textSize(activity, R.id.btnToggle), 0.5f)
     }
+
+    private fun textSize(activity: MainActivity, id: Int): Float =
+        activity.findViewById<TextView>(id).textSize
 
     private fun dp(activity: MainActivity, value: Int): Int =
         (value * activity.resources.displayMetrics.density).toInt()
+
+    private fun sp(activity: MainActivity, value: Float): Float =
+        TypedValue.applyDimension(
+            TypedValue.COMPLEX_UNIT_SP,
+            value,
+            activity.resources.displayMetrics,
+        )
 
     private fun launchActivity(): MainActivity {
         val context = ApplicationProvider.getApplicationContext<Context>()

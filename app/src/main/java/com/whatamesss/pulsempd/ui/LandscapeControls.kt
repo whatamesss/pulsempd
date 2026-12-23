@@ -2,6 +2,7 @@ package com.whatamesss.pulsempd.ui
 
 import android.content.res.Configuration
 import android.util.DisplayMetrics
+import android.util.TypedValue
 import androidx.constraintlayout.widget.ConstraintLayout
 import com.whatamesss.pulsempd.R
 import com.whatamesss.pulsempd.databinding.ActivityMainBinding
@@ -48,4 +49,10 @@ internal fun expandLandscapeControlsIfNeeded(
     val toggleLp = binding.btnToggle.layoutParams as ConstraintLayout.LayoutParams
     toggleLp.height = binding.root.resources.getDimensionPixelSize(R.dimen.transport_primary_height)
     binding.btnToggle.layoutParams = toggleLp
+
+    // Larger labels stay legible on the small screen that gets the expanded controls.
+    binding.btnPlayback.setTextSize(TypedValue.COMPLEX_UNIT_SP, 32f)
+    binding.btnPrev.setTextSize(TypedValue.COMPLEX_UNIT_SP, 28f)
+    binding.btnNext.setTextSize(TypedValue.COMPLEX_UNIT_SP, 28f)
+    binding.btnToggle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 24f)
 }
