@@ -5,7 +5,11 @@ import android.view.View
 import android.widget.ScrollView
 import androidx.core.view.doOnLayout
 
-/** Places initial focus and resets the page to the top for a fresh launch or rotation. */
+/**
+ * Places initial focus and aligns the page to the edge for the current layout:
+ * landscape opens scrolled to the bottom, portrait to the top. On larger
+ * screens the page fits the viewport; on smaller ones it aligns as requested.
+ */
 fun restoreLaunchFocus(
     root: ScrollView,
     focusTarget: View,
@@ -13,34 +17,24 @@ fun restoreLaunchFocus(
     savedInstanceState: Bundle?,
 ) {
     if (savedInstanceState == null) focusTarget.requestFocus()
-    if (landscape) {
-        alignLandscapeLaunch(root, focusTarget, requestFocus = savedInstanceState == null)
-    } else if (savedInstanceState != null) {
-        alignPortraitAfterRotation(root)
-    }
+    alignLaunchScroll(root, focusTarget, landscape, requestFocus = savedInstanceState == null)
 }
 
-/**
- * Keep a landscape launch at the top of the page. Initial focus stays on
- * Start/Stop; reset any scroll the focus request may have caused so a short
- * page never opens scrolled with blank space below it.
- */
-fun alignLandscapeLaunch(
+/** Scrolls landscape to the bottom and portrait to the top once laid out. */
+fun alignLaunchScroll(
     scrollView: ScrollView,
     focusTarget: View,
+    landscape: Boolean,
     requestFocus: Boolean = true,
 ) {
     scrollView.doOnLayout {
         scrollView.post {
             if (requestFocus) focusTarget.requestFocus()
-            scrollView.scrollTo(0, 0)
+            val contentHeight = scrollView.getChildAt(0)?.height ?: 0
+            val viewportHeight =
+                scrollView.height - scrollView.paddingTop - scrollView.paddingBottom
+            val bottomScroll = (contentHeight - viewportHeight).coerceAtLeast(0)
+            scrollView.scrollTo(0, if (landscape) bottomScroll else 0)
         }
-    }
-}
-
-/** After a rotation into portrait, return the page to the top once laid out. */
-fun alignPortraitAfterRotation(scrollView: ScrollView) {
-    scrollView.doOnLayout {
-        scrollView.post { scrollView.scrollTo(0, 0) }
     }
 }

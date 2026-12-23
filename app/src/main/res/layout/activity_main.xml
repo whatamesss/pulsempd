@@ -523,19 +523,6 @@
 
     </LinearLayout>
 
-    <!-- MPD hook note -->
-    <TextView
-        android:id="@+id/tvMpdHelp"
-        android:layout_width="0dp"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="6dp"
-        android:text="PulseAudio uses MPD's Pulse output; HTTP plays MPD's HTTP stream. Start/Stop enables or disables the configured MPD output in PulseAudio mode."
-        android:textSize="13sp"
-        android:textColor="@color/text_secondary"
-        app:layout_constraintTop_toBottomOf="@id/layoutControls"
-        app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintEnd_toEndOf="parent" />
-
 </androidx.constraintlayout.widget.ConstraintLayout>
 
 </ScrollView>
