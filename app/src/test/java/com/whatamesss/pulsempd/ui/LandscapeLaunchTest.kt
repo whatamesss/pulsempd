@@ -50,6 +50,21 @@ class LandscapeLaunchTest {
     }
 
     @Test
+    @Config(qualifiers = "w640dp-h360dp-land")
+    fun landscapeStaysAtBottomWhenNowPlayingRowAppearsLater() {
+        val activity = launchActivity()
+        val nowPlaying = activity.findViewById<View>(R.id.layoutNowPlaying)
+        val scrollView = nowPlaying.parent.parent as ScrollView
+
+        nowPlaying.visibility = View.GONE
+        shadowOf(Looper.getMainLooper()).idle()
+        nowPlaying.visibility = View.VISIBLE
+        shadowOf(Looper.getMainLooper()).idle()
+
+        assertEquals(maxScroll(scrollView), scrollView.scrollY)
+    }
+
+    @Test
     @Config(qualifiers = "w320dp-h480dp-port")
     fun smallPortraitOpensScrolledAllTheWayUp() {
         val activity = launchActivity()

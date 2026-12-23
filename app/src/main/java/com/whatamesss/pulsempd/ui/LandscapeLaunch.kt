@@ -16,25 +16,41 @@ fun restoreLaunchFocus(
     landscape: Boolean,
     savedInstanceState: Bundle?,
 ) {
-    if (savedInstanceState == null) focusTarget.requestFocus()
     alignLaunchScroll(root, focusTarget, landscape, requestFocus = savedInstanceState == null)
 }
 
-/** Scrolls landscape to the bottom and portrait to the top once laid out. */
+/**
+ * Scrolls landscape to the bottom and portrait to the top once laid out, then
+ * reapplies the edge after focus or late content changes (such as the Now
+ * Playing row appearing) so neither can leave the launch anchored elsewhere.
+ */
 fun alignLaunchScroll(
     scrollView: ScrollView,
     focusTarget: View,
     landscape: Boolean,
     requestFocus: Boolean = true,
 ) {
+    fun applyScroll() {
+        val contentHeight = scrollView.getChildAt(0)?.height ?: 0
+        val viewportHeight =
+            scrollView.height - scrollView.paddingTop - scrollView.paddingBottom
+        val bottomScroll = (contentHeight - viewportHeight).coerceAtLeast(0)
+        scrollView.scrollTo(0, if (landscape) bottomScroll else 0)
+    }
+
     scrollView.doOnLayout {
         scrollView.post {
             if (requestFocus) focusTarget.requestFocus()
-            val contentHeight = scrollView.getChildAt(0)?.height ?: 0
-            val viewportHeight =
-                scrollView.height - scrollView.paddingTop - scrollView.paddingBottom
-            val bottomScroll = (contentHeight - viewportHeight).coerceAtLeast(0)
-            scrollView.scrollTo(0, if (landscape) bottomScroll else 0)
+            applyScroll()
+            // Reassert after the focus pass has finished settling.
+            scrollView.post { applyScroll() }
+        }
+    }
+
+    scrollView.getChildAt(0)?.addOnLayoutChangeListener {
+        _, _, top, _, bottom, _, oldTop, _, oldBottom ->
+        if (bottom - top != oldBottom - oldTop) {
+            scrollView.post { applyScroll() }
         }
     }
 }
