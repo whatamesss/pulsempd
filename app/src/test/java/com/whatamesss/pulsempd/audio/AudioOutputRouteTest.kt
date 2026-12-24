@@ -48,12 +48,20 @@ class AudioOutputRouteTest {
     }
 
     @Test
-    fun returnsNullWhenNoPreferredOutputExists() {
+    fun fallsBackToBuiltInSpeakerWithoutUsbOrSpdif() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val manager = context.getSystemService(AudioManager::class.java)
-        shadowOf(manager).setOutputDevices(
-            listOf(device(AudioDeviceInfo.TYPE_BUILTIN_SPEAKER))
-        )
+        val speaker = device(AudioDeviceInfo.TYPE_BUILTIN_SPEAKER)
+        shadowOf(manager).setOutputDevices(listOf(speaker))
+
+        assertEquals(speaker, preferredFallbackDevice(context))
+    }
+
+    @Test
+    fun returnsNullWhenNoOutputDeviceIsAvailable() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val manager = context.getSystemService(AudioManager::class.java)
+        shadowOf(manager).setOutputDevices(emptyList())
 
         assertNull(preferredFallbackDevice(context))
     }

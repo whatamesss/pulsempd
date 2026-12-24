@@ -27,6 +27,7 @@ import com.whatamesss.pulsempd.mpd.HttpSource
 import com.whatamesss.pulsempd.mpd.HttpSourcePreferences
 import com.whatamesss.pulsempd.mpd.HttpSourceProbe
 import com.whatamesss.pulsempd.mpd.MpdOutputController
+import com.whatamesss.pulsempd.mpd.MpdOutputPreferences
 import com.whatamesss.pulsempd.mpd.MpdPlayback
 import com.whatamesss.pulsempd.mpd.MpdPreferences
 import com.whatamesss.pulsempd.proto.PAConst
@@ -37,7 +38,6 @@ import com.whatamesss.pulsempd.ui.MainActivity
 import kotlinx.coroutines.*
 import java.net.ServerSocket
 import java.net.Socket
-import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.AtomicReference
 
@@ -48,13 +48,6 @@ private const val DEFAULT_PORT    = PAConst.DEFAULT_PORT
 private const val MIN_OUTPUT_RATE     = 8_000
 private const val MAX_OUTPUT_RATE     = 192_000
 private const val FALLBACK_OUTPUT_RATE = 48_000
-
-/**
- * Give an already-configured external client (such as a host tunnel
- * reconnecting after a process kill) a moment to claim the single client slot
- * before automatically enabling MPD output.
- */
-internal const val MPD_ENABLE_CLIENT_GRACE_MS = 2_000L
 
 sealed class ServerState {
     object Idle      : ServerState()
@@ -109,7 +102,6 @@ class PulseAudioService : LifecycleService() {
     // The native protocol multiplexes all streams for a client over one socket.
     // Allow a single client at a time so two devices cannot fight over playback.
     private val activeClient = AtomicReference<Socket?>(null)
-    private val clientSeenSinceStart = AtomicBoolean(false)
     private val focusResumeToken = AtomicLong(0L)
     @Volatile
     private var focusResumeJob: Job? = null
@@ -324,7 +316,6 @@ class PulseAudioService : LifecycleService() {
 
     private fun startPulseAudio() {
         usbAudioManager.setActive(true)
-        clientSeenSinceStart.set(false)
         serverJob = lifecycleScope.launch(Dispatchers.IO) {
             try {
                 val ss = ServerSocket(activePort)
@@ -332,21 +323,19 @@ class PulseAudioService : LifecycleService() {
                 val ip = getLocalIpAddress()
                 state = ServerState.Running(activePort, ip)
                 updateNotification("Listening on $ip:$activePort")
-                // Do not let the MPD output race an external client that is
-                // reconnecting after a process kill. If no client claims the
-                // single slot during the grace period, enable MPD (and keep
-                // retrying if the MPD host is temporarily unreachable).
-                val mpdEnableJob = launch {
-                    delay(MPD_ENABLE_CLIENT_GRACE_MS)
-                    if (!clientSeenSinceStart.get()) {
-                        mpdOutput.enable()
-                    }
+                // With MPD output switched off (or the MPD field cleared/
+                // `null`), explicitly disconnect any output MPD may still
+                // have enabled so another PulseAudio client can connect.
+                // Otherwise keep the normal MPD enable/retry behavior.
+                val mpdConfigured =
+                    MpdPreferences.load(this@PulseAudioService).isConfigured &&
+                        MpdOutputPreferences.isEnabled(this@PulseAudioService)
+                if (!mpdConfigured) {
+                    mpdOutput.disableKnownOutput()
+                } else {
+                    mpdOutput.enable()
                 }
-                try {
-                    acceptClients(ss)
-                } finally {
-                    mpdEnableJob.cancel()
-                }
+                acceptClients(ss)
 
                 // The accept loop only ends by itself when the socket failed
                 // while the service still wanted to run. That means the server
@@ -481,7 +470,6 @@ class PulseAudioService : LifecycleService() {
                 runCatching { client.close() }
             } else {
                 client.tcpNoDelay = true
-                clientSeenSinceStart.set(true)
 
                 // Run the handler in a child scope so stopping the server
                 // cancels it and closes the socket.
@@ -537,6 +525,24 @@ class PulseAudioService : LifecycleService() {
      */
     fun sendRemoteCommand(command: MpdPlayback.Command) {
         mediaSession.dispatch(command)
+    }
+
+    /**
+     * Applies the MPD output switch immediately. Turning it off disconnects
+     * any output MPD still has enabled; turning it on enables the configured
+     * output only when this PulseAudio server is already listening.
+     */
+    fun setMpdOutputEnabled(enabled: Boolean) {
+        if (!enabled) {
+            mpdOutput.disableKnownOutput()
+            return
+        }
+        if (activeBackend != AudioBackend.PULSEAUDIO) return
+        val listening = state is ServerState.Running ||
+            state is ServerState.ClientConnected
+        if (listening && MpdPreferences.load(this).isConfigured) {
+            mpdOutput.enable()
+        }
     }
 
     /**

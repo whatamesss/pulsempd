@@ -445,6 +445,20 @@
                     android:nextFocusUp="@id/etMpd"
                     android:nextFocusDown="@id/btnToggle"
                     android:nextFocusLeft="@id/swDarkMode"
+                    android:nextFocusRight="@id/cbMpdOutput" />
+
+                <com.google.android.material.checkbox.MaterialCheckBox
+                    android:id="@+id/cbMpdOutput"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:minWidth="0dp"
+                    android:minHeight="44dp"
+                    android:text="MPD output"
+                    android:textSize="13sp"
+                    android:textColor="@color/text_primary"
+                    android:nextFocusUp="@id/etMpd"
+                    android:nextFocusDown="@id/btnToggle"
+                    android:nextFocusLeft="@id/cbStartAtBoot"
                     android:nextFocusRight="@id/etBuffer" />
 
                 <TextView
@@ -478,7 +492,7 @@
                     android:importantForAutofill="no"
                     android:nextFocusUp="@id/etMpd"
                     android:nextFocusDown="@id/btnToggle"
-                    android:nextFocusLeft="@id/cbStartAtBoot" />
+                    android:nextFocusLeft="@id/cbMpdOutput" />
 
             </LinearLayout>
 

@@ -28,7 +28,9 @@ Compared with upstream:
   the stream is below 44.1 kHz.
 - **One client at a time** — extra PulseAudio connections are refused.
 - **MPD control** — starting/stopping the server enables/disables a configured MPD
-  output, and the main screen shows what MPD is playing.
+  output, the **MPD output** checkbox can turn that automatic enable off so other
+  clients can claim the single PulseAudio slot, and the main screen shows what MPD is
+  playing.
 - **Remote and touch controls** — the TV remote's transport buttons and the on-screen
   Play/Stop, Prev, and Next buttons control MPD even while the server is stopped.
 - **Release-only builds** — the debug variant is disabled; versioned APKs are published
@@ -49,9 +51,10 @@ protocol version 16) in Kotlin and accepts connections using the standard
   USB DAC when one is attached. The **USB** label at the right of the header (with the title
   and subtitle sharing the row in landscape) appends the attached DAC model (for
   example `USB: SMSL USB AUDIO`). It is green while direct USB is connected or
-  playing, and grey while Android audio plays. When the Android fallback is used,
-  it prefers a connected USB DAC, then SPDIF output when available, over the
-  internal speaker.
+  playing, and grey while Android audio plays. The Android fallback routes to a
+  connected USB DAC first, then SPDIF output when available, and finally the TV's
+  built-in speaker. Stopping playback or exiting closes any open direct USB sink
+  immediately so the kernel `snd-usb-audio` driver is restored for Android audio.
 - Volume and mute commands update the Android `AudioTrack` fallback in real time;
   the direct USB path ignores app volume and mute so the stream stays bit-perfect.
   USB permission is requested once per attachment while the PulseAudio server is
@@ -68,8 +71,8 @@ protocol version 16) in Kotlin and accepts connections using the standard
 
 The **Buffer (ms)** field sets the PulseAudio queue size (default 2000 ms). Raise
 it if playback hiccups; lower it to reduce latency. The queue drops the oldest audio if
-it fills. It sits on the right of the compact row after the **Dark** switch and
-**Start at boot** box.
+it fills. It sits on the right of the compact row after the **Dark** switch,
+**Start at boot** box, and **MPD output** checkbox.
 The **Local port** field sits on the **PulseAudio** radio line, and the HTTP host sits
 beside the **HTTP** radio. Settings, including the backend radios, HTTP host, Local
 port, MPD server:output, buffer, and toggles, are editable with touch or the remote D-pad while the selected
@@ -109,7 +112,11 @@ button reads **Play HTTP stream**.
 The **Dark** switch uses a black background with grey text and controls, and remembers
 its choice. The **Start at boot** checkbox starts the server automatically after a full
 reboot; some TV firmware blocks auto-start for sideloaded apps, in which case enable
-PulseMPD in the TV's auto-start/startup manager as well.
+PulseMPD in the TV's auto-start/startup manager as well. **MPD output** is checked by
+default and keeps the normal automatic MPD output enable behavior; unchecked, it leaves
+the MPD server/output settings and transport controls alone but makes every startup send
+`disableoutput` to the saved MPD host (including the last known host after the MPD
+field is cleared or set to `null`) so another PulseAudio client can connect.
 
 ## Background behavior
 
@@ -123,13 +130,13 @@ installs without a saved choice default to PulseAudio.
 Pressing **Back** with the server running leaves the server in the background. With the
 server stopped, **Back** exits the app and removes its task.
 
-If MPD is configured in PulseAudio mode, its output is enabled once the server is
-listening, retrying for up to five minutes after boot. After the server starts it waits
-briefly before enabling MPD; if a PulseAudio client reconnects during that window (for
-example a host tunnel reconnecting after Android killed and respawned the app), MPD is
-left off so the external client keeps the single client slot. The output is disabled
-whenever the server stops (including error, service destruction, shutdown, or a
-force-stop recovered on the next start/update), so MPD never keeps writing to a dead
+If MPD is configured in PulseAudio mode and **MPD output** is checked, its output is
+enabled immediately once the server is listening, retrying for up to five minutes after
+boot. With **MPD output** unchecked, or with the MPD field cleared/`null`, startup sends
+`disableoutput` to the saved MPD host so any output MPD still has enabled is
+disconnected and another PulseAudio client can claim the single client slot. The output
+is disabled whenever the server stops (including error, service destruction, shutdown,
+or a force-stop recovered on the next start/update), so MPD never keeps writing to a dead
 tunnel. In HTTP mode PulseMPD consumes the stream instead of enabling that Pulse output.
 
 On Android TV, also allow PulseMPD under **Settings → Apps → Special app access →
@@ -147,7 +154,7 @@ the server must keep running.
    `mpd.home.arpa:8000`).
 4. For PulseAudio mode, set **Local port** if needed (default `4713`).
 5. Select **Start Pulse server** (or **Start Pulse server and enable MPD output** when
-   MPD is configured) or **Play HTTP stream**.
+   MPD is configured and **MPD output** is checked) or **Play HTTP stream**.
 6. With a supported USB DAC attached in PulseAudio mode, approve the system USB
    permission prompt once. Playback uses the DAC directly while it is connected and
    falls back to Android audio automatically otherwise.

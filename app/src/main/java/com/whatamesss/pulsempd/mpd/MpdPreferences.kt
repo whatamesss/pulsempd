@@ -7,6 +7,9 @@ private const val KEY_HOST   = "mpd_host"
 private const val KEY_PORT   = "mpd_port"
 private const val KEY_OUTPUT = "mpd_output"
 private const val KEY_DEFAULTS_APPLIED = "mpd_defaults_applied"
+private const val KEY_LAST_HOST = "mpd_last_host"
+private const val KEY_LAST_PORT = "mpd_last_port"
+private const val KEY_LAST_OUTPUT = "mpd_last_output"
 
 object MpdPreferences {
 
@@ -36,12 +39,49 @@ object MpdPreferences {
     }
 
     fun save(context: Context, config: Config) {
-        prefs(context)
+        val previous = load(context)
+        val editor = prefs(context)
             .edit()
             .putString(KEY_HOST, config.host.trim())
             .putInt(KEY_PORT, config.port)
             .putString(KEY_OUTPUT, config.outputName.trim())
-            .apply()
+        // Keep the last real endpoint even after the user clears the field or
+        // enters "null", so startup can still disconnect any output MPD may
+        // still have enabled. Capture the previous saved value too, covering
+        // configs saved before the remembered endpoint existed.
+        val remembered = when {
+            config.isConfigured -> config
+            previous.isConfigured -> previous
+            else -> null
+        }
+        if (remembered != null) {
+            editor
+                .putString(KEY_LAST_HOST, remembered.host.trim())
+                .putInt(KEY_LAST_PORT, remembered.port)
+                .putString(KEY_LAST_OUTPUT, remembered.outputName.trim())
+        }
+        editor.apply()
+    }
+
+    /** Last configured MPD endpoint/output, retained across clearing the field. */
+    fun lastConfigured(context: Context): Config? {
+        val prefs = prefs(context)
+        val host = prefs.getString(KEY_LAST_HOST, "").orEmpty().trim()
+        val outputName = prefs.getString(KEY_LAST_OUTPUT, "").orEmpty().trim()
+        val port = prefs.getInt(KEY_LAST_PORT, DEFAULT_PORT)
+        return if (host.isNotBlank() && outputName.isNotBlank()) {
+            Config(host, port, outputName).takeIf { it.isConfigured }
+        } else {
+            // A `null:<output>` value saved before this endpoint history existed
+            // still names the output on the default MPD host.
+            val current = load(context)
+            if (current.isDisabledHost && current.outputName.isNotBlank()) {
+                Config(DEFAULT_HOST, current.port, current.outputName)
+                    .takeIf { it.isConfigured }
+            } else {
+                null
+            }
+        }
     }
 
     /**

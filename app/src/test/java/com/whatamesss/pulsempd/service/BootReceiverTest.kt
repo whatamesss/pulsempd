@@ -68,8 +68,9 @@ class BootReceiverTest {
     fun disablesStaleMpdOutputWhenNotStartingAtBoot() {
         StartupPreferences.setEnabled(app, false)
         FakeMpdServer().use { mpd ->
-            MpdPreferences.save(app, MpdPreferences.Config("127.0.0.1", mpd.port, "Android"))
-            MpdOutputState.markEnabled(app)
+            val config = MpdPreferences.Config("127.0.0.1", mpd.port, "Android")
+            MpdPreferences.save(app, config)
+            MpdOutputState.markEnabled(app, config)
 
             BootReceiver().onReceive(app, Intent(Intent.ACTION_BOOT_COMPLETED))
 

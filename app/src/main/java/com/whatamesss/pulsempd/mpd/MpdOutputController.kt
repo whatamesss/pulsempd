@@ -54,6 +54,7 @@ class MpdOutputController(
 
     @Synchronized
     fun enable(onEnabled: (() -> Unit)? = null) {
+        if (!MpdOutputPreferences.isEnabled(context)) return
         active = true
         retryJob?.cancel()
         retryJob = null
@@ -70,8 +71,32 @@ class MpdOutputController(
         retryJob?.cancel()
         retryJob = null
         if (!wasActive && disableJob == null) return
-        val config = MpdPreferences.load(context)
-        if (!config.isConfigured) return
+        val config = currentOrLastEnabledConfig()
+        if (config == null) return
+        scheduleDisableLocked(config)
+    }
+
+    /**
+     * Explicitly sends disableoutput to the configured MPD output, or to the
+     * last known endpoint when MPD integration is disabled/cleared.
+     *
+     * Used when the server starts with the **MPD output** switch off or the
+     * MPD field cleared/`null`, so any output MPD still has enabled is
+     * disconnected even if our local stale flag was not set.
+     */
+    @Synchronized
+    fun disableKnownOutput() {
+        active = false
+        focusSuppressed = false
+        retryJob?.cancel()
+        retryJob = null
+        val config = currentOrLastEnabledConfig()
+        if (config == null) {
+            MpdOutputState.markDisabled(context)
+            return
+        }
+        active = false
+        focusSuppressed = false
         scheduleDisableLocked(config)
     }
 
@@ -87,8 +112,8 @@ class MpdOutputController(
         focusSuppressed = true
         retryJob?.cancel()
         retryJob = null
-        val config = MpdPreferences.load(context)
-        if (!config.isConfigured) return
+        val config = currentOrLastEnabledConfig()
+        if (config == null) return
         scheduleDisableLocked(config)
     }
 
@@ -99,7 +124,7 @@ class MpdOutputController(
     @Synchronized
     fun restoreAfterFocus(onEnabled: (() -> Unit)? = null) {
         focusSuppressed = false
-        if (!active) return
+        if (!active || !MpdOutputPreferences.isEnabled(context)) return
         scheduleEnableLocked(onEnabled)
     }
 
@@ -114,8 +139,8 @@ class MpdOutputController(
     @Synchronized
     fun disableStaleOutput() {
         if (!MpdOutputState.mayBeEnabled(context)) return
-        val config = MpdPreferences.load(context)
-        if (!config.isConfigured) {
+        val config = currentOrLastEnabledConfig()
+        if (config == null) {
             MpdOutputState.markDisabled(context)
             return
         }
@@ -140,8 +165,8 @@ class MpdOutputController(
     @Synchronized
     fun disableStaleBlocking(timeoutMs: Long = SHUTDOWN_TIMEOUT_MS) {
         if (!MpdOutputState.mayBeEnabled(context)) return
-        val config = MpdPreferences.load(context)
-        if (!config.isConfigured) {
+        val config = currentOrLastEnabledConfig()
+        if (config == null) {
             MpdOutputState.markDisabled(context)
             return
         }
@@ -172,8 +197,7 @@ class MpdOutputController(
         retryJob?.cancel()
         retryJob = null
         if (!wasActive && disableJob == null) return
-        val config = MpdPreferences.load(context)
-        if (!config.isConfigured) return
+        val config = currentOrLastEnabledConfig() ?: return
 
         val previous = disableJob
         val latch = CountDownLatch(1)
@@ -217,6 +241,9 @@ class MpdOutputController(
         var running = true
 
         while (isActive && canEnable && running) {
+            if (!MpdOutputPreferences.isEnabled(context)) {
+                break
+            }
             val config = MpdPreferences.load(context)
             if (!config.isConfigured) {
                 running = waitForConfig(deadline)
@@ -280,8 +307,20 @@ class MpdOutputController(
         if (enabled && !canEnable) return@withLock Result.success(Unit)
         MpdClient.setOutputEnabled(config, enabled).onSuccess {
             // Persisted so a later process can clean up after a hard kill.
-            if (enabled) MpdOutputState.markEnabled(context) else MpdOutputState.markDisabled(context)
+            if (enabled) MpdOutputState.markEnabled(context, config) else MpdOutputState.markDisabled(context)
         }
+    }
+
+    /**
+     * Current MPD config when enabled, otherwise the endpoint remembered when
+     * the output was last enabled, so clearing the field or setting `null`
+     * can still disable a stale output left behind by a dead process.
+     */
+    private fun currentOrLastEnabledConfig(): MpdPreferences.Config? {
+        val current = MpdPreferences.load(context)
+        if (current.isConfigured) return current
+        return MpdOutputState.lastEnabledConfig(context)
+            ?: MpdPreferences.lastConfigured(context)
     }
 
     private companion object {

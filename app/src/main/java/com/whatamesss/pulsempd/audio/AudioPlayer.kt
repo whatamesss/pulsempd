@@ -751,7 +751,7 @@ class AudioPlayer(
             }
         }
         releaseDirectSink(failedSink)
-        return if (writeAllowed(generation)) {
+        return if (writeAllowed(generation) && directOutput?.isAvailable() == true) {
             ensureTrackReady()
             result.sourceOffset
         } else {

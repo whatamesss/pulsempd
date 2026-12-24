@@ -31,6 +31,7 @@ import org.robolectric.annotation.Config
 import com.whatamesss.pulsempd.R
 import com.whatamesss.pulsempd.mpd.FakeMpdServer
 import com.whatamesss.pulsempd.mpd.HttpSourceProbe
+import com.whatamesss.pulsempd.mpd.MpdOutputPreferences
 import com.whatamesss.pulsempd.mpd.MpdPreferences
 import java.util.concurrent.TimeUnit
 import com.whatamesss.pulsempd.service.AccessibilitySession
@@ -41,6 +42,7 @@ import com.whatamesss.pulsempd.service.RemoteKeyDispatcher
 import com.whatamesss.pulsempd.service.ServerState
 
 @RunWith(RobolectricTestRunner::class)
+@Suppress("LargeClass")
 class MainActivityTest {
 
     @After
@@ -261,6 +263,39 @@ class MainActivityTest {
     }
 
     @Test
+    fun mpdOutputSwitchLoadsAndPersistsWithoutChangingMpdConfig() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val config = MpdPreferences.Config("127.0.0.1", 6600, "Android")
+        MpdPreferences.save(context, config)
+        MpdPreferences.markDefaultsApplied(context)
+        MpdOutputPreferences.setEnabled(context, true)
+
+        val activity = Robolectric.buildActivity(MainActivity::class.java).setup().get()
+        val checkBox = activity.view<CompoundButton>(R.id.cbMpdOutput)
+        assertTrue(checkBox.isChecked)
+
+        checkBox.isChecked = false
+        idleMain()
+
+        assertFalse(MpdOutputPreferences.isEnabled(context))
+        assertEquals(config, MpdPreferences.load(context))
+        assertEquals("127.0.0.1:Android", activity.view<EditText>(R.id.etMpd).text.toString())
+        assertEquals(
+            "Start Pulse server",
+            activity.view<Button>(R.id.btnToggle).text.toString()
+        )
+
+        checkBox.isChecked = true
+        idleMain()
+        assertTrue(MpdOutputPreferences.isEnabled(context))
+        assertEquals(config, MpdPreferences.load(context))
+        assertEquals(
+            "Start Pulse server and enable MPD output",
+            activity.view<Button>(R.id.btnToggle).text.toString()
+        )
+    }
+
+    @Test
     fun touchTransportButtonsSendMpdCommandsWhileServerIsStopped() {
         FakeMpdServer().use { mpd ->
             val context = ApplicationProvider.getApplicationContext<Context>()
@@ -303,6 +338,7 @@ class MainActivityTest {
         val buffer = activity.view<View>(R.id.etBuffer)
         val darkMode = activity.view<View>(R.id.swDarkMode)
         val startAtBoot = activity.view<View>(R.id.cbStartAtBoot)
+        val mpdOutput = activity.view<View>(R.id.cbMpdOutput)
 
         assertTrue(pulseAudio.isEnabled && pulseAudio.isFocusable)
         assertTrue(http.isEnabled && http.isFocusable)
@@ -313,24 +349,30 @@ class MainActivityTest {
         assertTrue(buffer.isEnabled && buffer.isFocusable)
         assertTrue(darkMode.isEnabled)
         assertTrue(startAtBoot.isEnabled)
+        assertTrue(mpdOutput.isEnabled)
         assertTrue(darkMode.isFocusable)
         assertTrue(startAtBoot.isFocusable)
+        assertTrue(mpdOutput.isFocusable)
         assertEquals(R.id.rbHttp, pulseAudio.nextFocusDownId)
         assertEquals(R.id.etPort, pulseAudio.nextFocusRightId)
         assertEquals(R.id.etPort, http.nextFocusDownId)
         assertEquals(R.id.etMpd, httpHost.nextFocusDownId)
         assertEquals(R.id.etMpd, port.nextFocusDownId)
         assertEquals(R.id.etBuffer, mpd.nextFocusDownId)
-        assertEquals(R.id.cbStartAtBoot, buffer.nextFocusLeftId)
+        assertEquals(R.id.cbMpdOutput, buffer.nextFocusLeftId)
         assertEquals(View.NO_ID, buffer.nextFocusRightId)
         assertEquals(R.id.etMpd, darkMode.nextFocusUpId)
         assertEquals(R.id.etMpd, startAtBoot.nextFocusUpId)
+        assertEquals(R.id.etMpd, mpdOutput.nextFocusUpId)
         assertEquals(View.NO_ID, darkMode.nextFocusLeftId)
         assertEquals(R.id.cbStartAtBoot, darkMode.nextFocusRightId)
         assertEquals(R.id.swDarkMode, startAtBoot.nextFocusLeftId)
-        assertEquals(R.id.etBuffer, startAtBoot.nextFocusRightId)
+        assertEquals(R.id.cbMpdOutput, startAtBoot.nextFocusRightId)
+        assertEquals(R.id.cbStartAtBoot, mpdOutput.nextFocusLeftId)
+        assertEquals(R.id.etBuffer, mpdOutput.nextFocusRightId)
         assertEquals(R.id.btnToggle, darkMode.nextFocusDownId)
         assertEquals(R.id.btnToggle, startAtBoot.nextFocusDownId)
+        assertEquals(R.id.btnToggle, mpdOutput.nextFocusDownId)
         assertEquals(R.id.btnNext, toggle.nextFocusUpId)
         assertEquals(R.id.btnToggle, next.nextFocusDownId)
     }
@@ -341,13 +383,16 @@ class MainActivityTest {
         val activity = Robolectric.buildActivity(MainActivity::class.java).setup().get()
         val darkMode = activity.view<View>(R.id.swDarkMode)
         val startAtBoot = activity.view<View>(R.id.cbStartAtBoot)
+        val mpdOutput = activity.view<View>(R.id.cbMpdOutput)
 
         assertTrue(darkMode.isEnabled)
         assertTrue(startAtBoot.isEnabled)
+        assertTrue(mpdOutput.isEnabled)
         assertTrue(darkMode.isFocusable)
         assertTrue(startAtBoot.isFocusable)
+        assertTrue(mpdOutput.isFocusable)
         val buffer = activity.view<View>(R.id.etBuffer)
-        assertEquals(R.id.cbStartAtBoot, buffer.nextFocusLeftId)
+        assertEquals(R.id.cbMpdOutput, buffer.nextFocusLeftId)
         assertEquals(View.NO_ID, buffer.nextFocusRightId)
         assertEquals(R.id.btnToggle, buffer.nextFocusDownId)
 
@@ -355,11 +400,13 @@ class MainActivityTest {
         idleMain()
         assertFalse(darkMode.isEnabled)
         assertFalse(startAtBoot.isEnabled)
+        assertTrue(mpdOutput.isEnabled)
 
         invokeOnStateChanged(activity, ServerState.Idle)
         idleMain()
         assertTrue(darkMode.isEnabled)
         assertTrue(startAtBoot.isEnabled)
+        assertTrue(mpdOutput.isEnabled)
     }
 
     @Test

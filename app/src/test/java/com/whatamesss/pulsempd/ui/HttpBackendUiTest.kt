@@ -450,11 +450,13 @@ class HttpBackendUiTest {
         assertEquals(LinearLayout.HORIZONTAL, toggles.orientation)
         assertTrue(toggles.getChildAt(0) === activity.view<View>(R.id.swDarkMode))
         assertTrue(toggles.getChildAt(1) === activity.view<View>(R.id.cbStartAtBoot))
+        assertTrue(toggles.getChildAt(2) === activity.view<View>(R.id.cbMpdOutput))
         assertEquals(LinearLayout.HORIZONTAL, bufferRow.orientation)
         assertEquals("Buffer (ms)", (bufferRow.getChildAt(0) as TextView).text.toString())
         assertTrue(bufferRow.getChildAt(1) === activity.view<View>(R.id.etBuffer))
         assertEquals("Dark", activity.view<TextView>(R.id.swDarkMode).text.toString())
         assertEquals("Start at boot", activity.view<TextView>(R.id.cbStartAtBoot).text.toString())
+        assertEquals("MPD output", activity.view<TextView>(R.id.cbMpdOutput).text.toString())
     }
 
     @Test
@@ -465,8 +467,9 @@ class HttpBackendUiTest {
 
         assertTrue(row.getChildAt(0) === activity.view<View>(R.id.swDarkMode))
         assertTrue(row.getChildAt(1) === activity.view<View>(R.id.cbStartAtBoot))
-        assertEquals("Buffer (ms)", (row.getChildAt(2) as TextView).text.toString())
-        assertTrue(row.getChildAt(3) === activity.view<View>(R.id.etBuffer))
+        assertTrue(row.getChildAt(2) === activity.view<View>(R.id.cbMpdOutput))
+        assertEquals("Buffer (ms)", (row.getChildAt(3) as TextView).text.toString())
+        assertTrue(row.getChildAt(4) === activity.view<View>(R.id.etBuffer))
         assertEquals(
             activity.view<TextView>(R.id.tvPortLabel).textSize,
             activity.view<TextView>(R.id.tvBufferLabel).textSize,

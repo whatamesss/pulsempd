@@ -33,6 +33,7 @@ import com.whatamesss.pulsempd.mpd.HttpSource
 import com.whatamesss.pulsempd.mpd.HttpSourcePreferences
 import com.whatamesss.pulsempd.mpd.HttpSourceProbe
 import com.whatamesss.pulsempd.mpd.MpdPlayback
+import com.whatamesss.pulsempd.mpd.MpdOutputPreferences
 import com.whatamesss.pulsempd.mpd.MpdPreferences
 import com.whatamesss.pulsempd.proto.PAConst
 import com.whatamesss.pulsempd.service.AccessibilitySession
@@ -49,7 +50,7 @@ private const val REMOTE_PRESS_FLASH_MS = 140L
 private const val HTTP_FIELD_HINT = "host:port"
 private const val HTTP_FAILURE_HINT = "set host:port"
 
-@Suppress("TooManyFunctions")
+@Suppress("TooManyFunctions", "LargeClass")
 class MainActivity : AppCompatActivity() {
 
     private lateinit var binding: ActivityMainBinding
@@ -234,6 +235,13 @@ class MainActivity : AppCompatActivity() {
         binding.cbStartAtBoot.isChecked = StartupPreferences.isEnabled(this)
         binding.cbStartAtBoot.setOnCheckedChangeListener { _, enabled ->
             StartupPreferences.setEnabled(this, enabled)
+        }
+
+        binding.cbMpdOutput.isChecked = MpdOutputPreferences.isEnabled(this)
+        binding.cbMpdOutput.setOnCheckedChangeListener { _, enabled ->
+            MpdOutputPreferences.setEnabled(this, enabled)
+            service?.setMpdOutputEnabled(enabled)
+            renderToggleLabel()
         }
     }
 
@@ -747,7 +755,8 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun currentMpdConfigured(): Boolean =
-        MpdPreferences.configFrom(binding.etMpd.text?.toString().orEmpty()).isConfigured
+        MpdOutputPreferences.isEnabled(this) &&
+            MpdPreferences.configFrom(binding.etMpd.text?.toString().orEmpty()).isConfigured
 
     private fun renderToggleLabel() {
         binding.btnToggle.text = toggleButtonLabel(

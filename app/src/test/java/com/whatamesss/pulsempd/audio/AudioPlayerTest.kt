@@ -415,6 +415,30 @@ class AudioPlayerTest {
     }
 
     @Test
+    fun directFailureAfterOutputDeactivatesDropsChunkInsteadOfStartingTrack() {
+        val sink = RecordingSink(failWrites = true)
+        val direct = FakeDirectOutput(available = true, version = 1L) { sink }
+        val created = AtomicInteger(0)
+        val player = AudioPlayer(
+            44_100, 2, PASampleFormat.S16LE,
+            minBufferSizeProvider = { _, _, _ -> 1024 },
+            trackFactory = { _, _, _, _, _ ->
+                created.incrementAndGet()
+                mockk(relaxed = true)
+            },
+            directOutput = direct,
+        )
+
+        player.start()
+        direct.available = false
+        player.write(byteArrayOf(1, 0, 2, 0))
+
+        assertEquals(0, created.get())
+        assertTrue(sink.closed)
+        player.stop()
+    }
+
+    @Test
     fun hotplugDetachAndAttachSwitchesBetweenUsbAndTrack() {
         val firstSink = RecordingSink()
         val secondSink = RecordingSink()

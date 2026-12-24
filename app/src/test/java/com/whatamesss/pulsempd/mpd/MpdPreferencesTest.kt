@@ -25,6 +25,43 @@ class MpdPreferencesTest {
     }
 
     @Test
+    fun remembersLastConfiguredEndpointWhenFieldIsClearedOrSetToNull() {
+        val config = MpdPreferences.Config("mpd.local", 6601, "hisense")
+        MpdPreferences.save(context, config)
+
+        MpdPreferences.save(context, MpdPreferences.Config("", MpdPreferences.DEFAULT_PORT, ""))
+        assertEquals(config, MpdPreferences.lastConfigured(context))
+
+        MpdPreferences.save(
+            context,
+            MpdPreferences.Config("null", MpdPreferences.DEFAULT_PORT, "hisense")
+        )
+        assertEquals(config, MpdPreferences.lastConfigured(context))
+    }
+
+    @Test
+    fun legacyNullConfigStillTargetsDefaultHostWithSavedOutputName() {
+        // Simulates a `null:hisense` value saved before the last configured
+        // endpoint was persisted. The default MPD host with the retained output
+        // name can still be told to disable its output.
+        context.getSharedPreferences("pulsempd_prefs", Context.MODE_PRIVATE)
+            .edit()
+            .clear()
+            .putString("mpd_host", "null")
+            .putString("mpd_output", "hisense")
+            .commit()
+
+        assertEquals(
+            MpdPreferences.Config(
+                MpdPreferences.DEFAULT_HOST,
+                MpdPreferences.DEFAULT_PORT,
+                "hisense"
+            ),
+            MpdPreferences.lastConfigured(context)
+        )
+    }
+
+    @Test
     fun blankConfigIsNotConfigured() {
         MpdPreferences.save(context, MpdPreferences.Config("", 6600, ""))
 

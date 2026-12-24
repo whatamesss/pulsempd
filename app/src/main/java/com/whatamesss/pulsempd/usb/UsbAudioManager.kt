@@ -15,6 +15,7 @@ import androidx.core.content.ContextCompat
 import com.whatamesss.pulsempd.audio.DirectAudioOutput
 import com.whatamesss.pulsempd.audio.DirectAudioSink
 import com.whatamesss.pulsempd.audio.pcmBytesPerFrame
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
@@ -43,6 +44,7 @@ class UsbAudioManager(context: Context) : DirectAudioOutput {
     }
     private val versionCounter = AtomicLong(0)
     private val activeSinkCount = AtomicInteger(0)
+    private val activeSinks = ConcurrentHashMap.newKeySet<UsbAudioSink>()
     private val permissionAction = "${appContext.packageName}.USB_AUDIO_PERMISSION"
 
     @Volatile
@@ -114,6 +116,7 @@ class UsbAudioManager(context: Context) : DirectAudioOutput {
         }
         requestedDeviceName = null
         clearReady()
+        closeActiveSinks()
         executor.shutdownNow()
     }
 
@@ -125,6 +128,19 @@ class UsbAudioManager(context: Context) : DirectAudioOutput {
         } else {
             requestedDeviceName = null
             clearReady()
+            closeActiveSinks()
+        }
+    }
+
+    /**
+     * Closes any direct sinks left open by a stopping stream so the native
+     * layer releases the USB interfaces and reattaches `snd-usb-audio` before
+     * Android audio is expected to use the DAC again.
+     */
+    private fun closeActiveSinks() {
+        activeSinks.toList().forEach { sink ->
+            runCatching { sink.close() }
+                .onFailure { Log.w(TAG, "Could not close USB audio sink", it) }
         }
     }
 
@@ -172,6 +188,7 @@ class UsbAudioManager(context: Context) : DirectAudioOutput {
             runCatching { connection.close() }
         }
         if (sink != null) {
+            activeSinks.add(sink)
             activeSinkCount.incrementAndGet()
             stateListener?.invoke()
             Log.i(TAG, "Direct USB audio opened at $sampleRate Hz")
@@ -442,6 +459,7 @@ class UsbAudioManager(context: Context) : DirectAudioOutput {
                 }
             }
             runCatching { connection.close() }
+            activeSinks.remove(this)
             activeSinkCount.decrementAndGet()
             stateListener?.invoke()
         }

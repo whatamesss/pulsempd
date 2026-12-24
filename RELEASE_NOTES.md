@@ -13,14 +13,18 @@ Direct USB audio output.
   granted, and playback falls back to the existing `AudioTrack` path when the DAC is
   absent, disconnected, cannot handle the stream, or the stream is mono. Sub-44.1 kHz
   streams (such as 24 kHz and 32 kHz) use Android's media stack instead of direct
-  USB, routed to the connected USB DAC when one is attached. When no USB DAC is
-  attached, the Android fallback prefers SPDIF over the internal speaker. Stopping
-  playback restores the kernel `snd-usb-audio` driver so Android audio can use the
-  DAC again.
+  USB, routed to the connected USB DAC when one is attached. The Android fallback
+  prefers a connected USB DAC, then SPDIF, then the internal speaker. Stopping
+  playback or exiting closes direct USB sinks immediately so the kernel
+  `snd-usb-audio` driver is restored for Android audio.
 - **HTTP backend unchanged** — the HTTP stream mode does not use the direct USB path.
 - **External PulseAudio clients** — a connected client can play even while MPD is
   stopped; the server requests audio focus for the client stream instead of dropping
   its audio until MPD plays.
+- **MPD output checkbox** — sits after **Start at boot**. Checked keeps the normal
+  automatic MPD output enable; unchecked, startup sends `disableoutput` to the saved
+  MPD host (including the last known host after clearing the field or entering
+  `null`) so another PulseAudio client can connect.
 - **UI updates** — a **USB** label sits at the right of the header and shows the
   attached DAC model after a colon (for example `USB: SMSL USB AUDIO`), while
   **network audio on android** is centered. It is green while direct USB is

@@ -81,6 +81,42 @@ class MpdOutputControllerTest {
     }
 
     @Test
+    fun disableKnownOutputStillReachesLastEndpointAfterConfigCleared() {
+        FakeMpdServer().use { mpd ->
+            saveConfig(mpd)
+            val controller = MpdOutputController(context)
+            controller.enable()
+            mpd.awaitCommand("enableoutput 1")
+
+            MpdPreferences.save(
+                context,
+                MpdPreferences.Config("null", MpdPreferences.DEFAULT_PORT, "Android")
+            )
+            MpdOutputController(context).disableKnownOutput()
+
+            mpd.awaitCommand("disableoutput 1")
+        }
+    }
+
+    @Test
+    fun disableStaleOutputStillReachesLastEndpointAfterConfigCleared() {
+        FakeMpdServer().use { mpd ->
+            saveConfig(mpd)
+            val controller = MpdOutputController(context)
+            controller.enable()
+            mpd.awaitCommand("enableoutput 1")
+
+            MpdPreferences.save(
+                context,
+                MpdPreferences.Config("", MpdPreferences.DEFAULT_PORT, "")
+            )
+            MpdOutputController(context).disableStaleOutput()
+
+            mpd.awaitCommand("disableoutput 1")
+        }
+    }
+
+    @Test
     fun disableStaleBlockingStopsOutput() {
         FakeMpdServer().use { mpd ->
             saveConfig(mpd)
@@ -143,6 +179,27 @@ class MpdOutputControllerTest {
                 "commands=${mpd.commands}",
                 mpd.commands.none { it.startsWith("enableoutput") }
             )
+        }
+    }
+
+    @Test
+    fun disabledMpdOutputPreferenceLeavesOutputOff() {
+        FakeMpdServer().use { mpd ->
+            saveConfig(mpd)
+            MpdOutputPreferences.setEnabled(context, false)
+            try {
+                val controller = MpdOutputController(context)
+                controller.enable()
+
+                Thread.sleep(300)
+                assertTrue(
+                    "commands=${mpd.commands}",
+                    mpd.commands.none { it.startsWith("enableoutput") }
+                )
+                controller.disableKnownOutput()
+            } finally {
+                MpdOutputPreferences.setEnabled(context, true)
+            }
         }
     }
 
@@ -236,5 +293,6 @@ class MpdOutputControllerTest {
             context,
             MpdPreferences.Config("127.0.0.1", mpd.port, "Android")
         )
+        MpdOutputPreferences.setEnabled(context, true)
     }
 }

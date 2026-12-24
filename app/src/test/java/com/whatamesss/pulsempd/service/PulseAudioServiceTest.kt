@@ -27,6 +27,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import com.whatamesss.pulsempd.mpd.FakeMpdServer
 import com.whatamesss.pulsempd.mpd.MpdPlayback
+import com.whatamesss.pulsempd.mpd.MpdOutputPreferences
 import com.whatamesss.pulsempd.mpd.MpdPreferences
 import java.net.ServerSocket
 import java.net.Socket
@@ -280,26 +281,61 @@ class PulseAudioServiceTest {
     }
 
     @Test
-    fun clientConnectingAtStartupKeepsMpdFromTakingTheSlot() {
+    fun clearedOrNullMpdConfigDisconnectsLastKnownOutputAtStartup() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         FakeMpdServer().use { mpd ->
             MpdPreferences.save(
                 context,
                 MpdPreferences.Config("127.0.0.1", mpd.port, "Android")
             )
+            MpdPreferences.save(
+                context,
+                MpdPreferences.Config("null", MpdPreferences.DEFAULT_PORT, "Android")
+            )
             val service = Robolectric.buildService(PulseAudioService::class.java).create().get()
             try {
                 service.startServer(0)
-                val port = awaitServerSocket(service).localPort
-                Socket("127.0.0.1", port).use {
-                    awaitState<ServerState.ClientConnected>(service)
-                    Thread.sleep(MPD_ENABLE_CLIENT_GRACE_MS + 700)
-                    assertTrue(
-                        "MPD output must not steal the slot: ${mpd.commands}",
-                        mpd.commands.none { it.startsWith("enableoutput") }
-                    )
-                }
+                awaitServerSocket(service)
+                mpd.awaitCommand("disableoutput 1")
+                Thread.sleep(300)
+                assertTrue(
+                    "MPD must stay off: ${mpd.commands}",
+                    mpd.commands.none { it.startsWith("enableoutput") }
+                )
             } finally {
+                service.stopServer()
+            }
+        }
+    }
+
+    @Test
+    fun mpdOutputSwitchOffDisablesOutputAtStartupAndCanBeTurnedOnLive() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        FakeMpdServer().use { mpd ->
+            MpdPreferences.save(
+                context,
+                MpdPreferences.Config("127.0.0.1", mpd.port, "Android")
+            )
+            MpdOutputPreferences.setEnabled(context, false)
+            val service = Robolectric.buildService(PulseAudioService::class.java).create().get()
+            try {
+                service.startServer(0)
+                awaitServerSocket(service)
+                mpd.awaitCommand("disableoutput 1")
+                Thread.sleep(300)
+                assertTrue(
+                    "MPD output must stay off with the switch off: ${mpd.commands}",
+                    mpd.commands.none { it.startsWith("enableoutput") }
+                )
+
+                MpdOutputPreferences.setEnabled(context, true)
+                service.setMpdOutputEnabled(true)
+                mpd.awaitCommand("enableoutput 1")
+
+                service.setMpdOutputEnabled(false)
+                mpd.awaitCommand("disableoutput 1")
+            } finally {
+                MpdOutputPreferences.setEnabled(context, true)
                 service.stopServer()
             }
         }
