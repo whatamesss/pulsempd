@@ -22,8 +22,8 @@ RECONNECT_MS="${PULSEMPD_RECONNECT_MS:-1000}"
 # Pass --rate (for example --rate 24/96) to match a higher-rate source and let
 # PipeWire avoid resampling. S32LE keeps an integer path into the USB DAC by
 # default; float32le is available when a floating-point tunnel is preferred.
-SINK_RATE="${PULSEMPD_RATE:-48000}"
-SINK_FORMAT="${PULSEMPD_FORMAT:-s32le}"
+SINK_RATE=48000
+SINK_FORMAT=s32le
 STATE_DIR="${XDG_RUNTIME_DIR:-${TMPDIR:-/tmp}}"
 STATE_FILE="$STATE_DIR/pulsempd-tunnel.$UID.state"
 
@@ -55,8 +55,6 @@ Options:
 Environment:
   PULSEMPD_LATENCY_MS    tunnel buffer in ms (default: $LATENCY_MS)
   PULSEMPD_RECONNECT_MS  PipeWire reconnect interval in ms (default: $RECONNECT_MS)
-  PULSEMPD_RATE          PipeWire tunnel rate (default: $SINK_RATE)
-  PULSEMPD_FORMAT        PipeWire tunnel format (default: $SINK_FORMAT)
 EOF
 }
 
@@ -332,7 +330,7 @@ enable_tunnel() {
     fi
     if [[ "$is_pipewire" == "true" ]]; then
         info "Tunnel sink rate: $SINK_RATE Hz; format: $SINK_FORMAT"
-        info "Change them with --rate <rate> (48, 44.1, 96, ...) or PULSEMPD_RATE and --format <name> (s32le, s24le, float32le, ...) or PULSEMPD_FORMAT."
+        info "Change them with --rate <rate> (48, 44.1, 96, ...) and --format <name> (s32le, s24le, float32le, ...)."
     fi
 }
 

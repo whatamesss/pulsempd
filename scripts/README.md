@@ -24,10 +24,9 @@ default sink.
 
 The tunnel buffer defaults to 1000 ms and reconnects every 1000 ms on PipeWire.
 On PipeWire it requests a 48 kHz `s32le` tunnel sink by default, so PipeWire
-resamples sources to that output rate. Pass `--rate` (or `PULSEMPD_RATE`) with
-the source rate to avoid resampling, for example 96 kHz for a 96 kHz Ardour
-session. Set the format and rate with `--format` and `--rate`
-(or `PULSEMPD_FORMAT`/`PULSEMPD_RATE`):
+resamples sources to that output rate. Pass `--rate` with the source rate to
+avoid resampling, for example 96 kHz for a 96 kHz Ardour session. Set the
+format and rate with `--format` and `--rate`:
 
 - `--rate 48`, `--rate 48k`, `--rate 96000`, `--rate 96k`
 - `--rate 44.1`, `--rate 44.1k`, `--rate 44100` for 44.1 kHz CD rate
@@ -46,7 +45,7 @@ format as the USB DAC path.
 ```bash
 PULSEMPD_LATENCY_MS=1500 ./scripts/pulsempd-tunnel.sh
 PULSEMPD_RECONNECT_MS=2000 ./scripts/pulsempd-tunnel.sh
-PULSEMPD_RATE=48000 PULSEMPD_FORMAT=s16le ./scripts/pulsempd-tunnel.sh
+./scripts/pulsempd-tunnel.sh --rate 48 --format s16le
 ./scripts/pulsempd-tunnel.sh --rate 44.1
 ./scripts/pulsempd-tunnel.sh --rate 44.1 --format s16le
 ./scripts/pulsempd-tunnel.sh --rate 16/44.1
