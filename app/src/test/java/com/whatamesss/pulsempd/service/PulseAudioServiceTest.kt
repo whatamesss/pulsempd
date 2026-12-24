@@ -280,6 +280,32 @@ class PulseAudioServiceTest {
     }
 
     @Test
+    fun clientConnectingAtStartupKeepsMpdFromTakingTheSlot() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        FakeMpdServer().use { mpd ->
+            MpdPreferences.save(
+                context,
+                MpdPreferences.Config("127.0.0.1", mpd.port, "Android")
+            )
+            val service = Robolectric.buildService(PulseAudioService::class.java).create().get()
+            try {
+                service.startServer(0)
+                val port = awaitServerSocket(service).localPort
+                Socket("127.0.0.1", port).use {
+                    awaitState<ServerState.ClientConnected>(service)
+                    Thread.sleep(MPD_ENABLE_CLIENT_GRACE_MS + 700)
+                    assertTrue(
+                        "MPD output must not steal the slot: ${mpd.commands}",
+                        mpd.commands.none { it.startsWith("enableoutput") }
+                    )
+                }
+            } finally {
+                service.stopServer()
+            }
+        }
+    }
+
+    @Test
     fun onBindReturnsLocalBinderAndHelperIpIsAvailable() {
         val service = Robolectric.buildService(PulseAudioService::class.java).create().get()
         val binder = service.onBind(Intent(service, PulseAudioService::class.java))

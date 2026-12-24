@@ -124,10 +124,13 @@ Pressing **Back** with the server running leaves the server in the background. W
 server stopped, **Back** exits the app and removes its task.
 
 If MPD is configured in PulseAudio mode, its output is enabled once the server is
-listening, retrying for up to five minutes after boot. The output is disabled whenever
-the server stops (including error, service destruction, shutdown, or a force-stop
-recovered on the next start/update), so MPD never keeps writing to a dead tunnel. In
-HTTP mode PulseMPD consumes the stream instead of enabling that Pulse output.
+listening, retrying for up to five minutes after boot. After the server starts it waits
+briefly before enabling MPD; if a PulseAudio client reconnects during that window (for
+example a host tunnel reconnecting after Android killed and respawned the app), MPD is
+left off so the external client keeps the single client slot. The output is disabled
+whenever the server stops (including error, service destruction, shutdown, or a
+force-stop recovered on the next start/update), so MPD never keeps writing to a dead
+tunnel. In HTTP mode PulseMPD consumes the stream instead of enabling that Pulse output.
 
 On Android TV, also allow PulseMPD under **Settings → Apps → Special app access →
 Energy optimization** (wording varies by vendor) and disable the TV's auto power-off if
