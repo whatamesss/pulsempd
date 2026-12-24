@@ -39,9 +39,9 @@ hisense:$DEFAULT_PORT) with module-tunnel-sink and makes it the default sink.
 
 Options:
   --rate RATE       PipeWire tunnel sample rate. Accepts 48 or 48k for 48000 Hz,
-                    44.1 for 44100 Hz, or a full rate such as 96000.
-                    PipeWire resamples to this output rate unless it matches
-                    the source rate. A slash form such as 24/96 sets both.
+                    44.1, 44.1k, or 44100 for 44100 Hz, or a full rate such as
+                    96000. PipeWire resamples to this output rate unless it
+                    matches the source rate. A slash form such as 24/96 sets both.
   --format FORMAT   PipeWire tunnel sample format: float32le (default), s32le,
                     s24le, s24-32le, s16le, or shorthand 16, 24, 32, float.
                     Big-endian variants are accepted too.

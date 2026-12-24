@@ -29,7 +29,8 @@ the source rate to avoid resampling, for example 96 kHz for a 96 kHz Ardour
 session. Set the format and rate with `--format` and `--rate`
 (or `PULSEMPD_FORMAT`/`PULSEMPD_RATE`):
 
-- `--rate 48`, `--rate 48k`, `--rate 44.1`, `--rate 96000`, `--rate 96k`
+- `--rate 48`, `--rate 48k`, `--rate 96000`, `--rate 96k`
+- `--rate 44.1`, `--rate 44.1k`, `--rate 44100` for 44.1 kHz CD rate
 - `--format float32le`, `s32le`, `s24le`, `s24-32le`, `s16le`
 - Shorthand: `--format float`, `16`, `24`, `32`
 - `--rate 24/96` sets both the format (24-bit) and rate (96 kHz)
@@ -39,6 +40,8 @@ session. Set the format and rate with `--format` and `--rate`
 PULSEMPD_LATENCY_MS=1500 ./scripts/pulsempd-tunnel.sh
 PULSEMPD_RECONNECT_MS=2000 ./scripts/pulsempd-tunnel.sh
 PULSEMPD_RATE=48000 PULSEMPD_FORMAT=s16le ./scripts/pulsempd-tunnel.sh
+./scripts/pulsempd-tunnel.sh --rate 44.1
+./scripts/pulsempd-tunnel.sh --rate 44.1 --format s16le
 ./scripts/pulsempd-tunnel.sh --rate 24/96
 ```
 
