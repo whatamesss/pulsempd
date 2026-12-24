@@ -59,6 +59,10 @@ protocol version 16) in Kotlin and accepts connections using the standard
 - Only one connection is served at a time. A connected client plays even while MPD
   is stopped; audio focus is requested for its stream and released when the stream
   ends.
+- Because PulseMPD connects to the configured MPD server by default and accepts
+  only one PulseAudio client, the easiest way to connect another client directly
+  to the Pulse server is to disable MPD's Pulse output from another MPD endpoint
+  (or stop MPD); otherwise that output keeps the single client slot occupied.
 - With the HTTP backend selected, a foreground service pauses/resumes a framework
   `MediaPlayer` reading MPD's HTTP stream instead of opening the PulseAudio socket.
 
