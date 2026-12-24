@@ -5,7 +5,7 @@
 # previous default sink.
 #
 # Usage:
-#   ./pulsempd-tunnel.sh [HOST[:PORT]]
+#   ./pulsempd-tunnel.sh [OPTIONS] [HOST[:PORT]]
 #   ./pulsempd-tunnel.sh --disable
 #
 # The default target is hisense:4713; override it with PULSEMPD_SERVER or pass
@@ -30,20 +30,76 @@ die()  { printf 'error: %s\n' "$*" >&2; exit 1; }
 
 usage() {
     cat <<EOF
-Usage: ${0##*/} [--nodefault] [HOST[:PORT]]
+Usage: ${0##*/} [OPTIONS] [HOST[:PORT]]
        ${0##*/} --disable
 
 Connects the local PulseAudio server to PulseMPD at HOST:PORT (default
 hisense:$DEFAULT_PORT) with module-tunnel-sink and makes it the default sink.
---nodefault creates the tunnel sink without changing the default sink.
---disable unloads the tunnel and restores the previous default sink.
+
+Options:
+  --rate RATE       PipeWire tunnel sample rate. Accepts 48 or 48k for 48000 Hz,
+                    44.1 for 44100 Hz, or a full rate such as 96000.
+                    A slash form such as 24/96 sets both format and rate.
+  --format FORMAT   PipeWire tunnel sample format: float32le (default), s32le,
+                    s24le, s24-32le, s16le, or shorthand 16, 24, 32, float.
+                    Big-endian variants are accepted too.
+  --nodefault       Create the tunnel sink without changing the default sink.
+  --disable         Unload the tunnel and restore the previous default sink.
+  -h, --help        Show this help.
 
 Environment:
   PULSEMPD_LATENCY_MS    tunnel buffer in ms (default: $LATENCY_MS)
   PULSEMPD_RECONNECT_MS  PipeWire reconnect interval in ms (default: $RECONNECT_MS)
-  PULSEMPD_RATE          PipeWire tunnel sample rate (default: $SINK_RATE)
-  PULSEMPD_FORMAT        PipeWire tunnel sample format (default: $SINK_FORMAT)
+  PULSEMPD_RATE          PipeWire tunnel rate (default: $SINK_RATE)
+  PULSEMPD_FORMAT        PipeWire tunnel format (default: $SINK_FORMAT)
 EOF
+}
+
+normalize_format() {
+    local raw
+    raw=$(printf '%s' "$1" | tr 'A-Z' 'a-z')
+    case "$raw" in
+        s16|s16le|16) echo s16le ;;
+        s16be) echo s16be ;;
+        s24|s24le|24) echo s24le ;;
+        s24be) echo s24be ;;
+        s24_32|s24-32|s24_32le|s24-32le|24_32|24-32) echo s24-32le ;;
+        s24_32be|s24-32be) echo s24-32be ;;
+        s32|s32le|32) echo s32le ;;
+        s32be) echo s32be ;;
+        f32|f32le|float|float32|float32le) echo float32le ;;
+        f32be|float32be) echo float32be ;;
+        *) return 1 ;;
+    esac
+}
+
+normalize_rate() {
+    local raw last hz
+    raw=$(printf '%s' "$1" | tr 'A-Z' 'a-z')
+    last=0
+    if [[ "$raw" == *k ]]; then
+        raw="${raw%k}"
+        last=1
+    fi
+    [[ "$raw" =~ ^[0-9]+([.][0-9]+)?$ ]] || return 1
+    hz=$(awk -v s="$raw" -v k="$last" 'BEGIN {
+        v = s + 0;
+        if (k || index(s, ".") > 0 || v < 1000) v *= 1000;
+        printf "%.0f", v;
+    }')
+    [[ "$hz" =~ ^[0-9]+$ ]] || return 1
+    (( hz >= 8000 && hz <= 384000 )) || return 1
+    echo "$hz"
+}
+
+apply_rate() {
+    local value="$1"
+    if [[ "$value" == */* ]]; then
+        SINK_FORMAT="${value%%/*}"
+        SINK_RATE="${value#*/}"
+    else
+        SINK_RATE="$value"
+    fi
 }
 
 require_pactl() {
@@ -194,13 +250,6 @@ enable_tunnel() {
     if [[ ! "$RECONNECT_MS" =~ ^[0-9]+$ ]] || ((10#$RECONNECT_MS < 0)); then
         die "PULSEMPD_RECONNECT_MS must be a non-negative integer"
     fi
-    if [[ ! "$SINK_RATE" =~ ^[0-9]+$ ]] || ((10#$SINK_RATE < 8000 || 10#$SINK_RATE > 384000)); then
-        die "PULSEMPD_RATE must be a sample rate between 8000 and 384000"
-    fi
-    if [[ ! "$SINK_FORMAT" =~ ^[A-Za-z0-9._-]+$ ]]; then
-        die "PULSEMPD_FORMAT must be a sample format name such as float32le or s16le"
-    fi
-
     read_state
     local keep_previous="$PREVIOUS_SINK"
     local current_default
@@ -288,6 +337,22 @@ while (($# > 0)); do
         --nodefault)
             NODEFAULT=true
             ;;
+        --rate|-r)
+            (($# >= 2)) || die "$1 requires a value"
+            apply_rate "$2"
+            shift
+            ;;
+        --rate=*)
+            apply_rate "${1#--rate=}"
+            ;;
+        --format|-f)
+            (($# >= 2)) || die "$1 requires a value"
+            SINK_FORMAT="$2"
+            shift
+            ;;
+        --format=*)
+            SINK_FORMAT="${1#--format=}"
+            ;;
         --help|-h)
             usage
             exit 0
@@ -316,5 +381,11 @@ if [[ "$DISABLE" == "true" ]]; then
     fi
     disable_tunnel
 else
+    raw_format="$SINK_FORMAT"
+    SINK_FORMAT=$(normalize_format "$raw_format") ||
+        die "invalid format '$raw_format' (try float32le, s32le, s24le, s24-32le, s16le, 16, 24, 32, or float)"
+    raw_rate="$SINK_RATE"
+    SINK_RATE=$(normalize_rate "$raw_rate") ||
+        die "invalid sample rate '$raw_rate' (try 48, 96k, 48000, or 24/96)"
     enable_tunnel "${SERVER:-$DEFAULT_SERVER}" "$NODEFAULT"
 fi

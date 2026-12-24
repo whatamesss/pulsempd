@@ -9,9 +9,13 @@ Connects the local PulseAudio/PipeWire server to a PulseMPD TCP sink using
 previous default so `--disable` can restore it.
 
 ```bash
-./scripts/pulsempd-tunnel.sh [HOST[:PORT]]
-./scripts/pulsempd-tunnel.sh --nodefault [HOST[:PORT]]
+./scripts/pulsempd-tunnel.sh [OPTIONS] [HOST[:PORT]]
+./scripts/pulsempd-tunnel.sh --nodefault [OPTIONS] [HOST[:PORT]]
 ./scripts/pulsempd-tunnel.sh --disable
+
+./scripts/pulsempd-tunnel.sh --rate 24/96
+./scripts/pulsempd-tunnel.sh --rate 48 --format s16le
+./scripts/pulsempd-tunnel.sh --rate 96k --format s24-32le
 ```
 
 It defaults to `hisense:4713`. Override the target with `HOST[:PORT]` or
@@ -21,13 +25,20 @@ default sink.
 The tunnel buffer defaults to 1000 ms and reconnects every 1000 ms on PipeWire.
 On PipeWire it also requests a 96 kHz `float32le` tunnel sink by default so
 DAW streams (such as Ardour's `network-send` at 96 kHz float32) are not forced
-through a 48 kHz S16 bottleneck. Set the format and rate to match your host
-audio graph when needed:
+through a 48 kHz S16 bottleneck. Set the format and rate with `--format` and
+`--rate` (or `PULSEMPD_FORMAT`/`PULSEMPD_RATE`) to match your host audio graph:
+
+- `--rate 48`, `--rate 48k`, `--rate 44.1`, `--rate 96000`, `--rate 96k`
+- `--format float32le`, `s32le`, `s24le`, `s24-32le`, `s16le`
+- Shorthand: `--format float`, `16`, `24`, `32`
+- `--rate 24/96` sets both the format (24-bit) and rate (96 kHz)
+- `s24_32le` is accepted and passed to PipeWire as `s24-32le`
 
 ```bash
 PULSEMPD_LATENCY_MS=1500 ./scripts/pulsempd-tunnel.sh
 PULSEMPD_RECONNECT_MS=2000 ./scripts/pulsempd-tunnel.sh
 PULSEMPD_RATE=48000 PULSEMPD_FORMAT=s16le ./scripts/pulsempd-tunnel.sh
+./scripts/pulsempd-tunnel.sh --rate 24/96
 ```
 
 Rerunning the script reloads the tunnel with the new settings. `--disable`
