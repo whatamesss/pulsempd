@@ -290,7 +290,9 @@ enable_tunnel() {
     fi
 
     local module_args="server=tcp:$target sink_name=$SINK_NAME latency_msec=$LATENCY_MS"
+    local is_pipewire=false
     if pactl info 2>/dev/null | grep -qi 'pipewire'; then
+        is_pipewire=true
         module_args+=" reconnect_interval_ms=$RECONNECT_MS"
         module_args+=" format=$SINK_FORMAT rate=$SINK_RATE"
     fi
@@ -327,6 +329,10 @@ enable_tunnel() {
         if [[ -n "$keep_previous" ]]; then
             info "Previous default sink: $keep_previous"
         fi
+    fi
+    if [[ "$is_pipewire" == "true" ]]; then
+        info "Tunnel sink rate: $SINK_RATE Hz; format: $SINK_FORMAT"
+        info "Change them with --rate <rate> (48, 44.1, 96, ...) or PULSEMPD_RATE and --format <name> (s32le, s24le, float32le, ...) or PULSEMPD_FORMAT."
     fi
 }
 
