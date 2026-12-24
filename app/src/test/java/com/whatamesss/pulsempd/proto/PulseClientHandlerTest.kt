@@ -565,6 +565,38 @@ class PulseClientHandlerTest {
     }
 
     @Test
+    fun playbackNegotiationAlignsBufferAttributesToFrames() {
+        withHarness(bufferMillis = 333) { h ->
+            h.authV16()
+            h.sendCommand(
+                command = PACommand.CREATE_PLAYBACK_STREAM,
+                tag = 48,
+                body = {
+                    writePlaybackCreateBodyV16(
+                        it,
+                        corked = true,
+                        rate = 44_100,
+                        tlength = 16_385L,
+                    )
+                }
+            )
+            val reply = TagStructReader(h.readCommandFrame().payload)
+            assertEquals(PACommand.REPLY.toLong(), reply.readU32())
+            assertEquals(48L, reply.readU32())
+            reply.readU32()                            // channel
+            reply.readU32()                            // sink input
+            reply.readU32()                            // initial credit
+            reply.readU32()                            // maxlength
+            val tlength = reply.readU32()
+            reply.readU32()                            // prebuf
+            reply.readU32()                            // minreq
+            val expectedTl = 16_384L
+            assertEquals(expectedTl, tlength)
+            assertEquals(0L, tlength % 4L)
+        }
+    }
+
+    @Test
     fun playbackStreamWritesToDirectOutputWhenAvailable() {
         val received = ByteArrayOutputStream()
         val written = CountDownLatch(1)

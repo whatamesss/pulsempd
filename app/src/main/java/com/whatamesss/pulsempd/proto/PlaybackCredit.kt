@@ -17,15 +17,20 @@ package com.whatamesss.pulsempd.proto
  * The bucket is capped at [tlength] so an idle client cannot accumulate an
  * unbounded burst. [minreq] coalesces small refills into fewer REQUEST frames,
  * while a starved client is woken immediately even below that threshold.
+ * Every REQUEST grant is aligned to [frameBytes]: PulseAudio clients treat the
+ * requested byte count as a render length, and unaligned lengths abort
+ * module-tunnel-sink's `pa_sink_render` assertion.
  */
 internal class PlaybackCredit(
-    private val tlength: Long,
+    tlength: Long,
     private val bytesPerSecond: Long,
     minreq: Long,
+    frameBytes: Int = 1,
     startNanos: Long = System.nanoTime(),
 ) {
+    private val frameBytes = frameBytes.coerceAtLeast(1)
     private val minreq = minreq.coerceAtLeast(1L)
-    private val maxCredit = tlength.coerceAtLeast(1L)
+    private val maxCredit = tlength
 
     /** Credit already announced to the client and not yet written. */
     private var available = maxCredit
@@ -43,6 +48,7 @@ internal class PlaybackCredit(
 
     init {
         require(tlength > 0) { "tlength must be positive" }
+        require(tlength % this.frameBytes == 0L) { "tlength must be frame aligned" }
         require(bytesPerSecond > 0) { "bytesPerSecond must be positive" }
     }
 
@@ -58,12 +64,12 @@ internal class PlaybackCredit(
      */
     fun request(nowNanos: Long, force: Boolean = false): Long {
         refill(nowNanos)
-        val canGrant = pending > 0L &&
-            (force || available <= 0L || pending >= minreq)
+        val grant = alignDown(pending)
+        val canGrant = grant > 0L &&
+            (force || available <= 0L || grant >= minreq)
         if (!canGrant) return 0L
 
-        val grant = pending
-        pending = 0L
+        pending -= grant
         available = (available + grant).coerceAtMost(maxCredit)
         return grant
     }
@@ -73,13 +79,15 @@ internal class PlaybackCredit(
      * without granting bytes the client already still has outstanding.
      */
     fun onFlush(nowNanos: Long): Long {
-        val grant = (maxCredit - available).coerceAtLeast(0L)
-        available = maxCredit
+        val grant = alignDown((maxCredit - available).coerceAtLeast(0L))
+        available = (available + grant).coerceAtMost(maxCredit)
         pending = 0L
         fractional = 0L
         lastNanos = nowNanos
         return grant
     }
+
+    private fun alignDown(bytes: Long): Long = (bytes / frameBytes) * frameBytes
 
     private fun refill(nowNanos: Long) {
         val elapsed = (nowNanos - lastNanos).coerceAtLeast(0L)

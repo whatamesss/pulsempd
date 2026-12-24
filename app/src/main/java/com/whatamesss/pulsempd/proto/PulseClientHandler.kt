@@ -281,8 +281,11 @@ class PulseClientHandler(
         // this advertised tlength as its capacity and evicts the oldest audio
         // if the local output falls behind.
         val bytesPerFrame = pcmBytesPerFrame(actualFormat, channels)
-        fun bytesFor(ms: Int): Long =
+        val frameBytes = bytesPerFrame.toLong()
+        fun alignDown(bytes: Long): Long = (bytes / frameBytes) * frameBytes
+        fun bytesFor(ms: Int): Long = alignDown(
             AudioBuffer.bytesForMillis(ms, actualRate, bytesPerFrame).toLong()
+        ).coerceAtLeast(frameBytes)
 
         val clientPre = if (prebuf > 0 && prebuf != PAConst.INVALID_INDEX)
             prebuf else bytesFor(PREBUF_MS)
@@ -293,18 +296,20 @@ class PulseClientHandler(
 
         val configuredTl = bytesFor(AudioBuffer.clampMillis(bufferMillis))
         val requestedTl = if (tlength > 0 && tlength != PAConst.INVALID_INDEX) {
-            tlength.coerceAtMost(Int.MAX_VALUE.toLong())
+            alignDown(tlength.coerceAtMost(Int.MAX_VALUE.toLong()))
+                .coerceAtLeast(frameBytes)
         } else {
             configuredTl
         }
-        val minTl = minOf(clientMin, configuredTl)
-            .coerceAtLeast(bytesPerFrame.toLong())
+        val minTl = alignDown(minOf(clientMin, configuredTl))
+            .coerceIn(frameBytes, configuredTl)
         val actualTl = requestedTl
             .coerceAtLeast(minTl)
             .coerceAtMost(configuredTl)
-        val actualMax = maxOf(clientMax, actualTl)
-        val actualPre = clientPre.coerceAtMost(actualTl)
-        val actualMin = clientMin.coerceAtMost(actualTl)
+        val actualMax = alignDown(maxOf(clientMax, actualTl))
+            .coerceAtLeast(actualTl)
+        val actualPre = alignDown(clientPre).coerceIn(0L, actualTl)
+        val actualMin = alignDown(clientMin).coerceIn(frameBytes, actualTl)
 
         val chanId = 0  // playback channel
         playbackChannelId = chanId
@@ -327,6 +332,7 @@ class PulseClientHandler(
             tlength = actualTl,
             bytesPerSecond = actualRate.toLong() * bytesPerFrame.toLong(),
             minreq = actualMin,
+            frameBytes = bytesPerFrame,
             startNanos = System.nanoTime(),
         )
         val initialCredit = credit.outstanding
