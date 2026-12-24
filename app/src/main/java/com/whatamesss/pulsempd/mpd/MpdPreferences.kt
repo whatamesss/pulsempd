@@ -14,8 +14,16 @@ object MpdPreferences {
     const val DEFAULT_HOST = "mpd"
     const val DEFAULT_PORT = 6600
 
+    /** Explicit host value that disables MPD integration. */
+    const val DISABLED_HOST = "null"
+
     data class Config(val host: String, val port: Int, val outputName: String) {
-        val isConfigured: Boolean get() = host.isNotBlank() && outputName.isNotBlank()
+        val isDisabledHost: Boolean
+            get() = host.isBlank() ||
+                host.trim().equals(DISABLED_HOST, ignoreCase = true)
+
+        val isConfigured: Boolean
+            get() = !isDisabledHost && outputName.isNotBlank()
     }
 
     fun load(context: Context): Config {

@@ -432,6 +432,7 @@ class MainActivityTest {
         val activity = Robolectric.buildActivity(MainActivity::class.java).setup().get()
 
         assertEquals("", activity.view<EditText>(R.id.etMpd).text.toString())
+        assertEquals("null", activity.view<EditText>(R.id.etMpd).hint.toString())
     }
 
     @Test

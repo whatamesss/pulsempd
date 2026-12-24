@@ -32,6 +32,15 @@ class MpdPreferencesTest {
     }
 
     @Test
+    fun nullHostDisablesMpdIntegration() {
+        assertFalse(MpdPreferences.Config("null", 6600, "hisense").isConfigured)
+        assertFalse(MpdPreferences.Config(" NULL ", 6600, "hisense").isConfigured)
+        assertFalse(MpdPreferences.Config("null", 6600, "").isConfigured)
+        assertFalse(MpdPreferences.configFrom("null:hisense").isConfigured)
+        assertTrue(MpdPreferences.Config("mpd", 6600, "hisense").isConfigured)
+    }
+
+    @Test
     fun parsesServerField() {
         assertEquals(
             MpdPreferences.Config("mpd.local", 6601, "Android"),

@@ -404,7 +404,7 @@
                     android:textSize="16sp"
                     android:textColor="@color/text_primary"
                     android:fontFamily="monospace"
-                    android:hint="mpd:hisense"
+                    android:hint="null"
                     android:gravity="end"
                     android:importantForAutofill="no"
                     android:nextFocusUp="@id/etPort"

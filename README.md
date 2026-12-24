@@ -183,7 +183,10 @@ separates the output name from the `host[:port]` before it (default MPD port 660
 first launch the field is prefilled: the server defaults to `mpd` (falling back to
 `mpd.home.arpa` when needed), and the output defaults to the host part of this device's
 reverse-DNS name, falling back to the device name or `android`. Clearing the field turns
-MPD integration off.
+MPD integration off and leaves a grey `null` hint in the box. Entering `null` as the host
+(for example `null:hisense`, case-insensitive) has the same effect, so you can keep the
+output name while explicitly turning MPD off. MPD integration stays off until a server
+and output name are entered.
 
 For PulseAudio mode, the output name must match MPD's Pulse config. Start/Stop enables
 or disables that output, losing focus does not stop the PulseAudio server (it disables
