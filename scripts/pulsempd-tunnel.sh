@@ -18,9 +18,10 @@ DEFAULT_SERVER="${PULSEMPD_SERVER:-hisense:$DEFAULT_PORT}"
 SINK_NAME="pulsempd_tunnel"
 LATENCY_MS="${PULSEMPD_LATENCY_MS:-1000}"
 RECONNECT_MS="${PULSEMPD_RECONNECT_MS:-1000}"
-# Match the host DAW/tunnel audio format so PipeWire does not force a 48 kHz
-# S16 bottleneck (the Ardour network-send plugin commonly runs at 96 kHz F32).
-SINK_RATE="${PULSEMPD_RATE:-96000}"
+# Default to the host's 48 kHz output rate so PipeWire resamples sources to it.
+# Pass --rate (for example --rate 24/96) to match a higher-rate source and let
+# PipeWire avoid resampling.
+SINK_RATE="${PULSEMPD_RATE:-48000}"
 SINK_FORMAT="${PULSEMPD_FORMAT:-float32le}"
 STATE_DIR="${XDG_RUNTIME_DIR:-${TMPDIR:-/tmp}}"
 STATE_FILE="$STATE_DIR/pulsempd-tunnel.$UID.state"
@@ -39,7 +40,8 @@ hisense:$DEFAULT_PORT) with module-tunnel-sink and makes it the default sink.
 Options:
   --rate RATE       PipeWire tunnel sample rate. Accepts 48 or 48k for 48000 Hz,
                     44.1 for 44100 Hz, or a full rate such as 96000.
-                    A slash form such as 24/96 sets both format and rate.
+                    PipeWire resamples to this output rate unless it matches
+                    the source rate. A slash form such as 24/96 sets both.
   --format FORMAT   PipeWire tunnel sample format: float32le (default), s32le,
                     s24le, s24-32le, s16le, or shorthand 16, 24, 32, float.
                     Big-endian variants are accepted too.

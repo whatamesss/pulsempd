@@ -23,10 +23,11 @@ It defaults to `hisense:4713`. Override the target with `HOST[:PORT]` or
 default sink.
 
 The tunnel buffer defaults to 1000 ms and reconnects every 1000 ms on PipeWire.
-On PipeWire it also requests a 96 kHz `float32le` tunnel sink by default so
-DAW streams (such as Ardour's `network-send` at 96 kHz float32) are not forced
-through a 48 kHz S16 bottleneck. Set the format and rate with `--format` and
-`--rate` (or `PULSEMPD_FORMAT`/`PULSEMPD_RATE`) to match your host audio graph:
+On PipeWire it requests a 48 kHz `float32le` tunnel sink by default, so PipeWire
+resamples sources to that output rate. Pass `--rate` (or `PULSEMPD_RATE`) with
+the source rate to avoid resampling, for example 96 kHz for a 96 kHz Ardour
+session. Set the format and rate with `--format` and `--rate`
+(or `PULSEMPD_FORMAT`/`PULSEMPD_RATE`):
 
 - `--rate 48`, `--rate 48k`, `--rate 44.1`, `--rate 96000`, `--rate 96k`
 - `--format float32le`, `s32le`, `s24le`, `s24-32le`, `s16le`
