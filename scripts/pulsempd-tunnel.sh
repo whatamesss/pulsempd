@@ -18,6 +18,10 @@ DEFAULT_SERVER="${PULSEMPD_SERVER:-hisense:$DEFAULT_PORT}"
 SINK_NAME="pulsempd_tunnel"
 LATENCY_MS="${PULSEMPD_LATENCY_MS:-1000}"
 RECONNECT_MS="${PULSEMPD_RECONNECT_MS:-1000}"
+# Match the host DAW/tunnel audio format so PipeWire does not force a 48 kHz
+# S16 bottleneck (the Ardour network-send plugin commonly runs at 96 kHz F32).
+SINK_RATE="${PULSEMPD_RATE:-96000}"
+SINK_FORMAT="${PULSEMPD_FORMAT:-float32le}"
 STATE_DIR="${XDG_RUNTIME_DIR:-${TMPDIR:-/tmp}}"
 STATE_FILE="$STATE_DIR/pulsempd-tunnel.$UID.state"
 
@@ -37,6 +41,8 @@ hisense:$DEFAULT_PORT) with module-tunnel-sink and makes it the default sink.
 Environment:
   PULSEMPD_LATENCY_MS    tunnel buffer in ms (default: $LATENCY_MS)
   PULSEMPD_RECONNECT_MS  PipeWire reconnect interval in ms (default: $RECONNECT_MS)
+  PULSEMPD_RATE          PipeWire tunnel sample rate (default: $SINK_RATE)
+  PULSEMPD_FORMAT        PipeWire tunnel sample format (default: $SINK_FORMAT)
 EOF
 }
 
@@ -188,6 +194,12 @@ enable_tunnel() {
     if [[ ! "$RECONNECT_MS" =~ ^[0-9]+$ ]] || ((10#$RECONNECT_MS < 0)); then
         die "PULSEMPD_RECONNECT_MS must be a non-negative integer"
     fi
+    if [[ ! "$SINK_RATE" =~ ^[0-9]+$ ]] || ((10#$SINK_RATE < 8000 || 10#$SINK_RATE > 384000)); then
+        die "PULSEMPD_RATE must be a sample rate between 8000 and 384000"
+    fi
+    if [[ ! "$SINK_FORMAT" =~ ^[A-Za-z0-9._-]+$ ]]; then
+        die "PULSEMPD_FORMAT must be a sample format name such as float32le or s16le"
+    fi
 
     read_state
     local keep_previous="$PREVIOUS_SINK"
@@ -226,6 +238,7 @@ enable_tunnel() {
     local module_args="server=tcp:$target sink_name=$SINK_NAME latency_msec=$LATENCY_MS"
     if pactl info 2>/dev/null | grep -qi 'pipewire'; then
         module_args+=" reconnect_interval_ms=$RECONNECT_MS"
+        module_args+=" format=$SINK_FORMAT rate=$SINK_RATE"
     fi
 
     local module_id=""

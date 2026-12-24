@@ -612,7 +612,18 @@ class AudioPlayerTest {
     }
 
     @Test
-    fun latencySnapshotReportsPlayingAndUnderrunDurationsInMicroseconds() {
+    fun sourceBytesForNanosUsesStreamByteClock() {
+        assertEquals(0L, sourceBytesForNanos(0L, 176_400L))
+        assertEquals(176_400L, sourceBytesForNanos(1_000_000_000L, 176_400L))
+        assertEquals(17_640L, sourceBytesForNanos(100_000_000L, 176_400L))
+        assertEquals(
+            176_400L + 88_200L,
+            sourceBytesForNanos(1_500_000_000L, 176_400L)
+        )
+    }
+
+    @Test
+    fun latencySnapshotReportsPlayingAndUnderrunDurationsInBytes() {
         val track = mockk<AudioTrack>(relaxed = true)
         every { track.playState } returns AudioTrack.PLAYSTATE_PLAYING
         every { track.playbackHeadPosition } returns 0
@@ -628,8 +639,8 @@ class AudioPlayerTest {
         try {
             player.startBufferedBytes(scope, capacityBytes = 8)
 
-            // An idle running stream is underrun, measured in microseconds
-            // rather than source bytes.
+            // An idle running stream is underrun, measured in source bytes
+            // so libpulse can compare it with sink_usec.
             val idle = awaitLatency(player) { it.underrunFor > 0L }
             assertFalse(idle.playing)
             assertEquals(0L, idle.playingFor)

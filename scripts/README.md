@@ -18,11 +18,16 @@ It defaults to `hisense:4713`. Override the target with `HOST[:PORT]` or
 `PULSEMPD_SERVER`. `--nodefault` creates the sink without changing the current
 default sink.
 
-The tunnel buffer defaults to 1000 ms and reconnects every 1000 ms on PipeWire:
+The tunnel buffer defaults to 1000 ms and reconnects every 1000 ms on PipeWire.
+On PipeWire it also requests a 96 kHz `float32le` tunnel sink by default so
+DAW streams (such as Ardour's `network-send` at 96 kHz float32) are not forced
+through a 48 kHz S16 bottleneck. Set the format and rate to match your host
+audio graph when needed:
 
 ```bash
 PULSEMPD_LATENCY_MS=1500 ./scripts/pulsempd-tunnel.sh
 PULSEMPD_RECONNECT_MS=2000 ./scripts/pulsempd-tunnel.sh
+PULSEMPD_RATE=48000 PULSEMPD_FORMAT=s16le ./scripts/pulsempd-tunnel.sh
 ```
 
 Rerunning the script reloads the tunnel with the new settings. `--disable`

@@ -7,6 +7,9 @@ package com.whatamesss.pulsempd.audio
  * bytes removed from the stream queue. Pending bytes still in that queue are
  * `writeIndex - readIndex`; [sinkUsec] is the duration of source PCM already
  * taken from the queue that has not reached the playback head yet.
+ *
+ * [underrunFor] and [playingFor] are byte counts in the stream's source
+ * format, matching PulseAudio's playback latency reply fields.
  */
 data class PlaybackLatency(
     val writeIndex: Long,

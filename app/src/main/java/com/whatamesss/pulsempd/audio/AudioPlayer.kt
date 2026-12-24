@@ -38,6 +38,21 @@ internal fun pcmBytesPerFrame(paFormat: Int, channels: Int): Int = when (paForma
     else -> 2 * channels
 }
 
+/**
+ * Converts elapsed stream time into source PCM bytes.
+ *
+ * PulseAudio's `playing_for` and `underrun_for` protocol fields are byte
+ * counts in the client's stream format, despite being packed into 64-bit
+ * tags alongside microsecond values.
+ */
+internal fun sourceBytesForNanos(nanos: Long, bytesPerSecond: Long): Long {
+    if (nanos <= 0L || bytesPerSecond <= 0L) return 0L
+    val seconds = nanos / 1_000_000_000L
+    val remainder = nanos % 1_000_000_000L
+    return seconds * bytesPerSecond +
+        remainder * bytesPerSecond / 1_000_000_000L
+}
+
 @Suppress("TooManyFunctions", "LongParameterList", "LargeClass")
 class AudioPlayer(
     private val sampleRate: Int,
@@ -228,8 +243,13 @@ class AudioPlayer(
                 readIndex = (snapshot.acceptedBytes - queued).coerceAtLeast(0L),
                 sinkUsec = bytesToUsec(sinkBytes),
                 playing = statePlaying,
-                underrunFor = if (statePlaying) 0L else underrunForNanos / 1_000L,
-                playingFor = if (statePlaying) playingForNanos / 1_000L else 0L,
+                underrunFor = if (statePlaying) 0L else
+                    sourceBytesForNanos(underrunForNanos, sourceBytesPerSecond),
+                playingFor = if (statePlaying) {
+                    sourceBytesForNanos(playingForNanos, sourceBytesPerSecond)
+                } else {
+                    0L
+                },
             )
         }
     }
