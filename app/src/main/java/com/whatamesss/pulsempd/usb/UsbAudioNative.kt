@@ -22,6 +22,8 @@ internal object UsbAudioNative {
 
     external fun write(handle: Long, data: ByteArray, offset: Int, length: Int): Int
 
+    external fun pendingFrames(handle: Long): Long
+
     external fun flush(handle: Long)
 
     external fun close(handle: Long)

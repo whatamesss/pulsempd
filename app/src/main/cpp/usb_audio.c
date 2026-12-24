@@ -24,6 +24,7 @@ typedef struct {
     uint8_t *buffer;
     int submitted;
     int is_feedback;
+    size_t queued_frames;
 } IoUrb;
 
 typedef struct {
@@ -44,6 +45,7 @@ typedef struct {
     size_t ring_head;
     size_t ring_tail;
     size_t ring_count;
+    size_t urb_frames;
     pthread_mutex_t ring_lock;
 
     pthread_t thread;
@@ -211,8 +213,8 @@ static int submit_urb(UsbSink *sink, IoUrb *io) {
     return 0;
 }
 
-static size_t read_ring(UsbSink *sink, uint8_t *destination, size_t frames) {
-    pthread_mutex_lock(&sink->ring_lock);
+/* Caller holds sink->ring_lock. */
+static size_t read_ring_unlocked(UsbSink *sink, uint8_t *destination, size_t frames) {
     size_t available = sink->ring_count;
     if (available > frames) available = frames;
     size_t first = sink->ring_capacity - sink->ring_head;
@@ -228,8 +230,19 @@ static size_t read_ring(UsbSink *sink, uint8_t *destination, size_t frames) {
     }
     sink->ring_head = (sink->ring_head + available) % sink->ring_capacity;
     sink->ring_count -= available;
-    pthread_mutex_unlock(&sink->ring_lock);
     return available;
+}
+
+/* Remove an URB's pending real audio from the latency total. */
+static void clear_urb_frames(UsbSink *sink, IoUrb *io) {
+    pthread_mutex_lock(&sink->ring_lock);
+    if (sink->urb_frames >= io->queued_frames) {
+        sink->urb_frames -= io->queued_frames;
+    } else {
+        sink->urb_frames = 0;
+    }
+    io->queued_frames = 0;
+    pthread_mutex_unlock(&sink->ring_lock);
 }
 
 static uint32_t next_packet_frames(UsbSink *sink) {
@@ -243,17 +256,22 @@ static uint32_t next_packet_frames(UsbSink *sink) {
 
 static void fill_data_urb(UsbSink *sink, IoUrb *io) {
     unsigned int offset = 0;
+    size_t real_frames = 0;
+    pthread_mutex_lock(&sink->ring_lock);
     for (int i = 0; i < DATA_PACKETS_PER_URB; i++) {
         uint32_t frames = next_packet_frames(sink);
         uint32_t bytes = frames * FRAME_BYTES;
         uint8_t *packet = io->buffer + offset;
         memset(packet, 0, bytes);
-        read_ring(sink, packet, frames);
+        real_frames += read_ring_unlocked(sink, packet, frames);
         io->urb->iso_frame_desc[i].length = bytes;
         io->urb->iso_frame_desc[i].actual_length = 0;
         io->urb->iso_frame_desc[i].status = 0;
         offset += bytes;
     }
+    io->queued_frames = real_frames;
+    sink->urb_frames += real_frames;
+    pthread_mutex_unlock(&sink->ring_lock);
     io->urb->endpoint = (unsigned char) sink->out_addr;
     io->urb->status = 0;
     io->urb->buffer = io->buffer;
@@ -363,7 +381,10 @@ static int cancel_urbs(UsbSink *sink) {
             }
             if (urb == NULL) break;
             IoUrb *io = find_urb(sink, urb);
-            if (io != NULL) io->submitted = 0;
+            if (io != NULL) {
+                clear_urb_frames(sink, io);
+                io->submitted = 0;
+            }
         }
         if (any_submitted(sink)) usleep(1000);
     }
@@ -390,6 +411,7 @@ static void *urb_thread(void *argument) {
             reaped = 1;
             IoUrb *io = find_urb(sink, urb);
             if (io == NULL) continue;
+            clear_urb_frames(sink, io);
             io->submitted = 0;
             if (sink->stop) continue;
 
@@ -411,6 +433,7 @@ static void *urb_thread(void *argument) {
                 }
                 fill_data_urb(sink, io);
                 if (submit_urb(sink, io) < 0) {
+                    clear_urb_frames(sink, io);
                     fail_sink(sink);
                     break;
                 }
@@ -623,6 +646,22 @@ Java_com_whatamesss_pulsempd_usb_UsbAudioNative_write(
     }
     pthread_mutex_unlock(&sink->ring_lock);
     return (jint) (copied * FRAME_BYTES);
+}
+
+JNIEXPORT jlong JNICALL
+Java_com_whatamesss_pulsempd_usb_UsbAudioNative_pendingFrames(
+    JNIEnv *env,
+    jclass clazz,
+    jlong handle
+) {
+    (void) env;
+    (void) clazz;
+    UsbSink *sink = (UsbSink *) (intptr_t) handle;
+    if (sink == NULL) return 0;
+    pthread_mutex_lock(&sink->ring_lock);
+    jlong frames = (jlong) (sink->ring_count + sink->urb_frames);
+    pthread_mutex_unlock(&sink->ring_lock);
+    return frames;
 }
 
 JNIEXPORT void JNICALL

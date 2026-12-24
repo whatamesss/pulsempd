@@ -31,6 +31,7 @@ import java.util.concurrent.atomic.AtomicInteger
 import kotlin.concurrent.thread
 
 @RunWith(RobolectricTestRunner::class)
+@Suppress("LargeClass")
 class AudioPlayerTest {
 
     @Before
@@ -498,9 +499,15 @@ class AudioPlayerTest {
             focus.setEnabled(false)
             verify(timeout = 2_000) { firstTrack.pause() }
             verify(timeout = 2_000) { firstTrack.flush() }
+            assertFalse(player.latencySnapshot().playing)
             assertTrue(player.enqueue(byteArrayOf(5, 6, 7, 8)))
             val drained = awaitQueueEmpty(player)
             assertTrue("Queue should drain while focus is lost", drained)
+            val discarded = player.latencySnapshot()
+            assertEquals(8L, discarded.writeIndex)
+            assertEquals(8L, discarded.readIndex)
+            assertEquals(0L, discarded.sinkUsec)
+            assertFalse(discarded.playing)
 
             focus.setEnabled(true)
             val deadline = System.currentTimeMillis() + 2_000
@@ -558,6 +565,146 @@ class AudioPlayerTest {
         }
     }
 
+    @Test
+    fun latencySnapshotTracksQueueInFlightAndFlush() {
+        val track = mockk<AudioTrack>(relaxed = true)
+        every { track.playState } returns AudioTrack.PLAYSTATE_PLAYING
+        every { track.playbackHeadPosition } returns 0
+        every {
+            track.write(any<ByteArray>(), any(), any(), AudioTrack.WRITE_NON_BLOCKING)
+        } returns 0
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val player = AudioPlayer(
+            44_100, 1, PASampleFormat.S16LE,
+            minBufferSizeProvider = { _, _, _ -> 1024 },
+            trackFactory = { _, _, _, _, _ -> track },
+        )
+        try {
+            player.startBufferedBytes(scope, capacityBytes = 8)
+            assertTrue(player.enqueue(byteArrayOf(1, 2, 3, 4)))
+            val taken = awaitLatency(player) {
+                it.writeIndex == 4L && it.readIndex == 4L
+            }
+            assertEquals(4L, taken.writeIndex)
+            assertEquals(4L, taken.readIndex)
+            // Four source bytes at 44.1 kHz mono are ~45 us in flight.
+            assertTrue(taken.sinkUsec >= 45L)
+            assertTrue(taken.playing)
+
+            // The writer is still stuck on the first packet, so this audio is
+            // counted between read and write indices instead of sink latency.
+            assertTrue(player.enqueue(byteArrayOf(5, 6, 7, 8)))
+            val queued = player.latencySnapshot()
+            assertEquals(8L, queued.writeIndex)
+            assertEquals(4L, queued.readIndex)
+            assertEquals(taken.sinkUsec, queued.sinkUsec)
+
+            player.flush()
+            val flushed = player.latencySnapshot()
+            assertEquals(8L, flushed.writeIndex)
+            assertEquals(8L, flushed.readIndex)
+            assertEquals(0L, flushed.sinkUsec)
+            assertFalse(flushed.playing)
+        } finally {
+            player.stop()
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun latencySnapshotReportsPlayingAndUnderrunDurationsInMicroseconds() {
+        val track = mockk<AudioTrack>(relaxed = true)
+        every { track.playState } returns AudioTrack.PLAYSTATE_PLAYING
+        every { track.playbackHeadPosition } returns 0
+        every {
+            track.write(any<ByteArray>(), any(), any(), AudioTrack.WRITE_NON_BLOCKING)
+        } returns 0
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val player = AudioPlayer(
+            44_100, 1, PASampleFormat.S16LE,
+            minBufferSizeProvider = { _, _, _ -> 1024 },
+            trackFactory = { _, _, _, _, _ -> track },
+        )
+        try {
+            player.startBufferedBytes(scope, capacityBytes = 8)
+
+            // An idle running stream is underrun, measured in microseconds
+            // rather than source bytes.
+            val idle = awaitLatency(player) { it.underrunFor > 0L }
+            assertFalse(idle.playing)
+            assertEquals(0L, idle.playingFor)
+
+            // Once PCM is queued and in flight, the stream is playing and
+            // playing_for grows from zero while underrun_for clears.
+            assertTrue(player.enqueue(byteArrayOf(1, 2, 3, 4)))
+            val playing = awaitLatency(player) {
+                it.playing && it.playingFor > 0L
+            }
+            assertTrue(playing.underrunFor == 0L)
+            assertTrue(playing.sinkUsec > 0L)
+        } finally {
+            player.stop()
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun latencySnapshotReportsUnplayedAudioTrackFrames() {
+        val track = mockk<AudioTrack>(relaxed = true)
+        every { track.playState } returns AudioTrack.PLAYSTATE_PLAYING
+        every { track.playbackHeadPosition } returns 1
+        every {
+            track.write(any<ByteArray>(), any(), any(), AudioTrack.WRITE_NON_BLOCKING)
+        } answers { thirdArg<Int>() }
+        val player = AudioPlayer(
+            44_100, 1, PASampleFormat.S16LE,
+            minBufferSizeProvider = { _, _, _ -> 1024 },
+            trackFactory = { _, _, _, _, _ -> track },
+        )
+
+        player.start()
+        player.write(byteArrayOf(1, 2, 3, 4, 5, 6, 7, 8))
+        val latency = player.latencySnapshot()
+
+        // 4 frames written, 1 frame already played: 3 pending frames = 6 bytes.
+        assertEquals(68L, latency.sinkUsec)
+        assertTrue(latency.playing)
+        player.stop()
+    }
+
+    @Test
+    fun latencySnapshotIncludesDirectSinkPendingBytes() {
+        val sink = RecordingSink().apply { pendingSourceBytesValue = 20L }
+        val direct = FakeDirectOutput(available = true, version = 1L) { sink }
+        val player = AudioPlayer(
+            44_100, 2, PASampleFormat.S16LE,
+            minBufferSizeProvider = { _, _, _ -> 1024 },
+            trackFactory = { _, _, _, _, _ -> mockk(relaxed = true) },
+            directOutput = direct,
+        )
+
+        player.start()
+        player.write(byteArrayOf(1, 0, 2, 0))
+        val latency = player.latencySnapshot()
+
+        assertEquals(113L, latency.sinkUsec)
+        assertTrue(latency.playing)
+        player.stop()
+    }
+
+    private fun awaitLatency(
+        player: AudioPlayer,
+        predicate: (PlaybackLatency) -> Boolean,
+    ): PlaybackLatency {
+        val deadline = System.currentTimeMillis() + 2_000
+        while (System.currentTimeMillis() < deadline) {
+            val snapshot = player.latencySnapshot()
+            if (predicate(snapshot)) return snapshot
+            Thread.sleep(5)
+        }
+        throw AssertionError("Timed out waiting for latency snapshot")
+    }
+
     private fun awaitQueueEmpty(player: AudioPlayer): Boolean {
         val deadline = System.currentTimeMillis() + 2_000
         while (player.queuedBytes() > 0 && System.currentTimeMillis() < deadline) {
@@ -606,6 +753,8 @@ class AudioPlayerTest {
         var flushCount = 0
         @Volatile
         var closed = false
+        @Volatile
+        var pendingSourceBytesValue = 0L
 
         override fun write(data: ByteArray, offset: Int, length: Int): Int {
             if (failWrites) return -1
@@ -618,6 +767,8 @@ class AudioPlayerTest {
         override fun flush() {
             flushCount++
         }
+
+        override fun pendingSourceBytes(): Long = pendingSourceBytesValue
 
         override fun close() {
             closed = true

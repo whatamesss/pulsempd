@@ -7,68 +7,117 @@ class PlaybackCreditTest {
 
     @Test
     fun initialCreditFillsTheBuffer() {
-        val credit = PlaybackCredit(tlength = 4_000, minreq = 1_000)
+        val credit = PlaybackCredit(
+            tlength = 4_000,
+            bytesPerSecond = 4_000,
+            minreq = 1_000,
+            startNanos = 0L,
+        )
         assertEquals(4_000, credit.outstanding)
-        assertEquals(0, credit.request(queuedBytes = 0))
+        assertEquals(0, credit.request(0L))
     }
 
     @Test
-    fun arrivingAudioDoesNotEarnNewCredit() {
-        val credit = PlaybackCredit(tlength = 4_000, minreq = 1_000)
+    fun clockRefillsCreditAndWakesAStarvedClientBelowMinreq() {
+        val credit = PlaybackCredit(
+            tlength = 4_000,
+            bytesPerSecond = 4_000,
+            minreq = 1_500,
+            startNanos = 0L,
+        )
         credit.onBytesReceived(4_000)
 
-        assertEquals(0, credit.outstanding)
-        // The full buffer is still queued, so there is no free space.
-        assertEquals(0, credit.request(queuedBytes = 4_000))
+        assertEquals(0, credit.request(0L))
+        assertEquals(1_000, credit.request(250_000_000L))
+        assertEquals(1_000, credit.outstanding)
     }
 
     @Test
-    fun consumedAudioCreditsTheClient() {
-        val credit = PlaybackCredit(tlength = 4_000, minreq = 1_000)
+    fun creditNeverExceedsTlength() {
+        val credit = PlaybackCredit(
+            tlength = 4_000,
+            bytesPerSecond = 4_000,
+            minreq = 1_000,
+            startNanos = 0L,
+        )
         credit.onBytesReceived(4_000)
 
-        // 1,500 bytes have been played, leaving 2,500 queued.
-        assertEquals(1_500, credit.request(queuedBytes = 2_500))
-        assertEquals(1_500, credit.outstanding)
+        assertEquals(4_000, credit.request(10_000_000_000L))
+        assertEquals(4_000, credit.outstanding)
+        assertEquals(0, credit.request(11_000_000_000L))
     }
 
     @Test
-    fun smallFreedSpaceWaitsForMinreq() {
-        val credit = PlaybackCredit(tlength = 4_000, minreq = 1_000)
+    fun smallRefillsCoalesceUntilMinreq() {
+        val credit = PlaybackCredit(
+            tlength = 4_000,
+            bytesPerSecond = 4_000,
+            minreq = 1_000,
+            startNanos = 0L,
+        )
         credit.onBytesReceived(2_000)
 
-        // Still 2,000 bytes of credit, so a 500-byte grant can wait.
-        assertEquals(0, credit.request(queuedBytes = 1_500))
-        // A second consumption pushes the grant past minreq.
-        assertEquals(1_000, credit.request(queuedBytes = 1_000))
+        assertEquals(0, credit.request(100_000_000L))
+        assertEquals(0, credit.request(200_000_000L))
+        assertEquals(1_000, credit.request(250_000_000L))
+        assertEquals(3_000, credit.outstanding)
     }
 
     @Test
-    fun starvedClientIsWokenEvenBelowMinreq() {
-        val credit = PlaybackCredit(tlength = 4_000, minreq = 1_000)
-        credit.onBytesReceived(4_000)
+    fun forcedRequestGrantsBelowMinreq() {
+        val credit = PlaybackCredit(
+            tlength = 4_000,
+            bytesPerSecond = 4_000,
+            minreq = 1_000,
+            startNanos = 0L,
+        )
+        credit.onBytesReceived(2_000)
 
-        // 100 bytes consumed: below minreq, but the client has no credit at
-        // all, so it must be woken now rather than left waiting.
-        assertEquals(100, credit.request(queuedBytes = 3_900))
+        assertEquals(200, credit.request(50_000_000L, force = true))
+        assertEquals(2_200, credit.outstanding)
+    }
+
+    @Test
+    fun refillIsCappedByRemainingBufferSpace() {
+        val credit = PlaybackCredit(
+            tlength = 4_000,
+            bytesPerSecond = 4_000,
+            minreq = 1_000,
+            startNanos = 0L,
+        )
+        credit.onBytesReceived(1_000)
+
+        assertEquals(1_000, credit.request(10_000_000_000L))
+        assertEquals(4_000, credit.outstanding)
     }
 
     @Test
     fun flushRestoresTheWholeBuffer() {
-        val credit = PlaybackCredit(tlength = 4_000, minreq = 1_000)
+        val credit = PlaybackCredit(
+            tlength = 4_000,
+            bytesPerSecond = 4_000,
+            minreq = 1_000,
+            startNanos = 0L,
+        )
         credit.onBytesReceived(4_000)
+        assertEquals(1_000, credit.request(250_000_000L))
 
-        assertEquals(4_000, credit.onFlush())
+        assertEquals(3_000, credit.onFlush(250_000_000L))
         assertEquals(4_000, credit.outstanding)
+        assertEquals(0, credit.request(250_000_000L))
     }
 
     @Test
-    fun flushDoesNotDoubleCreditRemainingSpace() {
-        val credit = PlaybackCredit(tlength = 4_000, minreq = 1_000)
-        credit.onBytesReceived(4_000)
-        credit.request(queuedBytes = 3_000)     // grants 1,000
+    fun fractionalClockTimeIsCarriedBetweenRequests() {
+        val credit = PlaybackCredit(
+            tlength = 100,
+            bytesPerSecond = 3,
+            minreq = 1,
+            startNanos = 0L,
+        )
+        credit.onBytesReceived(100)
 
-        assertEquals(3_000, credit.onFlush())
-        assertEquals(4_000, credit.outstanding)
+        assertEquals(0, credit.request(333_333_333L))
+        assertEquals(1, credit.request(333_333_334L))
     }
 }

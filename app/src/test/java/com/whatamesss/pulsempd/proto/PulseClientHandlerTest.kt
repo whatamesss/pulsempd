@@ -6,6 +6,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import com.whatamesss.pulsempd.audio.AudioBuffer
 import com.whatamesss.pulsempd.audio.DirectAudioOutput
 import com.whatamesss.pulsempd.audio.DirectAudioSink
@@ -274,19 +275,15 @@ class PulseClientHandlerTest {
                 body = { writePlaybackCreateBodyV16(it, corked = true) }
             )
 
-            val expectedTl = AudioBuffer.bytesForMillis(
-                AudioBuffer.DEFAULT_MILLIS,
-                44_100,
-                pcmBytesPerFrame(PASampleFormat.S16LE, 2)
-            ).toLong()
+            val requestedTl = 16_384L
             val createReply = TagStructReader(h.readCommandFrame().payload)
             assertEquals(PACommand.REPLY.toLong(), createReply.readU32())
             assertEquals(40L, createReply.readU32())
             assertEquals(0L, createReply.readU32())
             assertEquals(0L, createReply.readU32())
-            assertEquals(expectedTl, createReply.readU32())
-            assertEquals(maxOf(PAConst.MAX_BYTES.toLong(), expectedTl), createReply.readU32())
-            assertEquals(expectedTl, createReply.readU32())
+            assertEquals(requestedTl, createReply.readU32())
+            assertEquals(PAConst.MAX_BYTES.toLong(), createReply.readU32())
+            assertEquals(requestedTl, createReply.readU32())
             assertEquals(8_192L, createReply.readU32())
             assertEquals(4_096L, createReply.readU32())
 
@@ -347,31 +344,135 @@ class PulseClientHandlerTest {
     }
 
     @Test
-    fun createPlaybackUsesConfiguredBufferForCredit() {
+    fun createPlaybackFollowsRequestedTlengthWithinConfiguredBounds() {
         withHarness(bufferMillis = 500) { h ->
             h.authV16()
             h.sendCommand(
                 command = PACommand.CREATE_PLAYBACK_STREAM,
                 tag = 42,
                 // Corked so no writer coroutine races the reply on slow CI VMs.
-                body = { writePlaybackCreateBodyV16(it, corked = true) }
+                body = {
+                    writePlaybackCreateBodyV16(it, corked = true, tlength = 24_576L)
+                }
             )
 
-            val expectedTl = AudioBuffer.bytesForMillis(
-                500,
-                44_100,
-                pcmBytesPerFrame(PASampleFormat.S16LE, 2)
-            ).toLong()
             val reply = TagStructReader(h.readCommandFrame().payload)
             assertEquals(PACommand.REPLY.toLong(), reply.readU32())
             assertEquals(42L, reply.readU32())
             assertEquals(0L, reply.readU32())
             assertEquals(0L, reply.readU32())
-            assertEquals(expectedTl, reply.readU32())        // requested_bytes
+            assertEquals(24_576L, reply.readU32())          // requested_bytes
             assertEquals(PAConst.MAX_BYTES.toLong(), reply.readU32())
-            assertEquals(expectedTl, reply.readU32())        // tlength
-            assertEquals(8_192L, reply.readU32())            // prebuf
-            assertEquals(4_096L, reply.readU32())            // minreq
+            assertEquals(24_576L, reply.readU32())          // negotiated tlength
+            assertEquals(8_192L, reply.readU32())           // prebuf
+            assertEquals(4_096L, reply.readU32())           // minreq
+        }
+    }
+
+    @Test
+    fun createPlaybackClampsRequestedTlengthToConfiguredBounds() {
+        withHarness(bufferMillis = 500) { h ->
+            h.authV16()
+            h.sendCommand(
+                command = PACommand.CREATE_PLAYBACK_STREAM,
+                tag = 42,
+                body = {
+                    writePlaybackCreateBodyV16(
+                        it,
+                        corked = true,
+                        tlength = 1_000_000L,
+                    )
+                }
+            )
+
+            val configuredTl = AudioBuffer.bytesForMillis(
+                500,
+                44_100,
+                pcmBytesPerFrame(PASampleFormat.S16LE, 2),
+            ).toLong()
+            val reply = TagStructReader(h.readCommandFrame().payload)
+            assertEquals(PACommand.REPLY.toLong(), reply.readU32())
+            assertEquals(42L, reply.readU32())
+            reply.readU32()                                  // channel
+            reply.readU32()                                  // sink input
+            assertEquals(configuredTl, reply.readU32())      // requested_bytes
+            reply.readU32()                                  // maxlength
+            assertEquals(configuredTl, reply.readU32())      // tlength
+            reply.readU32()                                  // prebuf
+            reply.readU32()                                  // minreq
+        }
+    }
+
+    @Test
+    fun playbackRequestCreditContinuesWhileQueueIsFullAndCorked() {
+        withHarness(bufferMillis = 200) { h ->
+            h.authV16()
+            h.sendCommand(
+                command = PACommand.CREATE_PLAYBACK_STREAM,
+                tag = 49,
+                body = { writePlaybackCreateBodyV16(it, corked = true, tlength = 16_384L) }
+            )
+            val create = TagStructReader(h.readCommandFrame().payload)
+            assertEquals(PACommand.REPLY.toLong(), create.readU32())
+            assertEquals(49L, create.readU32())
+            create.readU32()                            // channel
+            create.readU32()                            // sink input
+            val initial = create.readU32()
+            create.readU32()                            // maxlength
+            val tlength = create.readU32()
+            create.readU32()                            // prebuf
+            create.readU32()                            // minreq
+            assertEquals(tlength, initial)
+
+            // Fill the bounded queue and leave it corked. A queue-space-based
+            // credit scheme would send no REQUEST until PCM is consumed.
+            h.sendAudio(channel = 0, payload = ByteArray(tlength.toInt()))
+
+            val granted = h.awaitRequestCredit(tag = 49)
+            assertTrue("Expected a wall-clock REQUEST grant, got $granted", granted > 0L)
+        }
+    }
+
+    @Test
+    fun playbackLatencyReplyReportsQueueAndFlushedIndices() {
+        withHarness(bufferMillis = 500) { h ->
+            h.authV16()
+            h.sendCommand(
+                command = PACommand.CREATE_PLAYBACK_STREAM,
+                tag = 51,
+                body = { writePlaybackCreateBodyV16(it, corked = true) }
+            )
+            val create = TagStructReader(h.readCommandFrame().payload)
+            assertEquals(PACommand.REPLY.toLong(), create.readU32())
+            assertEquals(51L, create.readU32())
+            create.readU32()                            // channel
+            create.readU32()                            // sink input
+            create.readU32()                            // initial credit
+            create.readU32()                            // maxlength
+            create.readU32()                            // tlength
+            create.readU32()                            // prebuf
+            create.readU32()                            // minreq
+
+            h.sendAudio(channel = 0, payload = ByteArray(8))
+            val queued = h.requestPlaybackLatency(tag = 52)
+            assertEquals(8L, queued.writeIndex)
+            assertEquals(0L, queued.readIndex)
+            assertEquals(0L, queued.sinkUsec)
+            assertFalse(queued.playing)
+            assertEquals(0L, queued.underrunFor)
+            assertEquals(0L, queued.playingFor)
+
+            h.sendCommand(command = PACommand.FLUSH_PLAYBACK_STREAM, tag = 53) {
+                it.writeU32(0)
+            }
+            h.awaitReply(tag = 53)
+            // The accepted total includes flushed audio, so read_index
+            // advances over it and the writer-to-reader difference is zero.
+            val flushed = h.requestPlaybackLatency(tag = 54)
+            assertEquals(8L, flushed.writeIndex)
+            assertEquals(8L, flushed.readIndex)
+            assertEquals(0L, flushed.sinkUsec)
+            assertFalse(flushed.playing)
         }
     }
 
@@ -794,6 +895,15 @@ class PulseClientHandlerTest {
         }
     }
 
+    private data class LatencyReply(
+        val sinkUsec: Long,
+        val playing: Boolean,
+        val writeIndex: Long,
+        val readIndex: Long,
+        val underrunFor: Long,
+        val playingFor: Long,
+    )
+
     private fun readUsec(r: TagStructReader): Long {
         assertEquals(PATag.USEC, r.readTag())
         val hi = r.readRawU32()
@@ -801,11 +911,14 @@ class PulseClientHandlerTest {
         return (hi shl 32) or lo
     }
 
+
+
     private fun writePlaybackCreateBodyV16(
         w: TagStructWriter,
         corked: Boolean,
         format: Int = PASampleFormat.S16LE,
-        rate: Long = 44_100
+        rate: Long = 44_100,
+        tlength: Long = 16_384L,
     ) {
         w.writeSampleSpec(format, 2, rate)
         w.writeChannelMap(byteArrayOf(1, 2))
@@ -813,7 +926,7 @@ class PulseClientHandlerTest {
         w.writeString("AndroidSink")
         w.writeU32(PAConst.MAX_BYTES.toLong())
         w.writeBoolean(corked)
-        w.writeU32(16_384L)
+        w.writeU32(tlength)
         w.writeU32(8_192L)
         w.writeU32(4_096L)
         w.writeU32(0L)
@@ -927,11 +1040,90 @@ class PulseClientHandlerTest {
         }
 
         fun readCommandFrame(): PulseFrame {
-            repeat(10) {
+            repeat(100) {
                 val frame = PulseFrame.read(input)
                 if (frame.isCommand) return frame
             }
             throw AssertionError("Expected command frame")
+        }
+
+        fun awaitReply(tag: Long, timeoutMs: Long = 5_000) {
+            val deadline = System.currentTimeMillis() + timeoutMs
+            while (System.currentTimeMillis() < deadline) {
+                val frame = readCommandFrame()
+                val r = TagStructReader(frame.payload)
+                if (r.readU32() == PACommand.REPLY.toLong() && r.readU32() == tag) {
+                    return
+                }
+            }
+            throw AssertionError("Timed out waiting for REPLY tag $tag")
+        }
+
+        fun requestPlaybackLatency(tag: Long): LatencyReply {
+            sendCommand(
+                command = PACommand.GET_PLAYBACK_LATENCY,
+                tag = tag,
+                body = {
+                    it.writeU32(0)
+                    it.writeTimeval(1L, 2L)
+                }
+            )
+            val deadline = System.currentTimeMillis() + 5_000
+            while (System.currentTimeMillis() < deadline) {
+                val frame = readCommandFrame()
+                val r = TagStructReader(frame.payload)
+                if (r.readU32() != PACommand.REPLY.toLong() || r.readU32() != tag) {
+                    continue
+                }
+                val sink = readUsec(r)
+                readUsec(r)                             // source output latency
+                val playing = r.readBoolean()
+                r.readTimeval()                         // echoed client time
+                r.readTimeval()                         // server time
+                val writeIndex = readTaggedInt(r, PATag.S64)
+                val readIndex = readTaggedInt(r, PATag.S64)
+                val underrun = readTaggedInt(r, PATag.U64)
+                val playingFor = readTaggedInt(r, PATag.U64)
+                return LatencyReply(
+                    sink,
+                    playing,
+                    writeIndex,
+                    readIndex,
+                    underrun,
+                    playingFor,
+                )
+            }
+            throw AssertionError("Timed out waiting for latency reply $tag")
+        }
+
+        private fun readTaggedInt(r: TagStructReader, expectedTag: Byte): Long {
+            assertEquals(expectedTag, r.readTag())
+            val hi = r.readRawU32()
+            val lo = r.readRawU32()
+            return (hi shl 32) or lo
+        }
+
+        private fun readUsec(r: TagStructReader): Long =
+            readTaggedInt(r, PATag.USEC)
+
+        fun awaitRequestCredit(tag: Long, timeoutMs: Long = 5_000): Long {
+            val deadline = System.currentTimeMillis() + timeoutMs
+            while (System.currentTimeMillis() < deadline) {
+                val frame = readCommandFrame()
+                val r = TagStructReader(frame.payload)
+                when (r.readU32()) {
+                    PACommand.REQUEST.toLong() -> {
+                        r.readU32()                    // tag
+                        assertEquals(0L, r.readU32())  // channel
+                        return r.readU32()
+                    }
+                    PACommand.REPLY.toLong() -> {
+                        val replyTag = r.readU32()
+                        if (replyTag == tag) return -1L
+                    }
+                }
+            }
+            throw AssertionError("Timed out waiting for REQUEST tag $tag")
         }
 
         fun hasStatusContaining(text: String): Boolean {

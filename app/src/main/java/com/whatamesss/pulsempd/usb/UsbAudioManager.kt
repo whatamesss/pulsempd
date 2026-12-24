@@ -425,6 +425,12 @@ class UsbAudioManager(context: Context) : DirectAudioOutput {
             }
         }
 
+        override fun pendingSourceBytes(): Long = synchronized(lock) {
+            if (closed || nativeHandle == 0L) return@synchronized 0L
+            val frames = UsbAudioNative.pendingFrames(nativeHandle)
+            if (frames <= 0L) 0L else frames * pcmBytesPerFrame(format, channels)
+        }
+
         override fun close() {
             synchronized(lock) {
                 if (closed) return

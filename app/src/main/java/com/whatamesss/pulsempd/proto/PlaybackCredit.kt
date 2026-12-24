@@ -3,55 +3,99 @@ package com.whatamesss.pulsempd.proto
 /**
  * Tracks how many bytes the client may still write to a playback stream.
  *
- * PulseAudio credits a client for the space that has become free in the
- * server's buffer, not for the bytes that merely arrived over the socket.
- * Crediting arrivals lets a client run a whole buffer ahead, so a burst fills
- * and overflows the queue even though nothing has been played yet. Crediting
- * [request] calls from the queue's free space keeps
- * `outstanding + queued == tlength`, which is what libpulse's own accounting
- * expects.
+ * PulseAudio's native protocol uses REQUEST frames as write credit. Tying that
+ * credit to space freed in the playback queue propagates any slowdown on the
+ * Android output all the way back to the desktop sink and eventually stalls
+ * the applications feeding it. Instead, credit refills from the stream clock:
+ * one second of wall time earns one second of PCM bytes, regardless of how
+ * much of the bounded server queue has actually been played.
  *
- * The [minreq] low-water mark avoids a REQUEST for every tiny packet while
- * still granting immediately once the client has run out of credit.
+ * When the phone output lags, credits keep flowing, the signed queue fills,
+ * and [com.whatamesss.pulsempd.audio.PcmAudioQueue] evicts its oldest audio.
+ * The desktop side keeps rendering at real time and never sees backpressure.
+ *
+ * The bucket is capped at [tlength] so an idle client cannot accumulate an
+ * unbounded burst. [minreq] coalesces small refills into fewer REQUEST frames,
+ * while a starved client is woken immediately even below that threshold.
  */
 internal class PlaybackCredit(
     private val tlength: Long,
+    private val bytesPerSecond: Long,
     minreq: Long,
+    startNanos: Long = System.nanoTime(),
 ) {
     private val minreq = minreq.coerceAtLeast(1L)
-    private var available = tlength
+    private val maxCredit = tlength.coerceAtLeast(1L)
+
+    /** Credit already announced to the client and not yet written. */
+    private var available = maxCredit
+
+    /** Stream-clock credit earned but not yet announced in a REQUEST frame. */
+    private var pending = 0L
+
+    /** Fractional byte remainder carried between sub-byte stream clocks. */
+    private var fractional = 0L
+
+    private var lastNanos = startNanos
 
     /** Bytes the client is currently allowed to write. */
     val outstanding: Long get() = available
 
+    init {
+        require(tlength > 0) { "tlength must be positive" }
+        require(bytesPerSecond > 0) { "bytesPerSecond must be positive" }
+    }
+
     /** Account for PCM that arrived from the client. */
     fun onBytesReceived(bytes: Long) {
-        available -= bytes
+        if (bytes <= 0L) return
+        available = (available - bytes).coerceAtLeast(0L)
     }
 
     /**
-     * Return the number of bytes to grant the client.
-     *
-     * @param queuedBytes PCM still waiting in the server's queue
-     * @param force grant even when the amount is below [minreq] (used after a
-     *        flush, when the client's whole buffer has just been discarded)
-     * @return bytes to put in a REQUEST frame, or 0 if no request is needed
+     * Refill credit from elapsed stream time and return the number of bytes
+     * to grant in a REQUEST frame, or zero when no request is needed yet.
      */
-    fun request(queuedBytes: Long, force: Boolean = false): Long {
-        val target = (tlength - queuedBytes).coerceAtLeast(0L)
-        val grant = target - available
+    fun request(nowNanos: Long, force: Boolean = false): Long {
+        refill(nowNanos)
+        val canGrant = pending > 0L &&
+            (force || available <= 0L || pending >= minreq)
+        if (!canGrant) return 0L
 
-        // Below minreq is fine while the client still has credit; the next
-        // consumption will make the request large enough. A starved client
-        // must be woken immediately.
-        val canGrant = grant > 0 &&
-            (force || available <= 0 || grant >= minreq)
-        if (!canGrant) return 0
-
-        available += grant
+        val grant = pending
+        pending = 0L
+        available = (available + grant).coerceAtMost(maxCredit)
         return grant
     }
 
-    /** After a flush the queue is empty, so restore the full buffer credit. */
-    fun onFlush(): Long = request(queuedBytes = 0L, force = true)
+    /**
+     * After a flush the stream queue is empty. Restore the whole buffer credit
+     * without granting bytes the client already still has outstanding.
+     */
+    fun onFlush(nowNanos: Long): Long {
+        val grant = (maxCredit - available).coerceAtLeast(0L)
+        available = maxCredit
+        pending = 0L
+        fractional = 0L
+        lastNanos = nowNanos
+        return grant
+    }
+
+    private fun refill(nowNanos: Long) {
+        val elapsed = (nowNanos - lastNanos).coerceAtLeast(0L)
+        lastNanos = nowNanos
+
+        val seconds = elapsed / NANOS_PER_SECOND
+        val nanos = elapsed % NANOS_PER_SECOND
+        val scaled = nanos * bytesPerSecond + fractional
+        val earned = seconds * bytesPerSecond + scaled / NANOS_PER_SECOND
+        fractional = scaled % NANOS_PER_SECOND
+
+        val room = (maxCredit - available - pending).coerceAtLeast(0L)
+        pending += earned.coerceAtMost(room)
+    }
+
+    private companion object {
+        const val NANOS_PER_SECOND = 1_000_000_000L
+    }
 }

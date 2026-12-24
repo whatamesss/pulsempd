@@ -83,10 +83,9 @@ class PulseClientHandler(
     private var audioPlayer: AudioPlayer? = null
 
     // Credit tracking for playback: how many bytes the client is allowed to
-    // write, based on the free space in the playback queue.
+    // write, refilled from wall-clock stream time instead of queue space.
     private val creditLock = Object()
     private var playbackCredit: PlaybackCredit? = null
-    private var playbackCorked = false
     private var playbackActive = false
 
     // Volume state is shared across all connections via ServerAudioState
@@ -236,7 +235,7 @@ class PulseClientHandler(
         val sinkName   = r.readString()
         val maxlength  = r.readU32()
         val corked     = r.readBoolean()
-        r.readU32()     // client tlength; we advertise our own buffer instead
+        val tlength    = r.readU32()
         val prebuf     = r.readU32()
         val minreq     = r.readU32()
         val syncid     = r.readU32()    // sync group ID (v1+)
@@ -276,10 +275,11 @@ class PulseClientHandler(
         // A client may create a second stream without deleting the first.
         if (audioPlayer != null) stopPlaybackStream()
 
-        // The client's requested tlength is only a hint. Advertise the
-        // configured buffer instead so the app queue and the client's write
-        // credit agree. A small queue fed by a large client burst is what
-        // makes audio hiccup and skip.
+        // Follow the client's requested tlength (for example
+        // module-tunnel-sink asks for latency_msec), but never allocate more
+        // than the buffer configured in the UI. The bounded queue then uses
+        // this advertised tlength as its capacity and evicts the oldest audio
+        // if the local output falls behind.
         val bytesPerFrame = pcmBytesPerFrame(actualFormat, channels)
         fun bytesFor(ms: Int): Long =
             AudioBuffer.bytesForMillis(ms, actualRate, bytesPerFrame).toLong()
@@ -291,18 +291,23 @@ class PulseClientHandler(
         val clientMax = if (maxlength > 0 && maxlength != PAConst.INVALID_INDEX)
             maxlength else bytesFor(MAXLENGTH_MS)
 
-        val minreqMs = AudioBuffer.millisForBytes(clientMin, actualRate, bytesPerFrame)
-        val effectiveBufferMs = maxOf(AudioBuffer.clampMillis(bufferMillis), minreqMs)
-        val actualTl = AudioBuffer.bytesForMillis(
-            effectiveBufferMs, actualRate, bytesPerFrame
-        ).toLong()
+        val configuredTl = bytesFor(AudioBuffer.clampMillis(bufferMillis))
+        val requestedTl = if (tlength > 0 && tlength != PAConst.INVALID_INDEX) {
+            tlength.coerceAtMost(Int.MAX_VALUE.toLong())
+        } else {
+            configuredTl
+        }
+        val minTl = minOf(clientMin, configuredTl)
+            .coerceAtLeast(bytesPerFrame.toLong())
+        val actualTl = requestedTl
+            .coerceAtLeast(minTl)
+            .coerceAtMost(configuredTl)
         val actualMax = maxOf(clientMax, actualTl)
         val actualPre = clientPre.coerceAtMost(actualTl)
         val actualMin = clientMin.coerceAtMost(actualTl)
 
         val chanId = 0  // playback channel
         playbackChannelId = chanId
-        playbackCorked   = corked
 
         val player = AudioPlayer(
             actualRate,
@@ -314,11 +319,16 @@ class PulseClientHandler(
         player.setVolume(sinkGain())
         player.setMute(ServerAudioState.sinkMuted.get())
         audioPlayer = player
-        player.startBuffered(scope, effectiveBufferMs)
+        player.startBufferedBytes(scope, actualTl.toInt())
         if (corked) player.pause()
         setPlaybackActive(!corked)
 
-        val credit = PlaybackCredit(actualTl, actualMin)
+        val credit = PlaybackCredit(
+            tlength = actualTl,
+            bytesPerSecond = actualRate.toLong() * bytesPerFrame.toLong(),
+            minreq = actualMin,
+            startNanos = System.nanoTime(),
+        )
         val initialCredit = credit.outstanding
         synchronized(creditLock) { playbackCredit = credit }
 
@@ -397,7 +407,6 @@ class PulseClientHandler(
     private fun handleCorkPlayback(r: TagStructReader, tag: Long) {
         r.readU32()  // channel index
         val cork = r.readBoolean()
-        playbackCorked = cork
         if (audioPlayer != null) setPlaybackActive(!cork)
         if (cork) {
             audioPlayer?.pause()
@@ -412,7 +421,9 @@ class PulseClientHandler(
         audioPlayer?.flush()
 
         val channelId = playbackChannelId
-        val grant = synchronized(creditLock) { playbackCredit?.onFlush() ?: 0L }
+        val grant = synchronized(creditLock) {
+            playbackCredit?.onFlush(System.nanoTime()) ?: 0L
+        }
         sendReply(tag)
         if (channelId != null && grant > 0) sendRequest(channelId, grant)
     }
@@ -557,20 +568,21 @@ class PulseClientHandler(
         val now = System.currentTimeMillis()
         val nowSec  = now / 1000L
         val nowUsec = (now % 1000L) * 1000L
+        val latency = audioPlayer?.latencySnapshot()
 
         val w = TagStructWriter()
         w.writeU32(PACommand.REPLY.toLong())
         w.writeU32(tag)
-        w.writeUsec(10_000L)          // sink latency usec
-        w.writeUsec(0L)               // source output latency usec
-        w.writeBoolean(true)          // playing
-        w.writeTimeval(tvSec, tvUsec) // echo client's timestamp back
-        w.writeTimeval(nowSec, nowUsec) // server's current time
-        w.writeS64(0L)                // write_index
-        w.writeS64(0L)                // read_index
+        w.writeUsec(latency?.sinkUsec ?: 0L)      // sink latency usec
+        w.writeUsec(0L)                           // source output latency usec
+        w.writeBoolean(latency?.playing ?: false) // playing
+        w.writeTimeval(tvSec, tvUsec)             // echo client's timestamp back
+        w.writeTimeval(nowSec, nowUsec)           // server's current time
+        w.writeS64(latency?.writeIndex ?: 0L)     // write_index
+        w.writeS64(latency?.readIndex ?: 0L)      // read_index
         if (clientVersion >= 13) {
-            w.writeU64(0L)            // underrun_for
-            w.writeU64(0L)            // playing_for
+            w.writeU64(latency?.underrunFor ?: 0L) // underrun_for
+            w.writeU64(latency?.playingFor ?: 0L)  // playing_for
         }
         sendCommand(w.toByteArray())
     }
@@ -632,21 +644,21 @@ class PulseClientHandler(
     private fun startPlaybackRequestLoop(channelId: Int) {
         playbackRequestJob?.cancel()
         playbackRequestJob = scope.launch {
-            // The client may write only as much as the server has requested.
-            // Credit is granted from queue space as the writer consumes PCM,
-            // never merely because bytes arrived on the socket.
+            // The client may write only as much as the server has granted.
+            // Credit refills from stream time instead of queue consumption so
+            // a slow local output never propagates backpressure to the source.
+            // It also continues while corked so a tunnel always sees credit.
             while (isActive && !socket.isClosed) {
                 delay(50L)
-                if (!playbackCorked) replenishCredit(channelId)
+                replenishCredit(channelId)
             }
         }
     }
 
     private fun replenishCredit(channelId: Int) {
-        val player = audioPlayer ?: return
-        val queued = player.queuedBytes().toLong()
+        if (audioPlayer == null) return
         val grant = synchronized(creditLock) {
-            playbackCredit?.request(queued) ?: 0L
+            playbackCredit?.request(System.nanoTime()) ?: 0L
         }
         if (grant > 0) sendRequest(channelId, grant)
     }

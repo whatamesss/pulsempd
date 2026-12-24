@@ -54,6 +54,67 @@ class PcmAudioQueueTest {
         assertEquals(0, queue.size())
     }
 
+    @Test
+    fun snapshotTracksQueuedInFlightAndAcceptedBytes() {
+        val queue = PcmAudioQueue(4)
+
+        queue.offer(byteArrayOf(1, 2))
+        queue.offer(byteArrayOf(3, 4))
+        assertEquals(PcmAudioQueue.Snapshot(4, 0, 4L), queue.snapshot())
+
+        val taken = queue.takeWithEpoch()
+        assertArrayEquals(byteArrayOf(1, 2), taken.pcm)
+        assertEquals(PcmAudioQueue.Snapshot(2, 2, 4L), queue.snapshot())
+
+        queue.releaseInFlight(1)
+        assertEquals(1, queue.snapshot().inFlightBytes)
+        queue.releaseInFlight(10)
+        assertEquals(0, queue.snapshot().inFlightBytes)
+    }
+
+    @Test
+    fun evictionCountsDroppedAudioAsAlreadyRead() {
+        val queue = PcmAudioQueue(2)
+
+        queue.offer(byteArrayOf(1))
+        queue.offer(byteArrayOf(2))
+        queue.offer(byteArrayOf(3))
+
+        val snapshot = queue.snapshot()
+        // Capacity is two bytes, so only the newest two packets stay queued.
+        assertEquals(2, snapshot.queuedBytes)
+        assertEquals(0, snapshot.inFlightBytes)
+        assertEquals(3L, snapshot.acceptedBytes)
+        assertEquals(1, queue.droppedFrames.get())
+    }
+
+    @Test
+    fun clearResetsInFlightAndAdvancesEpochButKeepsAcceptedTotal() {
+        val queue = PcmAudioQueue(4)
+        queue.offer(byteArrayOf(1, 2))
+        val before = queue.takeWithEpoch()
+        assertEquals(before.epoch, queue.currentEpoch())
+
+        queue.clear()
+        val snapshot = queue.snapshot()
+        assertEquals(0, snapshot.queuedBytes)
+        assertEquals(0, snapshot.inFlightBytes)
+        assertEquals(2L, snapshot.acceptedBytes)
+        assertTrue(queue.currentEpoch() > before.epoch)
+    }
+
+    @Test
+    fun oversizedFrameStillAccountsForAllAcceptedBytes() {
+        val queue = PcmAudioQueue(2)
+        queue.offer(byteArrayOf(1, 2))
+        queue.offer(byteArrayOf(3, 4, 5, 6))
+
+        val snapshot = queue.snapshot()
+        assertEquals(4, snapshot.queuedBytes)
+        assertEquals(6L, snapshot.acceptedBytes)
+        assertEquals(1, queue.droppedFrames.get())
+    }
+
     @Test(expected = IllegalArgumentException::class)
     fun rejectsZeroCapacity() {
         PcmAudioQueue(0)

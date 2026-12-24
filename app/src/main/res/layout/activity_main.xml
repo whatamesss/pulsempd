@@ -149,6 +149,7 @@
         android:id="@+id/layoutNowPlaying"
         android:layout_width="0dp"
         android:layout_height="wrap_content"
+        android:minHeight="44dp"
         android:orientation="horizontal"
         android:gravity="center_vertical"
         android:layout_marginTop="6dp"
@@ -201,7 +202,7 @@
             <com.whatamesss.pulsempd.ui.AluminumButton
                 android:id="@+id/btnPlayback"
                 android:layout_width="match_parent"
-                android:layout_height="@dimen/transport_primary_height"
+                android:layout_height="64dp"
                 android:layout_marginBottom="8dp"
                 android:text="MPD control\nPlay / Stop"
                 android:maxLines="2"

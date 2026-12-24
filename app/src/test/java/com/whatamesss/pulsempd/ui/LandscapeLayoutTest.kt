@@ -45,8 +45,10 @@ class LandscapeLayoutTest {
         assertEquals(nowPlaying.bottom, controls.top - dp(activity, 12))
         assertEquals(toggle.top, controls.bottom + dp(activity, 12))
         assertEquals(root.height - padding, toggle.bottom)
-        assertTrue(controls.height > dp(activity, 280))
-        assertTrue(play.height > dp(activity, 160))
+        assertTrue(nowPlaying.height >= dp(activity, 56))
+        assertTrue(controls.height > dp(activity, 260))
+        assertTrue(play.height > dp(activity, 140))
+        assertTrue(play.height < dp(activity, 160))
         assertTrue(prev.height > dp(activity, 100))
         assertTrue(play.width >= transport.width)
         assertEquals(dp(activity, 84), toggle.height)
@@ -62,6 +64,7 @@ class LandscapeLayoutTest {
         val activity = launchActivity()
 
         val root = activity.findViewById<View>(R.id.tvTitle).parent as View
+        val nowPlaying = activity.findViewById<View>(R.id.layoutNowPlaying)
         val controls = activity.findViewById<View>(R.id.layoutControls)
         val transport = activity.findViewById<View>(R.id.layoutTransport)
         val toggle = activity.findViewById<View>(R.id.btnToggle)
@@ -73,7 +76,8 @@ class LandscapeLayoutTest {
         assertEquals(dp(activity, 52), toggle.height)
         assertEquals(root.height - padding, toggle.bottom)
         assertTrue(toggle.top > controls.bottom)
-        assertTrue(controls.height >= dp(activity, 220))
+        assertTrue(nowPlaying.height >= dp(activity, 56))
+        assertTrue(controls.height >= dp(activity, 230))
         assertEquals(sp(activity, 24f), textSize(activity, R.id.btnPlayback), 0.5f)
         assertEquals(sp(activity, 18f), textSize(activity, R.id.btnToggle), 0.5f)
     }

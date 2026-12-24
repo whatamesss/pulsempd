@@ -11,6 +11,9 @@ interface DirectAudioSink {
     fun flush()
 
     fun close()
+
+    /** Source-format bytes already accepted but not played by the device yet. */
+    fun pendingSourceBytes(): Long = 0L
 }
 
 /**

@@ -62,6 +62,23 @@ class AudioPlayer(
     @Volatile
     private var pcmQueue: PcmAudioQueue? = null
 
+    private val sourceFrameBytes = pcmBytesPerFrame(paFormat, channels)
+    private val s16FrameBytes = 2 * channels
+    private val sourceBytesPerSecond = sampleRate.toLong() * sourceFrameBytes.toLong()
+
+    // AudioTrack output accounting, reset whenever the track is created,
+    // flushed, or discarded. Guarded by trackLock.
+    private var trackBytesWritten = 0L
+    private var trackHeadLastRaw = 0L
+    private var trackHeadWrap = 0L
+
+    private enum class ActivityState { STOPPED, PLAYING, UNDERRUN }
+
+    private var activityState = ActivityState.STOPPED
+    private var activitySinceNanos = System.nanoTime()
+    private var playingForNanos = 0L
+    private var underrunForNanos = 0L
+
     /**
      * Guards short AudioTrack state changes. Native writes are non-blocking and
      * never hold this lock while waiting for buffer space, so a stalled output
@@ -117,19 +134,29 @@ class AudioPlayer(
      * Network reception can now enqueue PCM without waiting for AudioTrack.
      */
     fun startBuffered(scope: CoroutineScope, bufferMillis: Int = 300) {
+        val capacity = AudioBuffer.bytesForMillis(
+            bufferMillis, sampleRate, sourceFrameBytes
+        )
+        startBufferedInternal(scope, capacity)
+    }
+
+    /** Starts a buffered writer with an exact negotiated queue capacity in bytes. */
+    fun startBufferedBytes(scope: CoroutineScope, capacityBytes: Int) {
+        startBufferedInternal(scope, capacityBytes.coerceAtLeast(sourceFrameBytes))
+    }
+
+    private fun startBufferedInternal(scope: CoroutineScope, capacityBytes: Int) {
         stopWorker()
         synchronized(trackLock) {
             releasePending = false
             playbackPaused = false
             focusResetPending = false
+            resetOutputAccountingLocked()
         }
         focus.removeListener(focusListener)
         focus.addListener(focusListener)
 
-        val capacity = AudioBuffer.bytesForMillis(
-            bufferMillis, sampleRate, pcmBytesPerFrame(paFormat, channels)
-        )
-        pcmQueue = PcmAudioQueue(capacity)
+        pcmQueue = PcmAudioQueue(capacityBytes)
         val staleSink = synchronized(trackLock) {
             if (directOutput == null) {
                 if (track == null) createAndStartTrackLocked()
@@ -173,6 +200,120 @@ class AudioPlayer(
 
     fun droppedFrames(): Long = pcmQueue?.droppedFrames?.get() ?: 0L
 
+    /**
+     * Atomic timing snapshot for PulseAudio latency replies.
+     *
+     * Bytes between read and write index are still in the network queue.
+     * Bytes removed from that queue but not yet played are reported as
+     * sink latency.
+     */
+    fun latencySnapshot(): PlaybackLatency {
+        synchronized(trackLock) {
+            val queue = pcmQueue
+            val snapshot = queue?.snapshot()
+                ?: PcmAudioQueue.Snapshot(0, 0, 0L)
+            val outputPending = pendingOutputBytesLocked()
+            val queued = snapshot.queuedBytes.toLong()
+            val inFlight = snapshot.inFlightBytes.toLong()
+            val sinkBytes = (inFlight + outputPending).coerceAtLeast(0L)
+            val now = System.nanoTime()
+            updateActivityLocked(
+                now,
+                streamRunningLocked(),
+                queued + inFlight + outputPending > 0L,
+            )
+            val statePlaying = activityState == ActivityState.PLAYING
+            return PlaybackLatency(
+                writeIndex = snapshot.acceptedBytes,
+                readIndex = (snapshot.acceptedBytes - queued).coerceAtLeast(0L),
+                sinkUsec = bytesToUsec(sinkBytes),
+                playing = statePlaying,
+                underrunFor = if (statePlaying) 0L else underrunForNanos / 1_000L,
+                playingFor = if (statePlaying) playingForNanos / 1_000L else 0L,
+            )
+        }
+    }
+
+    private fun bytesToUsec(bytes: Long): Long {
+        if (bytes <= 0L || sourceBytesPerSecond <= 0L) return 0L
+        return bytes * 1_000_000L / sourceBytesPerSecond
+    }
+
+    private fun pendingOutputBytesLocked(): Long {
+        var pending = 0L
+        track?.let { t ->
+            val writtenFrames = trackBytesWritten / s16FrameBytes
+            val headFrames = playbackHeadFramesLocked(t)
+            val frames = (writtenFrames - headFrames).coerceAtLeast(0L)
+            pending += frames * sourceFrameBytes
+        }
+        directSink?.let { sink ->
+            pending += sink.pendingSourceBytes().coerceAtLeast(0L)
+        }
+        return pending
+    }
+
+    private fun playbackHeadFramesLocked(t: AudioTrack): Long {
+        val raw = t.playbackHeadPosition.toLong() and 0xFFFF_FFFFL
+        if (raw < trackHeadLastRaw && trackHeadLastRaw - raw > (1L shl 31)) {
+            trackHeadWrap += 1L shl 32
+        }
+        trackHeadLastRaw = raw
+        return trackHeadWrap + raw
+    }
+
+    private fun resetOutputAccountingLocked() {
+        trackBytesWritten = 0L
+        trackHeadLastRaw = 0L
+        trackHeadWrap = 0L
+        activityState = ActivityState.STOPPED
+        activitySinceNanos = System.nanoTime()
+        playingForNanos = 0L
+        underrunForNanos = 0L
+    }
+
+    private fun refreshActivityLocked() {
+        val snapshot = pcmQueue?.snapshot()
+        val queued = snapshot?.queuedBytes?.toLong() ?: 0L
+        val inFlight = snapshot?.inFlightBytes?.toLong() ?: 0L
+        val hasAudio = queued + inFlight + pendingOutputBytesLocked() > 0L
+        updateActivityLocked(
+            System.nanoTime(),
+            streamRunningLocked(),
+            hasAudio,
+        )
+    }
+
+    private fun streamRunningLocked(): Boolean {
+        val active = !playbackPaused && !releasePending && focus.isEnabled()
+        val currentTrack = track
+        return active && if (currentTrack != null) {
+            currentTrack.playState == AudioTrack.PLAYSTATE_PLAYING
+        } else {
+            directSink != null
+        }
+    }
+
+    private fun updateActivityLocked(now: Long, running: Boolean, hasAudio: Boolean) {
+        val elapsed = (now - activitySinceNanos).coerceAtLeast(0L)
+        when (activityState) {
+            ActivityState.PLAYING -> playingForNanos += elapsed
+            ActivityState.UNDERRUN -> underrunForNanos += elapsed
+            ActivityState.STOPPED -> Unit
+        }
+        activitySinceNanos = now
+        val desired = when {
+            !running -> ActivityState.STOPPED
+            hasAudio -> ActivityState.PLAYING
+            else -> ActivityState.UNDERRUN
+        }
+        if (desired != activityState) {
+            activityState = desired
+            playingForNanos = 0L
+            underrunForNanos = 0L
+        }
+    }
+
     /** Drop buffered audio, including the data already handed to AudioTrack. */
     fun flush() {
         flushGeneration++
@@ -197,6 +338,10 @@ class AudioPlayer(
                     Log.w(TAG, "flush track: ${e.message}")
                 }
             }
+            trackBytesWritten = 0L
+            trackHeadLastRaw = 0L
+            trackHeadWrap = 0L
+            refreshActivityLocked()
         }
     }
 
@@ -220,18 +365,21 @@ class AudioPlayer(
             } catch (e: Exception) {
                 Log.w(TAG, "pause: ${e.message}")
             }
+            refreshActivityLocked()
         }
     }
 
     fun resume() {
         synchronized(trackLock) {
             playbackPaused = false
-            if (releasePending || focusResetPending || !focus.isEnabled()) return
-            try {
-                track?.play()
-            } catch (e: Exception) {
-                Log.w(TAG, "resume: ${e.message}")
+            if (!releasePending && !focusResetPending && focus.isEnabled()) {
+                try {
+                    track?.play()
+                } catch (e: Exception) {
+                    Log.w(TAG, "resume: ${e.message}")
+                }
             }
+            refreshActivityLocked()
         }
     }
 
@@ -276,7 +424,11 @@ class AudioPlayer(
                         Log.w(TAG, "focus pause: ${e.message}")
                     }
                 }
+                trackBytesWritten = 0L
+                trackHeadLastRaw = 0L
+                trackHeadWrap = 0L
             }
+            refreshActivityLocked()
         }
     }
 
@@ -328,6 +480,9 @@ class AudioPlayer(
         val existing = track
         track = null
         if (existing != null) stopAndReleaseLocked(existing)
+        trackBytesWritten = 0L
+        trackHeadLastRaw = 0L
+        trackHeadWrap = 0L
         directSink = sink
         directSinkVersion = version
     }
@@ -377,6 +532,9 @@ class AudioPlayer(
                 AudioManager.AUDIO_SESSION_ID_GENERATE
             )
             track = t
+            trackBytesWritten = 0L
+            trackHeadLastRaw = 0L
+            trackHeadWrap = 0L
             val preferredDevice = preferredDeviceProvider()
             if (preferredDevice != null) {
                 try {
@@ -498,29 +656,55 @@ class AudioPlayer(
     private fun writeAllowed(generation: Long): Boolean =
         generation == flushGeneration && outputAllowed() && !playbackPaused
 
-    private fun CoroutineScope.shouldDiscard(): Boolean =
-        isActive && !releasePending && !focus.isEnabled()
-
     private class DirectWriteResult(val done: Boolean, val sourceOffset: Int)
 
-    /** Write one PCM frame, called by the playback worker. */
+    /** Releases source bytes from the queue's in-flight count as they leave the writer. */
+    private class InFlightTracker(
+        private val totalBytes: Int,
+        private val queue: PcmAudioQueue?,
+    ) {
+        private var releasedBytes = 0
+
+        fun handOff(bytes: Int) {
+            val remaining = totalBytes - releasedBytes
+            val n = bytes.coerceIn(0, remaining.coerceAtLeast(0))
+            if (n <= 0) return
+            releasedBytes += n
+            queue?.releaseInFlight(n)
+        }
+
+        fun finish() {
+            handOff(totalBytes - releasedBytes)
+        }
+    }
+
+    /** Write one PCM packet, called directly by tests and the playback worker. */
     fun write(pcm: ByteArray) {
-        val generation = flushGeneration
+        writePacket(pcm, flushGeneration, queue = null)
+    }
+
+    private fun writePacket(pcm: ByteArray, generation: Long, queue: PcmAudioQueue?) {
+        val tracker = InFlightTracker(pcm.size, queue)
         writing = true
         try {
-            writePcm(pcm, generation)
+            writePcm(pcm, generation, tracker)
         } finally {
+            tracker.finish()
             writing = false
         }
     }
 
-    private fun writePcm(pcm: ByteArray, generation: Long) {
+    private fun writePcm(pcm: ByteArray, generation: Long, tracker: InFlightTracker) {
         if (directOutput != null) ensureTrackReady()
         val sink = synchronized(trackLock) { directSink }
-        val sourceOffset = if (sink == null) 0 else writeDirectOrFallback(sink, pcm, generation)
+        val sourceOffset = if (sink == null) {
+            0
+        } else {
+            writeDirectOrFallback(sink, pcm, generation, tracker)
+        }
         if (sourceOffset < 0) return
         val remaining = if (sourceOffset == 0) pcm else pcm.copyOfRange(sourceOffset, pcm.size)
-        writeTrack(toS16(remaining), generation)
+        writeTrack(toS16(remaining), generation, tracker)
     }
 
     /**
@@ -532,8 +716,9 @@ class AudioPlayer(
         sink: DirectAudioSink,
         pcm: ByteArray,
         generation: Long,
+        tracker: InFlightTracker,
     ): Int {
-        val result = writeDirect(sink, pcm, generation)
+        val result = writeDirect(sink, pcm, generation, tracker)
         if (result.done) return -1
         val failedSink = synchronized(trackLock) {
             if (directSink === sink) {
@@ -554,8 +739,10 @@ class AudioPlayer(
         }
     }
 
-    private fun writeTrack(s16: ByteArray, generation: Long) {
+    private fun writeTrack(s16: ByteArray, generation: Long, tracker: InFlightTracker) {
         var offset = 0
+        var s16Accepted = 0L
+        var sourceAccounted = 0L
         while (offset < s16.size && writeAllowed(generation)) {
             val length = minOf(WRITE_CHUNK_BYTES, s16.size - offset)
             val result = writeChunk(s16, offset, length, generation)
@@ -569,6 +756,13 @@ class AudioPlayer(
                 return
             } else {
                 offset += n
+                s16Accepted += n
+                val sourceBytes = s16Accepted / s16FrameBytes * sourceFrameBytes
+                val delta = sourceBytes - sourceAccounted
+                if (delta > 0L) {
+                    tracker.handOff(delta.toInt())
+                    sourceAccounted = sourceBytes
+                }
             }
         }
     }
@@ -577,6 +771,7 @@ class AudioPlayer(
         sink: DirectAudioSink,
         pcm: ByteArray,
         generation: Long,
+        tracker: InFlightTracker,
     ): DirectWriteResult {
         val frameBytes = pcmBytesPerFrame(paFormat, channels)
         var offset = 0
@@ -592,7 +787,10 @@ class AudioPlayer(
                     WRITE_SKIPPED -> stop = true
                     in Int.MIN_VALUE until 0 -> done = false
                     0 -> Thread.sleep(WRITE_RETRY_MS)
-                    else -> offset += accepted
+                    else -> {
+                        offset += accepted
+                        tracker.handOff(accepted)
+                    }
                 }
             }
         }
@@ -640,10 +838,9 @@ class AudioPlayer(
             return@synchronized ChunkWrite(WRITE_SKIPPED, null)
         }
         try {
-            ChunkWrite(
-                t.write(pcm, offset, length, AudioTrack.WRITE_NON_BLOCKING),
-                t
-            )
+            val written = t.write(pcm, offset, length, AudioTrack.WRITE_NON_BLOCKING)
+            if (written > 0) trackBytesWritten += written
+            ChunkWrite(written, t)
         } catch (e: Exception) {
             Log.w(TAG, "write: ${e.message}")
             ChunkWrite(WRITE_ERROR, t)
@@ -656,38 +853,36 @@ class AudioPlayer(
             when {
                 playbackPaused -> delay(WRITE_RETRY_MS)
                 !focus.isEnabled() -> {
-                    // Audio focus belongs to another app. Keep consuming PCM
-                    // at real-time pace so MPD keeps its PulseAudio credits
-                    // flowing and does not race ahead silently; playback
-                    // resumes from the current position when focus returns.
+                    // Audio focus belongs to another app. Drop new PCM rather
+                    // than retaining a stale backlog or pacing discards by
+                    // output consumption; PulseAudio credit is granted from
+                    // stream time and does not depend on this queue.
                     discardOne(queue)
                 }
                 else -> {
                     ensureTrackReady()
-                    val pcm = runInterruptible { queue.take() }
-                    if (!playbackPaused && focus.isEnabled() && !releasePending) {
-                        write(pcm)
+                    val taken = runInterruptible { queue.takeWithEpoch() }
+                    val generation = flushGeneration
+                    val stillCurrent = taken.epoch == queue.currentEpoch() &&
+                        generation == flushGeneration &&
+                        !playbackPaused && focus.isEnabled() && !releasePending
+                    if (stillCurrent) {
+                        writePacket(taken.pcm, generation, queue)
+                    } else {
+                        queue.releaseInFlight(taken.pcm.size)
                     }
                 }
             }
         }
     }
 
-    private suspend fun CoroutineScope.discardOne(queue: PcmAudioQueue) {
+    private suspend fun discardOne(queue: PcmAudioQueue) {
         val pcm = queue.poll()
         if (pcm == null) {
             delay(WRITE_RETRY_MS)
             return
         }
-        val bytesPerFrame = pcmBytesPerFrame(paFormat, channels)
-        val frames = maxOf(1, pcm.size / bytesPerFrame)
-        var remainingNanos = frames.toLong() * 1_000_000_000L / sampleRate
-        while (remainingNanos > 0 && shouldDiscard()) {
-            val waitMs = (remainingNanos / 1_000_000L).coerceIn(1L, 20L)
-            val started = System.nanoTime()
-            delay(waitMs)
-            remainingNanos -= System.nanoTime() - started
-        }
+        queue.releaseInFlight(pcm.size)
     }
 
     /**
@@ -729,6 +924,7 @@ class AudioPlayer(
             expectedSink = directSink
             directSink = null
             directSinkVersion = -1L
+            resetOutputAccountingLocked()
             job = playbackJob
             playbackJob = null
         }
@@ -761,6 +957,7 @@ class AudioPlayer(
             expectedSink = directSink
             directSink = null
             directSinkVersion = -1L
+            resetOutputAccountingLocked()
         }
         releaseDirectSink(expectedSink)
         val released = java.util.concurrent.atomic.AtomicBoolean(false)

@@ -311,6 +311,10 @@ class MpdMediaSessionTest {
                 assertTrue(shadowAudio.lastAudioFocusRequest.audioFocusRequest === lostRequest)
 
                 shadowAudio.setIsMusicActive(false)
+                // A brief silent moment while the other app starts or
+                // switches tracks must not let us steal focus right back.
+                advanceMain(1_000)
+                assertTrue(shadowAudio.lastAudioFocusRequest.audioFocusRequest === lostRequest)
                 val second = awaitNewFocusRequest(shadowAudio, lostRequest)
                 idleMain()
                 assertTrue(second.audioFocusRequest !== lostRequest)

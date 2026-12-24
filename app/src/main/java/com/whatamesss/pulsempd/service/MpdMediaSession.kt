@@ -147,6 +147,7 @@ class MpdMediaSession(
     private var mdpPlaying = false
     private var clientPlaying = false
     private var focusRetryJob: Job? = null
+    private var focusLostAt = 0L
     private var outputFocusSuppressed = false
     private var resumeAfterFocusGain = false
     private var awaitingFocusResume = false
@@ -387,6 +388,7 @@ class MpdMediaSession(
                 focusHeld = false
                 focusSuppressed = true
                 focusRequest = null
+                focusLostAt = clock()
                 PlaybackFocus.global.setEnabled(false)
                 false
             }
@@ -396,6 +398,7 @@ class MpdMediaSession(
     private fun onFocusAcquired() {
         focusHeld = true
         focusSuppressed = false
+        focusLostAt = 0L
         stopFocusRetry()
         if (!outputFocusSuppressed) {
             PlaybackFocus.global.setEnabled(mdpPlaying || awaitingFocusResume || clientPlaying)
@@ -425,6 +428,7 @@ class MpdMediaSession(
                 focusSuppressed = true
                 awaitingFocusResume = false
                 focusResumeDeadline = 0L
+                focusLostAt = clock()
                 abandonFocus()
                 suppressOutputForFocus(resume)
                 PlaybackFocus.global.setEnabled(false)
@@ -483,9 +487,16 @@ class MpdMediaSession(
                 delay(FOCUS_RETRY_MS)
                 if (!wantsFocus() || focusHeld || focusRequest != null) return@launch
                 val manager = audioManager
-                if (manager != null && manager.isMusicActive) continue
-                if (requestFocus()) return@launch
-                delay(FOCUS_FAILED_RETRY_MS)
+                if (manager != null && manager.isMusicActive) {
+                    // Another app is actually playing. Restart the quiet
+                    // window so a brief gap cannot be mistaken for an idle
+                    // device and reclaimed.
+                    focusLostAt = clock()
+                } else if (clock() - focusLostAt >= FOCUS_RECLAIM_QUIET_MS) {
+                    if (requestFocus()) return@launch
+                    focusLostAt = clock()
+                    delay(FOCUS_FAILED_RETRY_MS)
+                }
             }
         }
     }
@@ -511,6 +522,10 @@ class MpdMediaSession(
         const val BACKGROUND_TRANSITION_MS = 2_000L
         const val FOCUS_RETRY_MS = 250L
         const val FOCUS_FAILED_RETRY_MS = 1_000L
+        // Give a newly launched app time to start its audio track before
+        // reclaiming focus after a permanent loss, and require a continuous
+        // quiet window before reclaiming after other playback stops.
+        const val FOCUS_RECLAIM_QUIET_MS = 3_000L
         const val FOCUS_RESUME_TIMEOUT_MS = 15_000L
     }
 }
