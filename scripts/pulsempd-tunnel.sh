@@ -20,9 +20,10 @@ LATENCY_MS="${PULSEMPD_LATENCY_MS:-1000}"
 RECONNECT_MS="${PULSEMPD_RECONNECT_MS:-1000}"
 # Default to the host's 48 kHz output rate so PipeWire resamples sources to it.
 # Pass --rate (for example --rate 24/96) to match a higher-rate source and let
-# PipeWire avoid resampling.
+# PipeWire avoid resampling. S32LE keeps an integer path into the USB DAC by
+# default; float32le is available when a floating-point tunnel is preferred.
 SINK_RATE="${PULSEMPD_RATE:-48000}"
-SINK_FORMAT="${PULSEMPD_FORMAT:-float32le}"
+SINK_FORMAT="${PULSEMPD_FORMAT:-s32le}"
 STATE_DIR="${XDG_RUNTIME_DIR:-${TMPDIR:-/tmp}}"
 STATE_FILE="$STATE_DIR/pulsempd-tunnel.$UID.state"
 
@@ -43,9 +44,10 @@ Options:
                     96000. PipeWire resamples to this output rate unless it
                     matches the source rate. A slash form sets both format and
                     rate, for example 16/44.1, 24/44.1, or 24/96.
-  --format FORMAT   PipeWire tunnel sample format: float32le (default), s32le,
-                    s24le, s24-32le, s16le, or shorthand 16, 24, 32, float.
-                    Big-endian variants are accepted too.
+  --format FORMAT   PipeWire tunnel sample format, using s24le-style names:
+                    s32le (default), s24le, s24-32le, s16le, or float32le.
+                    Big-endian variants are accepted too. Short aliases such
+                    as 16, 24, 32, and float are also accepted.
   --nodefault       Create the tunnel sink without changing the default sink.
   --disable         Unload the tunnel and restore the previous default sink.
   -h, --help        Show this help.
