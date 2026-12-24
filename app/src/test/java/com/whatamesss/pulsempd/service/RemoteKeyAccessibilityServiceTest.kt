@@ -1,5 +1,6 @@
 package com.whatamesss.pulsempd.service
 
+import android.app.Application
 import android.content.Context
 import android.content.Intent
 import android.view.KeyEvent
@@ -15,6 +16,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 
 @RunWith(RobolectricTestRunner::class)
 class RemoteKeyAccessibilityServiceTest {
@@ -156,6 +158,31 @@ class RemoteKeyAccessibilityServiceTest {
             }
             assertEquals(2, mpd.commands.count { it == "stop" })
         }
+    }
+
+    @Test
+    fun systemBindResumesWantedServerWithoutWaitingForStickyRestart() {
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        ServerRunState.markStarted(context, 4713)
+        val remote = accessibilityService()
+
+        remote.resumeWantedServer()
+
+        val started = shadowOf(context).nextStartedService
+        assertEquals(PulseAudioService::class.java.name, started.component?.className)
+        assertEquals(PulseAudioService.ACTION_START, started.action)
+        assertEquals(4713, started.getIntExtra(PulseAudioService.EXTRA_PORT, -1))
+    }
+
+    @Test
+    fun systemBindLeavesStoppedServerStopped() {
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        ServerRunState.markStopped(context)
+        val remote = accessibilityService()
+
+        remote.resumeWantedServer()
+
+        assertEquals(null, shadowOf(context).nextStartedService)
     }
 
     @Test

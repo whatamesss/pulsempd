@@ -2,8 +2,11 @@ package com.whatamesss.pulsempd.service
 
 import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.AccessibilityServiceInfo
+import android.content.Intent
+import android.util.Log
 import android.view.KeyEvent
 import android.view.accessibility.AccessibilityEvent
+import androidx.core.content.ContextCompat
 
 /**
  * Optional global key filter for TV firmwares that send remote transport keys
@@ -20,6 +23,23 @@ class RemoteKeyAccessibilityService : AccessibilityService() {
     override fun onServiceConnected() {
         super.onServiceConnected()
         AccessibilitySession.onServiceConnected(this)
+        resumeWantedServer()
+    }
+
+    /**
+     * The system rebinds an enabled accessibility service as soon as the
+     * process dies, often before Android delivers the sticky restart to
+     * [PulseAudioService]. Start the foreground service right away so a
+     * Hisense SIGKILL does not leave the tunnel down waiting for service
+     * backoff. Failures fall back to the normal sticky restart.
+     */
+    internal fun resumeWantedServer() {
+        if (!ServerRunState.isWanted(this)) return
+        val start = Intent(this, PulseAudioService::class.java)
+            .setAction(PulseAudioService.ACTION_START)
+            .putExtra(PulseAudioService.EXTRA_PORT, ServerRunState.port(this))
+        runCatching { ContextCompat.startForegroundService(this, start) }
+            .onFailure { Log.w(TAG, "Could not resume PulseMPD after service bind", it) }
     }
 
     override fun onDestroy() {
@@ -50,4 +70,8 @@ class RemoteKeyAccessibilityService : AccessibilityService() {
         RemoteKeyHandler.handle(event) { command ->
             RemoteKeyDispatcher.dispatchBackground(command, this)
         }
+
+    private companion object {
+        const val TAG = "PulseMPD.A11y"
+    }
 }
