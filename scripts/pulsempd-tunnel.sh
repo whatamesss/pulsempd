@@ -41,7 +41,8 @@ Options:
   --rate RATE       PipeWire tunnel sample rate. Accepts 48 or 48k for 48000 Hz,
                     44.1, 44.1k, or 44100 for 44100 Hz, or a full rate such as
                     96000. PipeWire resamples to this output rate unless it
-                    matches the source rate. A slash form such as 24/96 sets both.
+                    matches the source rate. A slash form sets both format and
+                    rate, for example 16/44.1, 24/44.1, or 24/96.
   --format FORMAT   PipeWire tunnel sample format: float32le (default), s32le,
                     s24le, s24-32le, s16le, or shorthand 16, 24, 32, float.
                     Big-endian variants are accepted too.

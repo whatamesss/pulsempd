@@ -33,7 +33,9 @@ session. Set the format and rate with `--format` and `--rate`
 - `--rate 44.1`, `--rate 44.1k`, `--rate 44100` for 44.1 kHz CD rate
 - `--format float32le`, `s32le`, `s24le`, `s24-32le`, `s16le`
 - Shorthand: `--format float`, `16`, `24`, `32`
-- `--rate 24/96` sets both the format (24-bit) and rate (96 kHz)
+- `--rate 16/44.1` sets `s16le` at 44.1 kHz
+- `--rate 24/44.1` sets `s24le` at 44.1 kHz
+- `--rate 24/96` sets `s24le` at 96 kHz
 - `s24_32le` is accepted and passed to PipeWire as `s24-32le`
 
 ```bash
@@ -42,6 +44,8 @@ PULSEMPD_RECONNECT_MS=2000 ./scripts/pulsempd-tunnel.sh
 PULSEMPD_RATE=48000 PULSEMPD_FORMAT=s16le ./scripts/pulsempd-tunnel.sh
 ./scripts/pulsempd-tunnel.sh --rate 44.1
 ./scripts/pulsempd-tunnel.sh --rate 44.1 --format s16le
+./scripts/pulsempd-tunnel.sh --rate 16/44.1
+./scripts/pulsempd-tunnel.sh --rate 24/44.1
 ./scripts/pulsempd-tunnel.sh --rate 24/96
 ```
 
