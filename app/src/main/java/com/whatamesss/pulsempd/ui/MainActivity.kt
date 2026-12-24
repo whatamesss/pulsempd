@@ -691,9 +691,10 @@ class MainActivity : AppCompatActivity() {
             }
             is ServerState.ClientConnected -> {
                 renderToggleLabel()
-                binding.tvStatus.text = clientStatusText(this, state.ip, state.format)
-                addressDisplay.show(state.localIp, state.port)
                 val preferredHost = MpdPreferences.load(this).host
+                val shownHost = HostNames.cachedHost(state.ip) ?: state.ip
+                binding.tvStatus.text = clientStatusText(this, shownHost, state.format)
+                addressDisplay.show(state.localIp, state.port)
                 HostNames.resolve(lifecycleScope, state.ip, preferredHost) { host ->
                     if (serverState == state) {
                         binding.tvStatus.text = clientStatusText(this, host, state.format)

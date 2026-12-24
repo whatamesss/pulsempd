@@ -17,14 +17,15 @@ class LocalAddressDisplay(
 
     private var token = 0
 
-    /** Shows [ip]:[port], upgrading to its host name when DNS confirms it. */
+    /** Shows the host name, or [ip]:[port] when no verified name is known. */
     fun show(ip: String?, port: Int) {
         val current = ++token
         if (ip.isNullOrBlank() || ip == "0.0.0.0") {
             text.text = "—"
             return
         }
-        text.text = "$ip:$port"
+        val cached = HostNames.cachedHost(ip)
+        text.text = "${cached ?: ip}:$port"
         HostNames.resolve(scope, ip, preferredHost()) { host ->
             if (current == token) text.text = "$host:$port"
         }

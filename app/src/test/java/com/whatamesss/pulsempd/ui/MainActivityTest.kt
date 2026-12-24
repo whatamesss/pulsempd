@@ -50,6 +50,7 @@ class MainActivityTest {
         RemoteKeyDispatcher.resetForTests()
         AccessibilitySession.resetForTests()
         HttpSourceProbe.resetForTests()
+        HostNames.clearCacheForTests()
     }
 
     @Before
@@ -92,6 +93,28 @@ class MainActivityTest {
         invokeOnStateChanged(activity, ServerState.Error("boom"))
         idleMain()
         assertEquals("Error: boom", activity.view<TextView>(R.id.tvStatus).text.toString())
+    }
+
+    @Test
+    fun cachedHostNamesAvoidRawIpFlashesAcrossStateChanges() {
+        HostNames.cacheHost("127.0.0.1", "pixel")
+        HostNames.cacheHost("10.0.0.5", "laptop")
+        val activity = Robolectric.buildActivity(MainActivity::class.java).setup().get()
+
+        invokeOnStateChanged(activity, ServerState.Running(port = 4713, ip = "127.0.0.1"))
+        idleMain()
+        assertEquals("pixel:4713", activity.view<TextView>(R.id.tvAddress).text.toString())
+
+        invokeOnStateChanged(
+            activity,
+            ServerState.ClientConnected("10.0.0.5", "127.0.0.1", 4713, "16:44.1k")
+        )
+        idleMain()
+        assertEquals(
+            "Client: laptop 16:44.1k",
+            activity.view<TextView>(R.id.tvStatus).text.toString()
+        )
+        assertEquals("pixel:4713", activity.view<TextView>(R.id.tvAddress).text.toString())
     }
 
     @Test
