@@ -517,6 +517,15 @@ class MainActivityTest {
     }
 
     @Test
+    fun portraitNowPlayingAlwaysReservesTwoLines() {
+        val activity = Robolectric.buildActivity(MainActivity::class.java).setup().get()
+        val text = activity.view<TextView>(R.id.tvNowPlaying)
+
+        assertEquals(2, text.minLines)
+        assertEquals(2, text.maxLines)
+    }
+
+    @Test
     fun nowPlayingRowIsHiddenWithoutMpdConfig() {
         val activity = Robolectric.buildActivity(MainActivity::class.java).setup().get()
 
