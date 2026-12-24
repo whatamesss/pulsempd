@@ -296,6 +296,17 @@ class MainActivityTest {
     }
 
     @Test
+    fun portraitPlaybackButtonIsTallEnoughForBothLabelLines() {
+        val activity = Robolectric.buildActivity(MainActivity::class.java).setup().get()
+        val playback = activity.view<Button>(R.id.btnPlayback)
+
+        assertEquals(
+            activity.resources.getDimensionPixelSize(R.dimen.transport_primary_height),
+            playback.layoutParams.height,
+        )
+    }
+
+    @Test
     fun touchTransportButtonsSendMpdCommandsWhileServerIsStopped() {
         FakeMpdServer().use { mpd ->
             val context = ApplicationProvider.getApplicationContext<Context>()
