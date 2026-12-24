@@ -444,9 +444,14 @@ class HttpBackendUiTest {
     @Test
     fun portraitTogglesAndBufferRowsKeepControlsOrdered() {
         val activity = launch()
+        val settings = activity.view<LinearLayout>(R.id.layoutSettings)
         val toggles = activity.view<LinearLayout>(R.id.layoutToggles)
+        val backend = activity.view<View>(R.id.layoutBackend)
         val bufferRow = activity.view<LinearLayout>(R.id.layoutBufferRow)
 
+        assertTrue(toggles.parent === settings)
+        assertTrue(settings.indexOfChild(toggles) < settings.indexOfChild(backend))
+        assertEquals(settings.childCount - 1, settings.indexOfChild(bufferRow))
         assertEquals(LinearLayout.HORIZONTAL, toggles.orientation)
         assertTrue(toggles.getChildAt(0) === activity.view<View>(R.id.swDarkMode))
         assertTrue(toggles.getChildAt(1) === activity.view<View>(R.id.cbStartAtBoot))
@@ -461,15 +466,23 @@ class HttpBackendUiTest {
 
     @Test
     @Config(qualifiers = "w960dp-h540dp-land")
-    fun landscapeCompactRowKeepsTogglesLeftOfBuffer() {
+    fun landscapePutsTogglesAboveBackendAndBufferLast() {
         val activity = launch()
+        val settings = activity.view<LinearLayout>(R.id.layoutSettings)
+        val toggles = activity.view<LinearLayout>(R.id.layoutToggles)
+        val backend = activity.view<View>(R.id.layoutBackend)
         val row = activity.view<LinearLayout>(R.id.layoutBuffer)
 
-        assertTrue(row.getChildAt(0) === activity.view<View>(R.id.swDarkMode))
-        assertTrue(row.getChildAt(1) === activity.view<View>(R.id.cbStartAtBoot))
-        assertTrue(row.getChildAt(2) === activity.view<View>(R.id.cbMpdOutput))
-        assertEquals("Buffer (ms)", (row.getChildAt(3) as TextView).text.toString())
-        assertTrue(row.getChildAt(4) === activity.view<View>(R.id.etBuffer))
+        assertTrue(toggles.parent === settings)
+        assertTrue(settings.indexOfChild(toggles) < settings.indexOfChild(backend))
+        assertEquals(settings.childCount - 1, settings.indexOfChild(row))
+        assertEquals(LinearLayout.HORIZONTAL, toggles.orientation)
+        assertTrue(toggles.getChildAt(0) === activity.view<View>(R.id.swDarkMode))
+        assertTrue(toggles.getChildAt(1) === activity.view<View>(R.id.cbStartAtBoot))
+        assertTrue(toggles.getChildAt(2) === activity.view<View>(R.id.cbMpdOutput))
+        assertEquals(LinearLayout.HORIZONTAL, row.orientation)
+        assertEquals("Buffer (ms)", (row.getChildAt(0) as TextView).text.toString())
+        assertTrue(row.getChildAt(1) === activity.view<View>(R.id.etBuffer))
         assertEquals(
             activity.view<TextView>(R.id.tvPortLabel).textSize,
             activity.view<TextView>(R.id.tvBufferLabel).textSize,
