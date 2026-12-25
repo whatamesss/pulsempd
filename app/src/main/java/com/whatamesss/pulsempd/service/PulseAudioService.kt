@@ -20,6 +20,7 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.LifecycleService
 import androidx.lifecycle.lifecycleScope
 import com.whatamesss.pulsempd.R
+import com.whatamesss.pulsempd.audio.AudioStreamSilencer
 import com.whatamesss.pulsempd.audio.HttpStreamPlayer
 import com.whatamesss.pulsempd.audio.MediaHttpStreamPlayer
 import com.whatamesss.pulsempd.audio.preferredFallbackDevice
@@ -36,6 +37,7 @@ import com.whatamesss.pulsempd.ui.BufferPreferences
 import com.whatamesss.pulsempd.usb.UsbAudioManager
 import com.whatamesss.pulsempd.ui.MainActivity
 import kotlinx.coroutines.*
+import java.net.InetSocketAddress
 import java.net.ServerSocket
 import java.net.Socket
 import java.util.concurrent.atomic.AtomicLong
@@ -107,6 +109,11 @@ class PulseAudioService : LifecycleService() {
     private var focusResumeJob: Job? = null
     private val mpdOutput by lazy { MpdOutputController(this) }
     private lateinit var usbAudioManager: UsbAudioManager
+    private lateinit var otherAudioSilencer: AudioStreamSilencer
+    @Volatile
+    private var playbackAudible = false
+    @Volatile
+    private var silencingEnabled = false
     private lateinit var mediaSession: MpdMediaSession
     private val mediaButtonReceiver = RemoteButtonReceiver()
     private var wakeLock: PowerManager.WakeLock? = null
@@ -141,8 +148,12 @@ class PulseAudioService : LifecycleService() {
         // recreate the accessibility binding that died with the old process.
         AccessibilitySession.restore(this)
         createNotificationChannel()
+        otherAudioSilencer = AudioStreamSilencer(this)
         usbAudioManager = UsbAudioManager(this)
-        usbAudioManager.stateListener = { usbStateListener?.invoke() }
+        usbAudioManager.stateListener = {
+            updateOtherAudioSilencing()
+            usbStateListener?.invoke()
+        }
         usbAudioManager.register()
         registerShutdownReceiver()
         registerMediaButtonReceiver()
@@ -161,6 +172,10 @@ class PulseAudioService : LifecycleService() {
             },
             onFocusRestored = ::onFocusRestored,
             onFocusResumeCancelled = ::cancelFocusResume,
+            onAudibleChanged = { audible ->
+                playbackAudible = audible
+                updateOtherAudioSilencing()
+            },
         )
         RemoteKeyDispatcher.register(this)
         // Keep remote control available while the app is alive, even when the
@@ -299,6 +314,7 @@ class PulseAudioService : LifecycleService() {
         activeBackend = BackendPreferences.load(this)
         activePort = port
         ServerRunState.markStarted(this, port)
+        silencingEnabled = true
         state = ServerState.Starting
 
         val startingText = if (activeBackend == AudioBackend.HTTP) "Connecting…" else "Starting…"
@@ -318,7 +334,7 @@ class PulseAudioService : LifecycleService() {
         usbAudioManager.setActive(true)
         serverJob = lifecycleScope.launch(Dispatchers.IO) {
             try {
-                val ss = ServerSocket(activePort)
+                val ss = openServerSocket(activePort)
                 serverSocket = ss
                 val ip = getLocalIpAddress()
                 state = ServerState.Running(activePort, ip)
@@ -348,6 +364,7 @@ class PulseAudioService : LifecycleService() {
                     updateNotification("Error: server stopped listening")
                     usbAudioManager.setActive(false)
                     mpdOutput.disableBlocking()
+                    releaseOtherAudioSilencing()
                     releaseLocks()
                 }
             } catch (e: CancellationException) {
@@ -362,9 +379,34 @@ class PulseAudioService : LifecycleService() {
                 // keep writing into the tunnel.
                 usbAudioManager.setActive(false)
                 mpdOutput.disableBlocking()
+                releaseOtherAudioSilencing()
                 releaseLocks()
             }
         }
+    }
+
+    /**
+     * Binds the tunnel port with SO_REUSEADDR and retries briefly so a
+     * SIGKILL can leave accepted connections in TIME_WAIT without delaying
+     * the replacement listener.
+     */
+    private suspend fun openServerSocket(port: Int): ServerSocket {
+        var lastFailure: Exception? = null
+        repeat(SOCKET_BIND_ATTEMPTS) { attempt ->
+            val socket = ServerSocket()
+            try {
+                socket.reuseAddress = true
+                socket.bind(InetSocketAddress(port))
+                return socket
+            } catch (e: Exception) {
+                runCatching { socket.close() }
+                lastFailure = e
+                if (attempt + 1 < SOCKET_BIND_ATTEMPTS) delay(SOCKET_BIND_RETRY_MS)
+            }
+        }
+        val failure = lastFailure
+        if (failure != null) throw failure
+        error("Could not bind port $port")
     }
 
     private fun startHttp() {
@@ -573,6 +615,8 @@ class PulseAudioService : LifecycleService() {
         stopService: Boolean = true,
     ) {
         cancelFocusResume()
+        silencingEnabled = false
+        playbackAudible = false
         usbAudioManager.setActive(false)
         val job = serverJob
         serverJob = null
@@ -591,11 +635,29 @@ class PulseAudioService : LifecycleService() {
         // keeps writing into a tunnel that is gone. A later start (including
         // the boot receiver) enables the output again.
         if (awaitMpdDisable) mpdOutput.disableBlocking() else mpdOutput.disable()
+        releaseOtherAudioSilencing()
         releaseLocks()
 
         state = ServerState.Idle
         stopForeground(STOP_FOREGROUND_REMOVE)
         if (stopService) stopSelf()
+    }
+
+    private fun updateOtherAudioSilencing() {
+        if (!::otherAudioSilencer.isInitialized || !::usbAudioManager.isInitialized) return
+        val active = silencingEnabled &&
+            activeBackend == AudioBackend.PULSEAUDIO &&
+            playbackAudible
+        otherAudioSilencer.update(
+            active = active,
+            directUsb = active && usbAudioManager.isDirectActive,
+        )
+    }
+
+    private fun releaseOtherAudioSilencing() {
+        if (::otherAudioSilencer.isInitialized) {
+            otherAudioSilencer.release()
+        }
     }
 
     private fun onFocusRestored(resume: Boolean) {
@@ -797,5 +859,8 @@ class PulseAudioService : LifecycleService() {
         internal fun resetHttpPlayerFactoryForTests() {
             httpPlayerFactory = { MediaHttpStreamPlayer() }
         }
+
+        private const val SOCKET_BIND_ATTEMPTS = 20
+        private const val SOCKET_BIND_RETRY_MS = 100L
     }
 }

@@ -9,13 +9,14 @@ import java.nio.ByteOrder
  *
  * Integer formats are expanded losslessly by shifting the source bits into the
  * top of the 32-bit sample. Float32 is converted with rounding and clamping.
+ * Mono input is duplicated to both stereo channels.
  */
 @Suppress("TooManyFunctions")
 object UsbPcmConverter {
     private const val OUTPUT_FRAME_BYTES = 8
 
     fun supports(format: Int, channels: Int): Boolean {
-        if (channels != 2) return false
+        if (channels !in 1..2) return false
         return when (format) {
             PASampleFormat.S16LE, PASampleFormat.S16BE,
             PASampleFormat.S24LE, PASampleFormat.S24BE,
@@ -38,7 +39,7 @@ object UsbPcmConverter {
         return if (frames == 0) {
             ByteArray(0)
         } else {
-            convertFrames(pcm, format, offset, frames)
+            convertFrames(pcm, format, channels, offset, frames)
         }
     }
 
@@ -50,89 +51,49 @@ object UsbPcmConverter {
     private fun convertFrames(
         pcm: ByteArray,
         format: Int,
+        channels: Int,
         offset: Int,
         frames: Int,
     ): ByteArray? {
         val out = ByteArray(frames * OUTPUT_FRAME_BYTES)
         val output = ByteBuffer.wrap(out).order(ByteOrder.LITTLE_ENDIAN)
-        val input = ByteBuffer.wrap(pcm, offset, frames * sourceFrameBytes(format, 2))
-        val samples = frames * 2
-        when (format) {
-            PASampleFormat.S16LE -> convertS16(input, output, samples, ByteOrder.LITTLE_ENDIAN)
-            PASampleFormat.S16BE -> convertS16(input, output, samples, ByteOrder.BIG_ENDIAN)
-            PASampleFormat.S24LE -> convertS24(input, output, samples, littleEndian = true)
-            PASampleFormat.S24BE -> convertS24(input, output, samples, littleEndian = false)
-            PASampleFormat.S24_32LE -> convertS24In32(input, output, samples, ByteOrder.LITTLE_ENDIAN)
-            PASampleFormat.S24_32BE -> convertS24In32(input, output, samples, ByteOrder.BIG_ENDIAN)
-            PASampleFormat.S32LE -> convertS32(input, output, samples, ByteOrder.LITTLE_ENDIAN)
-            PASampleFormat.S32BE -> convertS32(input, output, samples, ByteOrder.BIG_ENDIAN)
-            PASampleFormat.FLOAT32LE -> convertFloat(input, output, samples, ByteOrder.LITTLE_ENDIAN)
-            PASampleFormat.FLOAT32BE -> convertFloat(input, output, samples, ByteOrder.BIG_ENDIAN)
-            else -> return null
+        val input = ByteBuffer.wrap(
+            pcm,
+            offset,
+            frames * sourceFrameBytes(format, channels),
+        )
+        val bigEndian = format in BIG_ENDIAN_FORMATS
+        if (format != PASampleFormat.S24LE && format != PASampleFormat.S24BE) {
+            input.order(if (bigEndian) ByteOrder.BIG_ENDIAN else ByteOrder.LITTLE_ENDIAN)
+        }
+        repeat(frames) {
+            val left = readSample(input, format)
+            output.putInt(left)
+            output.putInt(if (channels == 2) readSample(input, format) else left)
         }
         return out
     }
 
-    private fun convertS16(input: ByteBuffer, output: ByteBuffer, samples: Int, order: ByteOrder) {
-        input.order(order)
-        repeat(samples) {
-            output.putInt(input.short.toInt() shl 16)
-        }
+    private fun readSample(input: ByteBuffer, format: Int): Int = when (format) {
+        PASampleFormat.S16LE, PASampleFormat.S16BE -> input.short.toInt() shl 16
+        PASampleFormat.S24LE -> readS24(input, littleEndian = true)
+        PASampleFormat.S24BE -> readS24(input, littleEndian = false)
+        PASampleFormat.S24_32LE, PASampleFormat.S24_32BE -> input.int shl 8
+        PASampleFormat.S32LE, PASampleFormat.S32BE -> input.int
+        PASampleFormat.FLOAT32LE, PASampleFormat.FLOAT32BE -> floatToS32(input.float)
+        else -> 0
     }
 
-    private fun convertS24(
-        input: ByteBuffer,
-        output: ByteBuffer,
-        samples: Int,
-        littleEndian: Boolean,
-    ) {
-        repeat(samples) {
-            val b0 = input.get().toInt()
-            val b1 = input.get().toInt() and 0xff
-            val b2 = input.get().toInt()
-            val value = if (littleEndian) {
-                ((b2 shl 16) or (b1 shl 8) or (b0 and 0xff))
-            } else {
-                ((b0 shl 16) or (b1 shl 8) or (b2 and 0xff))
-            }
-            output.putInt(value shl 8)
+    private fun readS24(input: ByteBuffer, littleEndian: Boolean): Int {
+        val b0 = input.get().toInt() and 0xff
+        val b1 = input.get().toInt() and 0xff
+        val b2 = input.get().toInt() and 0xff
+        val value = if (littleEndian) {
+            (b2 shl 16) or (b1 shl 8) or b0
+        } else {
+            (b0 shl 16) or (b1 shl 8) or b2
         }
-    }
-
-    private fun convertS24In32(
-        input: ByteBuffer,
-        output: ByteBuffer,
-        samples: Int,
-        order: ByteOrder,
-    ) {
-        input.order(order)
-        repeat(samples) {
-            output.putInt(input.int shl 8)
-        }
-    }
-
-    private fun convertS32(
-        input: ByteBuffer,
-        output: ByteBuffer,
-        samples: Int,
-        order: ByteOrder,
-    ) {
-        input.order(order)
-        repeat(samples) {
-            output.putInt(input.int)
-        }
-    }
-
-    private fun convertFloat(
-        input: ByteBuffer,
-        output: ByteBuffer,
-        samples: Int,
-        order: ByteOrder,
-    ) {
-        input.order(order)
-        repeat(samples) {
-            output.putInt(floatToS32(input.float))
-        }
+        return value shl 8
     }
 
     private fun sourceFrameBytes(format: Int, channels: Int): Int = when (format) {
@@ -150,4 +111,12 @@ object UsbPcmConverter {
             else -> scaled.toInt()
         }
     }
+
+    private val BIG_ENDIAN_FORMATS = setOf(
+        PASampleFormat.S16BE,
+        PASampleFormat.S24BE,
+        PASampleFormat.S24_32BE,
+        PASampleFormat.S32BE,
+        PASampleFormat.FLOAT32BE,
+    )
 }

@@ -11,12 +11,36 @@ import java.nio.ByteOrder
 
 class UsbPcmConverterTest {
     @Test
-    fun supportsOnlyStereoKnownFormats() {
+    fun supportsMonoAndStereoKnownFormats() {
         assertTrue(UsbPcmConverter.supports(PASampleFormat.S16LE, 2))
         assertTrue(UsbPcmConverter.supports(PASampleFormat.FLOAT32BE, 2))
-        assertFalse(UsbPcmConverter.supports(PASampleFormat.S16LE, 1))
+        assertTrue(UsbPcmConverter.supports(PASampleFormat.S16LE, 1))
+        assertTrue(UsbPcmConverter.supports(PASampleFormat.FLOAT32LE, 1))
+        assertFalse(UsbPcmConverter.supports(PASampleFormat.S16LE, 0))
+        assertFalse(UsbPcmConverter.supports(PASampleFormat.S16LE, 3))
         assertFalse(UsbPcmConverter.supports(PASampleFormat.U8, 2))
-        assertNull(UsbPcmConverter.toS32LE(byteArrayOf(0, 0), PASampleFormat.S16LE, 1))
+        assertNull(UsbPcmConverter.toS32LE(byteArrayOf(0, 0), PASampleFormat.U8, 1))
+    }
+
+    @Test
+    fun duplicatesMonoSamplesToBothStereoChannels() {
+        val s16 = ByteBuffer.allocate(4).order(ByteOrder.LITTLE_ENDIAN)
+            .putShort(0x1234)
+            .putShort(0x8000.toShort())
+            .array()
+        assertInts(
+            intArrayOf(0x12340000, 0x12340000, 0x80000000.toInt(), 0x80000000.toInt()),
+            UsbPcmConverter.toS32LE(s16, PASampleFormat.S16LE, 1),
+        )
+
+        val float = ByteBuffer.allocate(8).order(ByteOrder.LITTLE_ENDIAN)
+            .putFloat(0.5f)
+            .putFloat(-1f)
+            .array()
+        assertInts(
+            intArrayOf(0x40000000, 0x40000000, Int.MIN_VALUE, Int.MIN_VALUE),
+            UsbPcmConverter.toS32LE(float, PASampleFormat.FLOAT32LE, 1),
+        )
     }
 
     @Test

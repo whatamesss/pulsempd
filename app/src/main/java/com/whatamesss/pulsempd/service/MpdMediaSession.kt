@@ -42,13 +42,14 @@ import com.whatamesss.pulsempd.ui.MainActivity
  * All MPD commands run off the main thread; the callbacks arrive on the main
  * handler and only update the advertised playback state there.
  */
-@Suppress("TooManyFunctions")
+@Suppress("TooManyFunctions", "LongParameterList")
 class MpdMediaSession(
     private val context: Context,
     private val scope: CoroutineScope,
     private val onFocusLost: (Boolean) -> Unit = {},
     private val onFocusRestored: (Boolean) -> Unit = {},
     private val onFocusResumeCancelled: () -> Unit = {},
+    private val onAudibleChanged: (Boolean) -> Unit = {},
     private val clock: () -> Long = { SystemClock.uptimeMillis() },
 ) {
     private val callbacks = object : MediaSession.Callback() {
@@ -152,6 +153,7 @@ class MpdMediaSession(
     private var resumeAfterFocusGain = false
     private var awaitingFocusResume = false
     private var focusResumeDeadline = 0L
+    private var audible = false
 
     private val audioFocusListener = AudioManager.OnAudioFocusChangeListener { change ->
         onMain { onAudioFocusChange(change) }
@@ -195,7 +197,7 @@ class MpdMediaSession(
         focusResumeDeadline = 0L
         if (hadOutputSuppression) onFocusResumeCancelled()
         abandonFocus()
-        PlaybackFocus.global.setEnabled(false)
+        setLocalPlaybackEnabled(false)
         session.release()
     }
 
@@ -212,7 +214,7 @@ class MpdMediaSession(
         currentPlaybackState = PlaybackState.STATE_PLAYING
         session.setPlaybackState(playbackState(PlaybackState.STATE_PLAYING))
         stopFocusRetry()
-        PlaybackFocus.global.setEnabled(focusHeld)
+        setLocalPlaybackEnabled(focusHeld)
     }
 
     /** Keeps the advertised playback state current so background keys route here. */
@@ -304,7 +306,7 @@ class MpdMediaSession(
                 state == PlaybackState.STATE_PAUSED -> updateSuppressedPauseFocus()
             else -> releaseFocus()
         }
-        PlaybackFocus.global.setEnabled(focusHeld && wantsFocus())
+        setLocalPlaybackEnabled(focusHeld && wantsFocus())
     }
 
     private fun cancelExpiredFocusResume(state: Int) {
@@ -381,7 +383,7 @@ class MpdMediaSession(
             AudioManager.AUDIOFOCUS_REQUEST_DELAYED -> {
                 focusHeld = false
                 focusSuppressed = false
-                PlaybackFocus.global.setEnabled(false)
+                setLocalPlaybackEnabled(false)
                 true
             }
             else -> {
@@ -389,7 +391,7 @@ class MpdMediaSession(
                 focusSuppressed = true
                 focusRequest = null
                 focusLostAt = clock()
-                PlaybackFocus.global.setEnabled(false)
+                setLocalPlaybackEnabled(false)
                 false
             }
         }
@@ -401,7 +403,7 @@ class MpdMediaSession(
         focusLostAt = 0L
         stopFocusRetry()
         if (!outputFocusSuppressed) {
-            PlaybackFocus.global.setEnabled(mdpPlaying || awaitingFocusResume || clientPlaying)
+            setLocalPlaybackEnabled(mdpPlaying || awaitingFocusResume || clientPlaying)
             return
         }
         val resume = resumeAfterFocusGain
@@ -413,7 +415,7 @@ class MpdMediaSession(
         } else {
             0L
         }
-        PlaybackFocus.global.setEnabled(mdpPlaying || resume || clientPlaying)
+        setLocalPlaybackEnabled(mdpPlaying || resume || clientPlaying)
         onFocusRestored(resume)
     }
 
@@ -431,7 +433,7 @@ class MpdMediaSession(
                 focusLostAt = clock()
                 abandonFocus()
                 suppressOutputForFocus(resume)
-                PlaybackFocus.global.setEnabled(false)
+                setLocalPlaybackEnabled(false)
                 if (resume || clientPlaying) scheduleFocusRetry()
             }
             AudioManager.AUDIOFOCUS_LOSS_TRANSIENT,
@@ -443,7 +445,7 @@ class MpdMediaSession(
                 awaitingFocusResume = false
                 focusResumeDeadline = 0L
                 suppressOutputForFocus(resume)
-                PlaybackFocus.global.setEnabled(false)
+                setLocalPlaybackEnabled(false)
             }
         }
     }
@@ -504,6 +506,15 @@ class MpdMediaSession(
     private fun stopFocusRetry() {
         focusRetryJob?.cancel()
         focusRetryJob = null
+    }
+
+    private fun setLocalPlaybackEnabled(enabled: Boolean) {
+        PlaybackFocus.global.setEnabled(enabled)
+        val nowAudible = focusHeld && wantsFocus()
+        if (nowAudible != audible) {
+            audible = nowAudible
+            onAudibleChanged(nowAudible)
+        }
     }
 
     private fun abandonFocus() {

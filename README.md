@@ -23,9 +23,9 @@ Compared with upstream:
 - **Direct USB DAC output** — in PulseAudio mode, a compatible USB Audio Class 2
   stereo DAC is driven directly through `usbfs` isochronous transfers at the source
   sample rate and precision, bypassing Android's audio mixer
-  and resampling. The normal `AudioTrack` path takes over automatically when the
-  DAC is absent, disconnected, does not support the stream, the stream is mono, or
-  the stream is below 44.1 kHz.
+  and resampling. Mono streams are duplicated to both stereo channels. The normal
+  `AudioTrack` path takes over automatically when the DAC is absent, disconnected,
+  does not support the stream, or the stream is below 44.1 kHz.
 - **One client at a time** — extra PulseAudio connections are refused.
 - **MPD control** — starting/stopping the server enables/disables a configured MPD
   output, the **MPD output** checkbox can turn that automatic enable off so other
@@ -45,10 +45,10 @@ protocol version 16) in Kotlin and accepts connections using the standard
 - Incoming PCM is queued into a bounded buffer and drained by a separate writer
   coroutine, so slow audio writes do not stall network reads. With a supported USB
   DAC attached, the writer sends the stream directly to the DAC at the source rate
-  and converts integer formats losslessly to the DAC's 32-bit PCM; otherwise it
-  falls back to Android `AudioTrack`. Mono streams stay on Android. Streams below
-  44.1 kHz use Android's media stack instead of direct USB, routed to the connected
-  USB DAC when one is attached. The **USB** label at the right of the header (with the title
+  and converts integer formats losslessly to the DAC's 32-bit PCM; mono streams are
+  duplicated to both stereo channels. Otherwise it falls back to Android
+  `AudioTrack`. Streams below 44.1 kHz use Android's media stack instead of direct
+  USB, routed to the connected USB DAC when one is attached. The **USB** label at the right of the header (with the title
   and subtitle sharing the row in landscape) appends the attached DAC model (for
   example `USB: SMSL USB AUDIO`). It is green while direct USB is connected or
   playing, and grey while Android audio plays. The Android fallback routes to a
@@ -57,6 +57,9 @@ protocol version 16) in Kotlin and accepts connections using the standard
   immediately so the kernel `snd-usb-audio` driver is restored for Android audio.
 - Volume and mute commands update the Android `AudioTrack` fallback in real time;
   the direct USB path ignores app volume and mute so the stream stays bit-perfect.
+  While direct USB playback is audible, Android media/system/notification streams
+  are temporarily muted so Kodi menu sounds and TV key clicks do not mix into the
+  music; they are restored when playback stops or switches to the fallback path.
   USB permission is requested once per attachment while the PulseAudio server is
   active, and switching to HTTP leaves the USB path unused.
 - Only one connection is served at a time. A connected client plays even while MPD

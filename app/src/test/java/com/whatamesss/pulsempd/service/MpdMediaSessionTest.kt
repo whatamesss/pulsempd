@@ -409,6 +409,36 @@ class MpdMediaSessionTest {
     }
 
     @Test
+    fun reportsAudibleChangesSoOtherAudioCanBeSilenced() {
+        FakeMpdServer().use { mpd ->
+            val context = ApplicationProvider.getApplicationContext<Context>()
+            MpdPreferences.save(context, MpdPreferences.Config("127.0.0.1", mpd.port, "Android"))
+            val audioManager = context.getSystemService(AudioManager::class.java)
+            val shadowAudio = shadowOf(audioManager)
+            val events = mutableListOf<Boolean>()
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+            val session = MpdMediaSession(
+                context,
+                scope,
+                onAudibleChanged = { events += it },
+            )
+            try {
+                session.activate()
+                awaitFocusRequest(shadowAudio)
+                idleMain()
+                assertEquals(listOf(true), events)
+
+                session.dispatch(MpdPlayback.Command.STOP)
+                idleMain()
+                assertEquals(listOf(true, false), events)
+            } finally {
+                session.release()
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
     fun pulseClientRequestsFocusWhileMpdIsStopped() {
         FakeMpdServer().use { mpd ->
             val context = ApplicationProvider.getApplicationContext<Context>()
