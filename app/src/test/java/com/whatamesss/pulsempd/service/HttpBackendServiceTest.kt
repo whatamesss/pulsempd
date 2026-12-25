@@ -12,6 +12,7 @@ import com.whatamesss.pulsempd.mpd.FakeMpdServer
 import com.whatamesss.pulsempd.mpd.HttpSource
 import com.whatamesss.pulsempd.mpd.HttpSourcePreferences
 import com.whatamesss.pulsempd.mpd.HttpSourceProbe
+import com.whatamesss.pulsempd.mpd.MpdPlayback
 import com.whatamesss.pulsempd.mpd.MpdPreferences
 import com.whatamesss.pulsempd.ui.StartupPreferences
 import org.junit.After
@@ -88,6 +89,82 @@ class HttpBackendServiceTest {
             assertFalse(ServerRunState.isWanted(context))
         } finally {
             service.stopServer()
+        }
+    }
+
+    @Test
+    fun httpStopImmediatelyReleasesPlayerAndShowsStreamStopped() {
+        FakeMpdServer().use { mpd ->
+            MpdPreferences.save(
+                context,
+                MpdPreferences.Config("127.0.0.1", mpd.port, "Android")
+            )
+            BackendPreferences.save(context, AudioBackend.HTTP)
+            HttpSourcePreferences.save(context, HttpSource("mpd", 8000))
+            val players = installPlayers()
+            val service = Robolectric.buildService(PulseAudioService::class.java).create().get()
+            try {
+                service.startServer(4713)
+                awaitCondition("HTTP stream did not start") {
+                    service.state is ServerState.Streaming
+                }
+                val player = players.single()
+
+                service.sendRemoteCommand(MpdPlayback.Command.STOP)
+                shadowOf(Looper.getMainLooper()).idle()
+                assertEquals(1, player.stopCount)
+                assertTrue(service.state is ServerState.StreamStopped)
+
+                mpd.awaitCommand("stop")
+                awaitCondition("HTTP stop did not finish") {
+                    service.state is ServerState.StreamStopped &&
+                        !ServerRunState.isWanted(context)
+                }
+            } finally {
+                service.stopServer()
+            }
+        }
+    }
+
+    @Test
+    fun httpNextAndPreviousDropConnectionThenReconnectFreshPlayer() {
+        FakeMpdServer().use { mpd ->
+            MpdPreferences.save(
+                context,
+                MpdPreferences.Config("127.0.0.1", mpd.port, "Android")
+            )
+            BackendPreferences.save(context, AudioBackend.HTTP)
+            HttpSourcePreferences.save(context, HttpSource("mpd", 8000))
+            val players = installPlayers()
+            val service = Robolectric.buildService(PulseAudioService::class.java).create().get()
+            try {
+                service.startServer(4713)
+                awaitCondition("HTTP stream did not start") {
+                    service.state is ServerState.Streaming
+                }
+                val first = players.single()
+
+                service.sendRemoteCommand(MpdPlayback.Command.NEXT)
+                shadowOf(Looper.getMainLooper()).idle()
+                assertEquals(1, first.stopCount)
+                mpd.awaitCommand("next")
+                awaitCondition("HTTP player did not reconnect after next") {
+                    players.size == 2 && service.state is ServerState.Streaming
+                }
+                assertEquals("http://mpd:8000", players[1].playUrl)
+                assertTrue(ServerRunState.isWanted(context))
+
+                service.sendRemoteCommand(MpdPlayback.Command.PREVIOUS)
+                shadowOf(Looper.getMainLooper()).idle()
+                assertEquals(1, players[1].stopCount)
+                mpd.awaitCommand("previous")
+                awaitCondition("HTTP player did not reconnect after previous") {
+                    players.size == 3 && service.state is ServerState.Streaming
+                }
+                assertEquals("http://mpd:8000", players[2].playUrl)
+            } finally {
+                service.stopServer()
+            }
         }
     }
 

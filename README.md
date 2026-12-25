@@ -121,7 +121,11 @@ the manifest's cleartext setting.
 
 In HTTP mode the **Local port** field on the PulseAudio line stays visible but is
 greyed and disabled, and Start/Stop plays or stops the HTTP stream rather than
-opening the PulseAudio tunnel.
+opening the PulseAudio tunnel. Pressing a transport Stop releases the
+`MediaPlayer` immediately so buffered audio cannot keep playing after MPD stops.
+Prev/Next release the HTTP connection before sending the MPD skip command and
+open a fresh stream connection after it, purging buffered audio and renegotiating
+the stream sample rate.
 The configured MPD Pulse output is disconnected: selecting HTTP mode or starting the
 HTTP stream sends `disableoutput` to it, and the **MPD output** checkbox is unchecked,
 disabled, and greyed out in HTTP mode. On screen the status card shows

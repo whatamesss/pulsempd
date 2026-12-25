@@ -41,7 +41,11 @@ Direct USB DAC output with system-native Android audio routing.
   raw, which previously produced noise on low-rate radio streams. Stopping playback
   or exiting closes direct USB sinks immediately so the kernel `snd-usb-audio`
   driver is restored for Android audio.
-- **HTTP backend unchanged** — the HTTP stream mode does not use the direct USB path.
+- **HTTP buffer reset on transport changes** — a transport Stop immediately
+  releases the HTTP `MediaPlayer` instead of letting its buffer drain after MPD
+  stops. Prev/Next drop the HTTP connection before sending the MPD skip and
+  reconnect fresh afterward, purging the buffer and renegotiating the stream sample
+  rate. The HTTP stream mode does not use the direct USB path.
 - **External PulseAudio clients** — a connected client can play even while MPD is
   stopped; the server requests audio focus for the client stream instead of dropping
   its audio until MPD plays.

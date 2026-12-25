@@ -65,6 +65,7 @@ sealed class ServerState {
     data class Error(val message: String)             : ServerState()
 }
 
+@Suppress("LargeClass")
 class PulseAudioService : LifecycleService() {
 
     inner class LocalBinder : Binder() {
@@ -102,6 +103,10 @@ class PulseAudioService : LifecycleService() {
     private var activePort: Int = DEFAULT_PORT
     private var httpSource: HttpSource? = null
     private var httpPlayer: HttpStreamPlayer? = null
+    private var httpPendingTrackCommands = 0
+    private var httpTrackRestartSource: HttpSource? = null
+    private var httpStopPending = false
+    private var httpStopSource: HttpSource? = null
     // The native protocol multiplexes all streams for a client over one socket.
     // Allow a single client at a time so two devices cannot fight over playback.
     private val activeClient = AtomicReference<Socket?>(null)
@@ -181,6 +186,8 @@ class PulseAudioService : LifecycleService() {
             directUsbActive = {
                 ::usbAudioManager.isInitialized && usbAudioManager.isDirectActive
             },
+            onTransportCommand = ::onTransportCommand,
+            onTransportCommandComplete = ::onTransportCommandComplete,
         )
         RemoteKeyDispatcher.register(this)
         // Keep remote control available while the app is alive, even when the
@@ -316,6 +323,7 @@ class PulseAudioService : LifecycleService() {
             enterForeground(lastNotificationText)
             return
         }
+        clearHttpCommandState()
         activeBackend = BackendPreferences.load(this)
         activePort = port
         ServerRunState.markStarted(this, port)
@@ -429,22 +437,43 @@ class PulseAudioService : LifecycleService() {
                 return@launch
             }
             httpSource = resolved
-            val player = httpPlayerFactory()
-            httpPlayer = player
-            withContext(Dispatchers.Main) {
-                player.play(
-                    url = resolved.url,
-                    onStarted = { onHttpStarted(resolved, player) },
-                    onError = { message -> onHttpError(resolved, player, message) },
-                )
-            }
-            awaitCancellation()
+            playHttpResolved(resolved)
         }
+    }
+
+    private suspend fun CoroutineScope.playHttpResolved(source: HttpSource) {
+        val player = httpPlayerFactory()
+        httpPlayer = player
+        withContext(Dispatchers.Main) {
+            player.play(
+                url = source.url,
+                onStarted = { onHttpStarted(source, player) },
+                onError = { message -> onHttpError(source, player, message) },
+            )
+        }
+        awaitCancellation()
+    }
+
+    private fun launchHttpPlayback(source: HttpSource) {
+        val previous = serverJob
+        serverJob = null
+        previous?.cancel()
+        releaseHttpPlayer()
+        httpSource = source
+        serverJob = lifecycleScope.launch {
+            playHttpResolved(source)
+        }
+    }
+
+    private fun releaseHttpPlayer() {
+        val player = httpPlayer
+        httpPlayer = null
+        runCatching { player?.stopAndRelease() }
+            .onFailure { Log.w(TAG, "HTTP player release failed", it) }
     }
 
     private fun onHttpStarted(source: HttpSource, player: HttpStreamPlayer) {
         val isCurrent = activeBackend == AudioBackend.HTTP &&
-            serverJob?.isActive == true &&
             httpPlayer === player &&
             httpSource == source
         if (isCurrent) {
@@ -472,6 +501,7 @@ class PulseAudioService : LifecycleService() {
         serverJob = null
         job?.cancel()
         stopHttpPlayer()
+        clearHttpCommandState()
         releaseLocks()
         ServerRunState.markStopped(this)
         state = ServerState.StreamStopped(source)
@@ -484,6 +514,7 @@ class PulseAudioService : LifecycleService() {
         serverJob = null
         job?.cancel()
         stopHttpPlayer()
+        clearHttpCommandState()
         releaseLocks()
         ServerRunState.markStopped(this)
         state = ServerState.Error(message)
@@ -491,11 +522,117 @@ class PulseAudioService : LifecycleService() {
     }
 
     private fun stopHttpPlayer() {
-        val player = httpPlayer
-        httpPlayer = null
+        releaseHttpPlayer()
         httpSource = null
-        runCatching { player?.stopAndRelease() }
-            .onFailure { Log.w(TAG, "HTTP player release failed", it) }
+    }
+
+    private fun clearHttpCommandState() {
+        httpPendingTrackCommands = 0
+        httpTrackRestartSource = null
+        httpStopPending = false
+        httpStopSource = null
+    }
+
+    private fun onTransportCommand(command: MpdPlayback.Command, stopsPlayback: Boolean) {
+        if (activeBackend != AudioBackend.HTTP) return
+        when (command) {
+            MpdPlayback.Command.NEXT,
+            MpdPlayback.Command.PREVIOUS -> prepareHttpTrackChange()
+            MpdPlayback.Command.STOP,
+            MpdPlayback.Command.TOGGLE -> if (stopsPlayback) stopHttpOutputImmediately()
+            else -> Unit
+        }
+    }
+
+    private fun onTransportCommandComplete(command: MpdPlayback.Command) {
+        if (activeBackend != AudioBackend.HTTP) return
+        when (command) {
+            MpdPlayback.Command.NEXT,
+            MpdPlayback.Command.PREVIOUS -> finishHttpTrackChange()
+            MpdPlayback.Command.STOP,
+            MpdPlayback.Command.TOGGLE -> finishHttpStop()
+            else -> Unit
+        }
+    }
+
+    /**
+     * Drops the old HTTP connection before MPD skips so the next MediaPlayer
+     * connection starts with an empty buffer and negotiates the new stream's
+     * sample rate from scratch.
+     */
+    private fun prepareHttpTrackChange() {
+        val source = httpSource
+        val active = state is ServerState.Streaming ||
+            state is ServerState.Starting ||
+            httpPlayer != null ||
+            serverJob?.isActive == true ||
+            httpPendingTrackCommands > 0
+        if (source == null || !active) return
+        if (httpPlayer != null || serverJob?.isActive == true) {
+            val job = serverJob
+            serverJob = null
+            job?.cancel()
+            releaseHttpPlayer()
+            httpSource = source
+        }
+        httpTrackRestartSource = source
+        httpPendingTrackCommands++
+    }
+
+    private fun finishHttpTrackChange() {
+        if (httpPendingTrackCommands <= 0) return
+        httpPendingTrackCommands--
+        if (httpPendingTrackCommands > 0) return
+        val source = httpTrackRestartSource
+        httpTrackRestartSource = null
+        if (source != null && canResumeHttpTrackChange()) {
+            launchHttpPlayback(source)
+        }
+    }
+
+    private fun canResumeHttpTrackChange(): Boolean =
+        ServerRunState.isWanted(this) &&
+            state !is ServerState.StreamStopped &&
+            state !is ServerState.Error &&
+            state !is ServerState.Idle
+
+    /**
+     * A transport stop must silence MediaPlayer immediately instead of letting
+     * its buffered audio drain after MPD stops. Final service teardown waits
+     * for the MPD command to complete.
+     */
+    private fun stopHttpOutputImmediately() {
+        val active = httpPlayer != null ||
+            serverJob?.isActive == true ||
+            state is ServerState.Starting ||
+            state is ServerState.Streaming
+        if (!active) return
+        val source = httpSource ?: HttpSourcePreferences.load(this)
+        httpPendingTrackCommands = 0
+        httpTrackRestartSource = null
+        val job = serverJob
+        serverJob = null
+        job?.cancel()
+        releaseHttpPlayer()
+        httpSource = null
+        httpStopPending = true
+        httpStopSource = source
+        ServerRunState.markStopped(this)
+        state = ServerState.StreamStopped(source)
+        updateNotification("Stream stopped")
+    }
+
+    private fun finishHttpStop() {
+        if (!httpStopPending) return
+        val source = httpStopSource
+        httpStopPending = false
+        httpStopSource = null
+        if (source == null) return
+        releaseLocks()
+        ServerRunState.markStopped(this)
+        state = ServerState.StreamStopped(source)
+        stopForeground(STOP_FOREGROUND_REMOVE)
+        stopSelf()
     }
 
     private suspend fun CoroutineScope.acceptClients(ss: ServerSocket) {
@@ -626,6 +763,7 @@ class PulseAudioService : LifecycleService() {
         serverJob = null
         job?.cancel()
         stopHttpPlayer()
+        clearHttpCommandState()
 
         // Close the sockets first so the client handler reaches its cleanup and
         // silences AudioTrack immediately. MPD shutdown can take a socket

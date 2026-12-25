@@ -51,6 +51,8 @@ class MpdMediaSession(
     private val onFocusResumeCancelled: () -> Unit = {},
     private val onPlaybackInactive: () -> Unit = {},
     private val directUsbActive: () -> Boolean = { false },
+    private val onTransportCommand: (MpdPlayback.Command, Boolean) -> Unit = { _, _ -> },
+    private val onTransportCommandComplete: (MpdPlayback.Command) -> Unit = {},
     private val clock: () -> Long = { SystemClock.uptimeMillis() },
 ) {
     private val callbacks = object : MediaSession.Callback() {
@@ -299,10 +301,13 @@ class MpdMediaSession(
             suppressOutputForFocus(resume = true)
         }
 
+        val stopsPlayback = commandStopsPlayback(command, currentPlaybackState)
+        onTransportCommand(command, stopsPlayback)
         stateFor(command, currentPlaybackState)?.let(::setState)
         scope.launch(Dispatchers.IO) {
             MpdPlayback.perform(config, command)
                 .onFailure { Log.w(TAG, "MPD $command failed", it) }
+            onMain { onTransportCommandComplete(command) }
         }
     }
 
