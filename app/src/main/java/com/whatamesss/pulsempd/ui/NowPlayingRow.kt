@@ -11,10 +11,13 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import com.whatamesss.pulsempd.mpd.HttpSourcePreferences
 import com.whatamesss.pulsempd.mpd.MpdClient
 import com.whatamesss.pulsempd.mpd.MpdPreferences
+import com.whatamesss.pulsempd.mpd.NetworkNames
 import com.whatamesss.pulsempd.mpd.NowPlaying
 import com.whatamesss.pulsempd.service.ServerState
+import java.net.InetAddress
 
 /**
  * Drives the "now playing" row on the main screen.
@@ -34,6 +37,7 @@ class NowPlayingRow(
     private var job: Job? = null
     private var serverState: ServerState = ServerState.Idle
     private var nowPlaying: NowPlaying? = null
+    private var streamHostAddresses: Set<String> = emptySet()
     var audioFormat: String = ""
         private set
 
@@ -61,6 +65,7 @@ class NowPlayingRow(
         job?.cancel()
         job = null
         nowPlaying = null
+        streamHostAddresses = emptySet()
         audioFormat = ""
         row.alpha = 1f
     }
@@ -71,9 +76,12 @@ class NowPlayingRow(
         row.alpha = 1f
         job = scope.launch {
             while (isActive) {
-                val result = withContext(Dispatchers.IO) {
-                    MpdClient.nowPlaying(config)
+                val (result, hosts) = withContext(Dispatchers.IO) {
+                    val result = MpdClient.nowPlaying(config)
+                    val hosts = streamHostCandidates(config)
+                    result to hosts
                 }
+                streamHostAddresses = hosts
                 val current = result.getOrNull()
                 nowPlaying = current
                 text.text = current?.displayText() ?: "MPD unreachable"
@@ -85,10 +93,36 @@ class NowPlayingRow(
         }
     }
 
+    private fun streamHostCandidates(config: MpdPreferences.Config): Set<String> {
+        val hosts = listOf(
+            config.host,
+            HttpSourcePreferences.load(context).host,
+        )
+        return hosts.flatMapTo(linkedSetOf()) { NetworkNames.resolvedAddresses(it) }
+    }
+
+    private fun matchesStreamHost(clientIp: String): Boolean {
+        if (clientIp.isBlank()) return false
+        val normalized = runCatching { InetAddress.getByName(clientIp).hostAddress }
+            .getOrDefault(clientIp)
+        val directHosts = listOf(
+            MpdPreferences.load(context).host,
+            HttpSourcePreferences.load(context).host,
+        )
+        return clientIp in streamHostAddresses ||
+            normalized in streamHostAddresses ||
+            directHosts.any { host ->
+                val trimmed = host.trim()
+                trimmed.equals(clientIp, ignoreCase = true) ||
+                    trimmed.equals(normalized, ignoreCase = true)
+            }
+    }
+
     /** Dim the whole row while MPD is playing but this app has no MPD output. */
     private fun applyDim() {
+        val client = serverState as? ServerState.ClientConnected
         val connected = serverState is ServerState.Streaming ||
-            (serverState as? ServerState.ClientConnected)?.isMpdClient == true
+            (client != null && matchesStreamHost(client.ip))
         row.alpha = if (nowPlaying?.state == NowPlaying.State.PLAY && !connected) {
             DIMMED_ALPHA
         } else {

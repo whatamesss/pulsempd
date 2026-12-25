@@ -58,15 +58,7 @@ sealed class ServerState {
         val localIp: String,
         val port: Int,
         val format: String = "",
-        val clientName: String = "",
-    ) : ServerState() {
-        /** MPD's PulseAudio output identifies itself as "Music Player Daemon". */
-        val isMpdClient: Boolean
-            get() = clientName.trim().let { name ->
-                name.equals("Music Player Daemon", ignoreCase = true) ||
-                    name.equals("mpd", ignoreCase = true)
-            }
-    }
+    ) : ServerState()
     data class Streaming(val source: HttpSource)       : ServerState()
     /** The HTTP stream player stopped while MPD playback may still be running. */
     data class StreamStopped(val source: HttpSource)    : ServerState()
@@ -539,7 +531,6 @@ class PulseAudioService : LifecycleService() {
                             onFormat = ::onPlaybackFormat,
                             directOutput = usbAudioManager,
                             onPlaybackActive = mediaSession::setClientPlaying,
-                            onClientName = ::onClientName,
                         )
                         withContext(Dispatchers.IO) { handler.run() }
                     } finally {
@@ -750,13 +741,6 @@ class PulseAudioService : LifecycleService() {
         val current = state
         if (current is ServerState.ClientConnected) {
             state = current.copy(format = summary)
-        }
-    }
-
-    private fun onClientName(name: String) {
-        val current = state
-        if (current is ServerState.ClientConnected) {
-            state = current.copy(clientName = name)
         }
     }
 

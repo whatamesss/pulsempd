@@ -255,10 +255,11 @@ this output; it consumes the stream with `MediaPlayer`. While the server is list
 (PulseAudio) or streaming (HTTP), a **now playing** line shows the current track,
 artist, elapsed/total time, and playback state, read from MPD every few seconds. The
 whole line dims when the displayed stream cannot be heard on this device right now:
-when MPD reports playing while this app has no connected MPD output (other PulseAudio
-clients do not count), or while the backend is starting, stopped, or errored,
-including HTTP mode when its stream is not playing. The line is hidden when MPD is not
-configured, and the app never contacts MPD while the backend is stopped.
+when MPD reports playing while the connected PulseAudio client does not match the
+configured or resolved MPD host or HTTP stream host, or while the backend is starting,
+stopped, or errored, including HTTP mode when its stream is not playing. The line is
+hidden when MPD is not configured, and the app never contacts MPD while the backend
+is stopped.
 
 The optional [`scripts/pinger.sh`](scripts/pinger.sh) monitors enabled outputs whose
 name is a hostname, pinging twice and disabling an output if both fail. Set `MPD_HOST`

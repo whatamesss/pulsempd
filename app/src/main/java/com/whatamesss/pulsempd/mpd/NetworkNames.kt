@@ -78,6 +78,22 @@ object NetworkNames {
                 ?.any { it.hostAddress == address } == true
         }
 
+    /**
+     * Configured host plus every resolved address for its connection
+     * candidates, used to match a PulseAudio client to the MPD or HTTP host.
+     */
+    fun resolvedAddresses(host: String): Set<String> {
+        val result = linkedSetOf<String>()
+        val trimmed = host.trim()
+        if (trimmed.isNotEmpty()) result.add(trimmed)
+        for (candidate in serverCandidates(host)) {
+            runCatching { InetAddress.getAllByName(candidate) }
+                .getOrNull()
+                ?.mapNotNullTo(result) { it.hostAddress }
+        }
+        return result
+    }
+
     private fun reverseName(address: String): String? {
         val resolvable = address.isNotBlank() &&
             address != "0.0.0.0" &&

@@ -30,6 +30,8 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import com.whatamesss.pulsempd.R
 import com.whatamesss.pulsempd.mpd.FakeMpdServer
+import com.whatamesss.pulsempd.mpd.HttpSource
+import com.whatamesss.pulsempd.mpd.HttpSourcePreferences
 import com.whatamesss.pulsempd.mpd.HttpSourceProbe
 import com.whatamesss.pulsempd.mpd.MpdOutputPreferences
 import com.whatamesss.pulsempd.mpd.MpdPreferences
@@ -618,8 +620,9 @@ class MainActivityTest {
             val context = ApplicationProvider.getApplicationContext<Context>()
             MpdPreferences.save(
                 context,
-                MpdPreferences.Config("127.0.0.1", mpd.port, "Android")
+                MpdPreferences.Config("localhost", mpd.port, "Android")
             )
+            HttpSourcePreferences.save(context, HttpSource("10.0.0.99"))
             val activity = Robolectric.buildActivity(MainActivity::class.java).setup().get()
             val row = activity.view<View>(R.id.layoutNowPlaying)
             val text = activity.view<TextView>(R.id.tvNowPlaying)
@@ -637,26 +640,21 @@ class MainActivityTest {
 
             invokeOnStateChanged(
                 activity,
-                ServerState.ClientConnected(
-                    "127.0.0.1",
-                    "127.0.0.1",
-                    4713,
-                    "16:44.1k",
-                    "network_send",
-                )
+                ServerState.ClientConnected("10.0.0.88", "127.0.0.1", 4713, "16:44.1k")
             )
             idleMain()
             assertEquals(0.45f, row.alpha)
 
             invokeOnStateChanged(
                 activity,
-                ServerState.ClientConnected(
-                    "127.0.0.1",
-                    "127.0.0.1",
-                    4713,
-                    "16:44.1k",
-                    "Music Player Daemon",
-                )
+                ServerState.ClientConnected("127.0.0.1", "127.0.0.1", 4713, "16:44.1k")
+            )
+            idleMain()
+            assertEquals(1f, row.alpha)
+
+            invokeOnStateChanged(
+                activity,
+                ServerState.ClientConnected("10.0.0.99", "127.0.0.1", 4713, "16:44.1k")
             )
             idleMain()
             assertEquals(1f, row.alpha)

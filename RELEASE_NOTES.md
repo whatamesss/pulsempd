@@ -53,9 +53,10 @@ Direct USB DAC output with system-native Android audio routing.
   while MPD continues playing, the source is kept and the status reads
   `stream stopped` in amber.
 - **UI updates** — the **NOW PLAYING** line dims as a whole when the stream shown
-  cannot be heard on this device right now: MPD playing without the MPD client
-  connected (other PulseAudio clients do not count), or a starting/stopped/errored
-  backend including HTTP when not streaming. A
+  cannot be heard on this device right now: MPD playing while the connected
+  PulseAudio client's address does not match the configured or resolved MPD host
+  or HTTP stream host, or a starting/stopped/errored backend including HTTP when
+  not streaming. A
   **USB** label sits at the right of
   the header and shows the attached DAC model after a colon (for example
   `USB: SMSL USB AUDIO`), while **network audio on android** is centered. It is green while direct USB is
