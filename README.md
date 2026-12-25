@@ -56,7 +56,9 @@ protocol version 16) in Kotlin and accepts connections using the standard
   then SPDIF, then the TV's built-in speaker; other devices leave Android's
   native routing alone so HDMI/SPDIF mirroring and Bluetooth A2DP keep working.
   Stopping playback or exiting closes any open direct USB sink immediately so
-  the kernel `snd-usb-audio` driver is restored for Android audio.
+  the kernel `snd-usb-audio` driver is restored for Android audio. A larger
+  direct USB ring buffer and audio-priority refill thread keep direct playback
+  stable while Kodi decodes media.
 - Volume and mute commands update the Android `AudioTrack` fallback in real time;
   the direct USB path ignores app volume and mute so the stream stays bit-perfect.
   On Hisense TVs, while direct USB owns the DAC, the TV's Android audio output is

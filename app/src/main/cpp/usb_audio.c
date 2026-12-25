@@ -10,12 +10,13 @@
 #include <string.h>
 #include <unistd.h>
 #include <sys/ioctl.h>
+#include <sys/resource.h>
 #include <linux/usbdevice_fs.h>
 
 #define LOG_TAG "UsbAudio"
 #define LOGE(...) __android_log_print(ANDROID_LOG_WARN, LOG_TAG, __VA_ARGS__)
 
-#define DATA_URBS 8
+#define DATA_URBS 16
 #define DATA_PACKETS_PER_URB 8
 #define FEEDBACK_URBS 2
 #define FRAME_BYTES 8 /* stereo, signed 32-bit little-endian */
@@ -448,6 +449,11 @@ static void fail_sink(UsbSink *sink) {
 
 static void *urb_thread(void *argument) {
     UsbSink *sink = (UsbSink *) argument;
+    /* Keep the refill thread ahead of UI and media decoding so the queued
+     * isochronous URBs are resubmitted before they run dry. */
+    if (setpriority(PRIO_PROCESS, 0, -19) < 0) {
+        LOGE("Could not raise USB audio thread priority: %d", errno);
+    }
     while (!sink->stop) {
         int reaped = 0;
         for (;;) {
@@ -613,9 +619,9 @@ Java_com_whatamesss_pulsempd_usb_UsbAudioNative_open(
     }
     sink->alt_set = 1;
 
-    sink->ring_capacity = (size_t) rate / 20; /* 50 ms */
-    if (sink->ring_capacity < 2048) sink->ring_capacity = 2048;
-    if (sink->ring_capacity > 32768) sink->ring_capacity = 32768;
+    sink->ring_capacity = (size_t) rate / 2; /* 500 ms */
+    if (sink->ring_capacity < 4096) sink->ring_capacity = 4096;
+    if (sink->ring_capacity > 262144) sink->ring_capacity = 262144;
     sink->ring = (uint8_t *) calloc(sink->ring_capacity, FRAME_BYTES);
     if (sink->ring == NULL) goto fail;
 

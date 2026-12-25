@@ -58,6 +58,8 @@ adaptive screen and a background foreground service.
   at the source sample rate, bypassing Android’s mixer and resampling.
 - Integer formats are converted to 32-bit PCM; mono is duplicated to stereo.
 - Direct USB is used for streams at 44.1 kHz and above when supported.
+- Direct USB uses a 500 ms ring buffer and an audio-priority refill thread so
+  heavy Kodi video/audio decoding does not starve the DAC stream.
 - On Hisense TVs with the vendor audio-output service, the Android fallback
   order is attached USB DAC, SPDIF, then TV speaker. Sub-44.1 kHz streams use
   Android’s media stack. Other devices leave Android’s native routing alone,

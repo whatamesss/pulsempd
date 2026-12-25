@@ -5,6 +5,7 @@ import android.media.AudioDeviceInfo
 import android.media.AudioFormat
 import android.media.AudioManager
 import android.media.AudioTrack
+import android.os.Process
 import android.util.Log
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -184,7 +185,7 @@ class AudioPlayer(
 
         playbackJob = scope.launch(Dispatchers.IO) {
             try {
-                runWriter()
+                runWriterPrioritized()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: InterruptedException) {
@@ -864,6 +865,28 @@ class AudioPlayer(
         } catch (e: Exception) {
             Log.w(TAG, "write: ${e.message}")
             ChunkWrite(WRITE_ERROR, t)
+        }
+    }
+
+    private suspend fun CoroutineScope.runWriterPrioritized() {
+        if (directOutput == null) {
+            runWriter()
+            return
+        }
+        val previous = runCatching {
+            Process.getThreadPriority(Process.myTid())
+        }.getOrNull()
+        if (previous != null) {
+            runCatching {
+                Process.setThreadPriority(Process.THREAD_PRIORITY_URGENT_AUDIO)
+            }
+        }
+        try {
+            runWriter()
+        } finally {
+            if (previous != null) {
+                runCatching { Process.setThreadPriority(previous) }
+            }
         }
     }
 

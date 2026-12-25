@@ -8,7 +8,8 @@ Direct USB audio output.
   stereo DAC is opened directly through `usbfs` isochronous transfers for streams
   at 44.1 kHz and above, bypassing Android's 48 kHz mixer and resampling. The source sample rate is preserved, and S16/S24/S24_32/S32 input is expanded losslessly to the
   DAC's 32-bit PCM; Float32 is converted with clamping. Volume and mute are not
-  applied on the direct path.
+  applied on the direct path. A 500 ms direct USB ring buffer and audio-priority
+  refill writer keep the stream from starving while Kodi decodes video or audio.
 - **Kodi/Android audio routing to SPDIF** — while direct USB owns the DAC on
   Hisense TVs, Android's selected audio output is switched to SPDIF so Kodi and
   other Android media keep playing through SPDIF, including AC-3 passthrough,
