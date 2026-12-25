@@ -1,23 +1,32 @@
 #!/bin/bash
 
 # ============================================================
-# MPD OUTPUT MONITOR
+# MPD OUTPUT MONITOR (passive tunnel check)
 # Gentoo OpenRC - runs as user mpd
+#
+# While MPD is playing, each enabled output named after a host must have an
+# ESTABLISHED TCP connection from this machine to that host's PulseMPD port.
+# A dead phone often leaves that socket ESTABLISHED until TCP retransmission
+# times out, so an active ICMP probe checks that the peer is still reachable.
+# A failed check disables the output immediately.
 # ============================================================
 
-INTERVAL=30
-PING_TIMEOUT=2
+INTERVAL=5
 MPC_TIMEOUT=5
-RECOVERY_WAIT=2
+PING_TIMEOUT=1
+PULSE_PORT="${PULSE_PORT:-4713}"
+HOME_DOMAIN="home.arpa"
 
-MPD_HOST="mpd"
-MPD_USER="mpd"
+MPD_HOST="${MPD_HOST:-mpd}"
 
 STATE_DIR="/var/lib/mpd/.mpd"
 LOCKFILE="$STATE_DIR/mpc-monitor.lock"
-STATEFILE="$STATE_DIR/mpc-monitor.hosts"
 PENDING="$STATE_DIR/mpc-monitor.pending"
 LOGFILE="/var/log/mpd/mpc-monitor.log"
+
+declare -A IP_CACHE=()
+ENABLED_HOSTS=()
+TUNNELS=""
 
 # ============================================================
 # Initialization
@@ -25,12 +34,19 @@ LOGFILE="/var/log/mpd/mpc-monitor.log"
 
 mkdir -p "$STATE_DIR" || exit 1
 
-touch "$STATEFILE" "$PENDING" || exit 1
+touch "$PENDING" || exit 1
 
 # Log only significant events.
 if ! touch "$LOGFILE" 2>/dev/null; then
     exit 1
 fi
+
+for cmd in ss getent awk mpc flock timeout ping; do
+    if ! command -v "$cmd" >/dev/null 2>&1; then
+        echo "pinger: $cmd is required" >&2
+        exit 1
+    fi
+done
 
 exec 9>"$LOCKFILE" || exit 1
 
@@ -54,7 +70,7 @@ log() {
 # ============================================================
 
 mpc_cmd() {
-    timeout "$MPC_TIMEOUT" mpc -h "$MPD_HOST" "$@" 2>&1
+    timeout "$MPC_TIMEOUT" mpc -h "$MPD_HOST" -- "$@" 2>&1
 }
 
 # ============================================================
@@ -62,11 +78,11 @@ mpc_cmd() {
 # ============================================================
 
 valid_host() {
-    [[ "$1" =~ ^[a-zA-Z0-9._-]+$ ]]
+    [[ "$1" =~ ^[a-zA-Z0-9][a-zA-Z0-9._-]*$ ]]
 }
 
 # ============================================================
-# Persistent host operations
+# Persistent pending disables
 # ============================================================
 
 add_pending() {
@@ -87,142 +103,93 @@ remove_pending() {
     mv -f "$tmp" "$PENDING"
 }
 
-remove_host() {
-    local host="$1"
-    local tmp="$STATEFILE.tmp.$$"
-
-    grep -Fvx -- "$host" "$STATEFILE" > "$tmp" || true
-    mv -f "$tmp" "$STATEFILE"
-}
-
 # ============================================================
-# MPD responsiveness
+# Host addresses
 # ============================================================
 
-mpd_responding() {
-    mpc_cmd outputs >/dev/null 2>&1
-}
+resolve_ipv4() {
+    local name="$1"
+    local candidate ip
+    local candidates=("$name")
 
-# ============================================================
-# Recover unresponsive MPD connection
-# ============================================================
+    [[ "$name" == *.* ]] || candidates+=("$name.$HOME_DOMAIN")
 
-recover_mpd_connection() {
-    local pid
-
-    pid=$(pgrep -u "$MPD_USER" -x mpd | head -n 1)
-
-    if [ -z "$pid" ]; then
-        log "ERROR: MPD process not found."
-        return 1
-    fi
-
-    log "MPD unresponsive. Sending SIGCONT to PID $pid."
-
-    if ! kill -CONT "$pid" 2>/dev/null; then
-        log "ERROR: Unable to signal MPD."
-        return 1
-    fi
-
-    sleep "$RECOVERY_WAIT"
-
-    if mpd_responding; then
-        log "MPD responding after SIGCONT."
-        return 0
-    fi
-
-    log "ERROR: MPD remains unresponsive."
-    return 1
-}
-
-# ============================================================
-# Disable failed output
-# ============================================================
-
-disable_host() {
-    local host="$1"
-    local result
-    local status
-
-    result=$(mpc_cmd disable "$host")
-    status=$?
-
-    if [ "$status" -eq 0 ]; then
-        log "DISABLED: $host"
-        remove_host "$host"
-        remove_pending "$host"
-        return 0
-    fi
-
-    # Determine whether MPD itself is responsive.
-    if mpd_responding; then
-        log "ERROR: Disable failed for $host; MPD is responding: $result"
-        return 1
-    fi
-
-    log "MPD unresponsive while disabling $host."
-
-    if ! recover_mpd_connection; then
-        log "ERROR: Recovery failed for $host. Keeping pending entry."
-        return 1
-    fi
-
-    # Retry after recovery.
-    result=$(mpc_cmd disable "$host")
-    status=$?
-
-    if [ "$status" -eq 0 ]; then
-        log "DISABLED after recovery: $host"
-        remove_host "$host"
-        remove_pending "$host"
-        return 0
-    fi
-
-    log "ERROR: Second disable attempt failed for $host: $result"
-    return 1
-}
-
-# ============================================================
-# Process pending disables
-# ============================================================
-
-process_pending() {
-    local host
-    local hosts=()
-
-    mapfile -t hosts < "$PENDING"
-
-    for host in "${hosts[@]}"; do
-        valid_host "$host" || continue
-        disable_host "$host"
+    for candidate in "${candidates[@]}"; do
+        ip=$(getent ahostsv4 "$candidate" 2>/dev/null | awk 'NR == 1 { print $1 }')
+        if [ -n "$ip" ]; then
+            printf '%s\n' "$ip"
+            return 0
+        fi
     done
+    return 1
+}
+
+# A fresh lookup wins. The last good address is used only while the name
+# does not resolve, so a DHCP change is picked up as soon as DNS catches up.
+host_ip() {
+    local host="$1"
+    local ip
+
+    if ip=$(resolve_ipv4 "$host"); then
+        IP_CACHE["$host"]="$ip"
+    fi
+    ip="${IP_CACHE[$host]:-}"
+    [ -n "$ip" ] || return 1
+    printf '%s\n' "$ip"
 }
 
 # ============================================================
-# Refresh enabled host tally
+# Playback and tunnel state
 # ============================================================
 
-refresh_hosts() {
-    local output
-    local status
-    local line
-    local host
-    local tmp
+mpd_playing() {
+    mpc_cmd status | grep -q '\[playing\]'
+}
+
+# True when the captured ss output has a connection whose peer is ip:PULSE_PORT.
+# The state-filtered `ss -Htn` output has no State column, so match any field
+# rather than assuming a fixed column index.
+tunnel_up() {
+    local ip="$1"
+
+    awk -v peer="$ip:$PULSE_PORT" '
+        {
+            for (i = 1; i <= NF; i++) {
+                if ($i == peer) {
+                    found = 1
+                    break
+                }
+            }
+        }
+        END { exit !found }
+    ' <<< "$TUNNELS"
+}
+
+# A powered-off device can leave the TCP tunnel ESTABLISHED until retransmission
+# gives up. An active probe makes the kernel resolve/refresh ARP and detects the
+# dead peer in about PING_TIMEOUT seconds. The short timeout bounds each check.
+host_reachable() {
+    local ip="$1"
+
+    ping -n -q -c 1 -W "$PING_TIMEOUT" "$ip" >/dev/null 2>&1
+}
+
+# ============================================================
+# Enabled outputs
+# ============================================================
+
+read_enabled_hosts() {
+    local output line host
     local hosts=()
 
-    output=$(mpc_cmd outputs)
-    status=$?
-
-    if [ "$status" -ne 0 ]; then
-        return 1
-    fi
+    output=$(mpc_cmd outputs) || return 1
 
     while IFS= read -r line; do
 
         [[ "$line" == *enabled* ]] || continue
 
         # Accept exactly ONE pair of parentheses.
-        if [[ "$line" =~ ^Output[[:space:]]+[0-9]+[[:space:]]+\(([a-zA-Z0-9._-]+)\)[[:space:]]+is[[:space:]]+enabled$ ]]; then
+        if [[ "$line" =~ ^Output[[:space:]]+[0-9]+[[:space:]]+\(([a-zA-Z0-9][a-zA-Z0-9._-]*)\)[[:space:]]+is[[:space:]]+enabled$ ]]; then
             host="${BASH_REMATCH[1]}"
         else
             # Ignore malformed output names.
@@ -230,22 +197,90 @@ refresh_hosts() {
         fi
 
         # Avoid duplicate hosts.
-        if [[ ! " ${hosts[*]} " =~ " ${host} " ]]; then
+        if [[ ! " ${hosts[*]} " == *" ${host} "* ]]; then
             hosts+=("$host")
         fi
 
     done <<< "$output"
 
-    tmp="$STATEFILE.tmp.$$"
+    ENABLED_HOSTS=("${hosts[@]}")
+}
 
-    printf '%s\n' "${hosts[@]}" > "$tmp" || return 1
+host_enabled() {
+    [[ " ${ENABLED_HOSTS[*]} " == *" $1 "* ]]
+}
 
-    if ! mv -f "$tmp" "$STATEFILE"; then
-        rm -f "$tmp"
+# ============================================================
+# Disable
+# ============================================================
+
+disable_host() {
+    local host="$1"
+    local result
+
+    if result=$(mpc_cmd disable "$host"); then
+        log "DISABLED: $host"
+        remove_pending "$host"
+    else
+        log "ERROR: disable failed for $host; will retry: $result"
+        return 1
+    fi
+}
+
+# Retries disables that failed while MPD was unreachable. Entries whose output
+# has since been disabled or removed are dropped.
+process_pending() {
+    local host
+    local hosts=()
+
+    mapfile -t hosts < "$PENDING"
+
+    for host in "${hosts[@]}"; do
+        if ! valid_host "$host" || ! host_enabled "$host"; then
+            remove_pending "$host"
+            continue
+        fi
+        disable_host "$host"
+    done
+}
+
+# ============================================================
+# Tunnel check
+# ============================================================
+
+check_tunnels() {
+    local host ip reason
+
+    if ! mpd_playing; then
+        return 0
+    fi
+
+    if ! TUNNELS=$(ss -Htn state established "( dport = :$PULSE_PORT )" 2>/dev/null); then
+        log "ERROR: ss failed; tunnel check skipped"
         return 1
     fi
 
-    return 0
+    for host in "${ENABLED_HOSTS[@]}"; do
+        valid_host "$host" || continue
+
+        ip=$(host_ip "$host")
+        if [ -z "$ip" ]; then
+            reason="unresolved host"
+        elif ! tunnel_up "$ip"; then
+            reason="no PulseMPD TCP tunnel"
+        elif ! host_reachable "$ip"; then
+            reason="host unreachable (powered off or off network)"
+        else
+            continue
+        fi
+
+        log "NO TUNNEL: $host unavailable ($reason)"
+        if grep -Fxq -- "$host" "$PENDING"; then
+            disable_host "$host"
+        else
+            add_pending "$host" && disable_host "$host"
+        fi
+    done
 }
 
 # ============================================================
@@ -254,52 +289,12 @@ refresh_hosts() {
 
 while true; do
 
-    # Process previously failed disables.
-    process_pending
-
-    # Refresh tally when MPD responds.
-    if ! refresh_hosts; then
-        # Keep previous tally untouched.
-        :
+    if read_enabled_hosts; then
+        process_pending
+        check_tunnels
     fi
 
-    # Load saved enabled hosts.
-    HOSTS=()
-    mapfile -t HOSTS < "$STATEFILE"
-
-    for host in "${HOSTS[@]}"; do
-
-        valid_host "$host" || continue
-
-        # Skip hosts already awaiting disable.
-        if grep -Fxq -- "$host" "$PENDING"; then
-            continue
-        fi
-
-        # First ping.
-        if ping -c 1 -W "$PING_TIMEOUT" "$host" >/dev/null 2>&1; then
-            continue
-        fi
-
-        # Immediate second ping.
-        if ping -c 1 -W "$PING_TIMEOUT" "$host" >/dev/null 2>&1; then
-            continue
-        fi
-
-        # Two consecutive failures.
-        log "HOST UNREACHABLE: $host (two consecutive ping failures)"
-
-        # Persist pending entry before disabling.
-        if ! add_pending "$host"; then
-            log "ERROR: Cannot save pending disable for $host"
-            continue
-        fi
-
-        disable_host "$host"
-
-    done
-
-    sleep "$INTERVAL"
+    sleep "$INTERVAL" &
+    wait $!
 
 done
-

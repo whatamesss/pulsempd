@@ -60,16 +60,22 @@ server.
 
 ## `pinger.sh`
 
-Long-running MPD output watchdog for a Gentoo OpenRC host. It tracks enabled
-MPD outputs whose names look like hostnames, pings each host every 30 seconds,
-and disables an output after two consecutive ping failures. If MPD becomes
-unresponsive while disabling an output, it sends `SIGCONT` to the `mpd` process
-and retries the disable. Pending disables are persisted across runs.
+Long-running MPD output watchdog for a Gentoo OpenRC host. While MPD is
+playing, every enabled output named after a host must have an ESTABLISHED TCP
+connection from the MPD host to that host's PulseMPD port (default `4713`) and
+the host must answer an ICMP ping. The socket check runs every 5 seconds; the
+ping catches a directly powered-off Android device whose TCP socket would
+otherwise remain ESTABLISHED until kernel retransmission timeout. A failed
+check disables the output immediately. Pending disables are persisted across
+runs and retried until MPD accepts them.
+
+`MPD_HOST` (default `mpd`) and `PULSE_PORT` (default `4713`) can be overridden
+in the environment.
 
 The script expects to run as the `mpd` user and uses hardcoded paths:
 
 - State: `/var/lib/mpd/.mpd/mpc-monitor.*`
 - Log: `/var/log/mpd/mpc-monitor.log`
 
-It requires `mpc`, `ping`, `pgrep`, `flock`, and `timeout`. Only one instance
-runs at a time via a lock file.
+It requires Bash 4+, `ss` (iproute2), `getent`, `awk`, `mpc`, `ping`, `flock`,
+and `timeout`. Only one instance runs at a time via a lock file.
