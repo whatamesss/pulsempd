@@ -62,7 +62,14 @@ protocol version 16) in Kotlin and accepts connections using the standard
   On Hisense TVs, while direct USB owns the DAC, the TV's Android audio output is
   switched to SPDIF so Kodi and other Android media (including AC-3 passthrough)
   keep playing through SPDIF instead of being muted, and the mute icon disappears.
-  The previously selected Android output is restored when direct USB stops, the
+  Direct USB playback does not hold Android audio focus, so Kodi or TV UI sounds
+  can start without pausing MPD or interrupting the DAC stream; their audio stays
+  on SPDIF, and MPD's output stays enabled until direct USB ends. Stopping or
+  pausing MPD explicitly closes the direct USB sink and restores the previous
+  Android route even if its PulseAudio stream stays connected, so Kodi can use
+  the DAC and take focus while the PulseMPD server and MPD connection remain
+  alive. The previously
+  selected Android output is restored when direct USB stops, the
   DAC disconnects, or the server stops; if the TV kills the process, the saved
   route is restored on the next start. If USB is still selected after the DAC is
   powered off, audio switches to SPDIF. USB permission is requested once per
@@ -273,13 +280,16 @@ Skip, step, fast-forward/rewind, and channel/page aliases all map to next/previo
 Play/play-pause toggles between playing and stopped based on MPD's real state.
 
 Transport keys go to the focused window, with an Android media session and
-media-button receiver as background and Bluetooth fallbacks. While MPD plays, the media
-session holds audio focus so the TV silences or pauses Kodi rather than mixing Kodi's
-sounds with the music; focus is released when MPD stops or pauses. If another app such
-as Kodi takes over the TV's audio while MPD is playing, PulseMPD disables the configured
-MPD output without stopping the PulseAudio server, then re-enables it and resumes MPD
-playback once focus returns. Commands work whenever MPD is configured, even with the
-PulseAudio server stopped. Leaving the app
+media-button receiver as background and Bluetooth fallbacks. While MPD plays over
+Android `AudioTrack`, the media session holds audio focus so the TV silences or
+pauses Kodi rather than mixing Kodi's sounds with the music; focus is released when
+MPD stops or pauses. If another app such as Kodi takes over the TV's audio while MPD
+is playing over `AudioTrack`, PulseMPD disables the configured MPD output without
+stopping the PulseAudio server, then re-enables it and resumes MPD playback once
+focus returns. While direct USB is playing, the media session releases focus
+instead, keeping the DAC stream and MPD output running and leaving Kodi/UI sounds
+on SPDIF until direct USB ends. Commands work whenever MPD is configured, even with
+the PulseAudio server stopped. Leaving the app
 with **Home** keeps remote control active in the background. Backing out with the
 server running keeps the server and remote control running; backing out with the server
 stopped fully exits and releases remote control.

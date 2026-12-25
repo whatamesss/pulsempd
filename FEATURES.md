@@ -67,6 +67,12 @@ adaptive screen and a background foreground service.
 - On Hisense TVs, while direct USB owns the DAC, Android output switches to
   SPDIF so Kodi/Android media (including AC-3 passthrough) stays audible without
   muting or a mute icon.
+- Direct USB playback releases Android audio focus and ignores focus losses, so
+  Kodi or TV UI sounds cannot interrupt the DAC stream or disable MPD's output.
+  Their audio stays on SPDIF until direct USB ends.
+- Stopping or pausing MPD closes the direct USB sink and restores the previous
+  Android route even if the PulseAudio stream stays connected; the PulseMPD
+  server and MPD connection stay alive, and Kodi can take the DAC/focus.
 - Previous Android output is restored when direct USB ends, the DAC
   disconnects, or the server stops; a persisted route is recovered after a
   process kill. If USB is selected when the DAC powers off, audio switches to
@@ -76,11 +82,15 @@ adaptive screen and a background foreground service.
 
 - Play/Stop, Prev, and Next work whenever MPD is configured, even with the
   PulseAudio server stopped.
-- Audio focus is held while MPD or a PulseAudio client plays.
-- If another app (for example Kodi) takes focus, PulseMPD disables the MPD
-  output, keeps the server listening, and releases local playback.
+- Audio focus is held while MPD or a PulseAudio client plays through Android
+  `AudioTrack`, and released while direct USB owns the DAC.
+- If another app (for example Kodi) takes focus during `AudioTrack` playback,
+  PulseMPD disables the MPD output, keeps the server listening, and releases
+  local playback.
 - When focus returns and audio is quiet, PulseMPD re-enables MPD output,
   restores focus, and resumes playback if MPD paused.
+- Direct USB playback is uninterrupted: Kodi/TV UI sounds remain on SPDIF and
+  MPD's output stays enabled until direct USB ends.
 
 ## Controls
 

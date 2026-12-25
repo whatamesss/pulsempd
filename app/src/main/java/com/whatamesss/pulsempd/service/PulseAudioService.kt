@@ -174,6 +174,7 @@ class PulseAudioService : LifecycleService() {
         usbAudioManager = UsbAudioManager(this)
         usbAudioManager.stateListener = {
             audioRouteScheduler?.requestUpdate()
+            if (::mediaSession.isInitialized) mediaSession.onDirectUsbActiveChanged()
             usbStateListener?.invoke()
         }
         usbAudioManager.register()
@@ -194,6 +195,14 @@ class PulseAudioService : LifecycleService() {
             },
             onFocusRestored = ::onFocusRestored,
             onFocusResumeCancelled = ::cancelFocusResume,
+            onPlaybackInactive = {
+                lifecycleScope.launch(Dispatchers.IO) {
+                    usbAudioManager.releaseDirectSinks()
+                }
+            },
+            directUsbActive = {
+                ::usbAudioManager.isInitialized && usbAudioManager.isDirectActive
+            },
         )
         RemoteKeyDispatcher.register(this)
         // Keep remote control available while the app is alive, even when the

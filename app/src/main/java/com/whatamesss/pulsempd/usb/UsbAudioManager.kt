@@ -133,6 +133,17 @@ class UsbAudioManager(context: Context) : DirectAudioOutput {
     }
 
     /**
+     * Releases direct USB sinks when MPD stops or pauses while its PulseAudio
+     * stream may stay connected. Bumping the version makes AudioPlayer reopen
+     * the direct path if playback resumes on that same stream.
+     */
+    fun releaseDirectSinks() {
+        if (activeSinkCount.get() == 0) return
+        versionCounter.incrementAndGet()
+        closeActiveSinks()
+    }
+
+    /**
      * Closes any direct sinks left open by a stopping stream so the native
      * layer releases the USB interfaces and reattaches `snd-usb-audio` before
      * Android audio is expected to use the DAC again.

@@ -12,7 +12,13 @@ Direct USB audio output.
 - **Kodi/Android audio routing to SPDIF** — while direct USB owns the DAC on
   Hisense TVs, Android's selected audio output is switched to SPDIF so Kodi and
   other Android media keep playing through SPDIF, including AC-3 passthrough,
-  without muting streams or showing the mute icon. The previous output is
+  without muting streams or showing the mute icon. Direct USB playback releases
+  Android audio focus and ignores focus losses, so Kodi or TV UI sounds cannot
+  pause MPD, close the DAC stream, or disable MPD's output; their audio stays on
+  SPDIF until direct USB ends. Stopping or pausing MPD closes the direct USB
+  sink and restores the previous Android route even if its PulseAudio stream
+  remains connected, so Kodi can use the DAC and take focus while the PulseMPD
+  server and MPD connection stay up. The previous output is
   restored when direct USB stops, the DAC disconnects, or the server stops, and a
   route left behind by a killed process is restored on the next start. If the
   USB DAC is powered off while USB is still the selected output, audio switches

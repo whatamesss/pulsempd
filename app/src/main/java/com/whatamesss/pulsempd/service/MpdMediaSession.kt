@@ -49,6 +49,8 @@ class MpdMediaSession(
     private val onFocusLost: (Boolean) -> Unit = {},
     private val onFocusRestored: (Boolean) -> Unit = {},
     private val onFocusResumeCancelled: () -> Unit = {},
+    private val onPlaybackInactive: () -> Unit = {},
+    private val directUsbActive: () -> Boolean = { false },
     private val clock: () -> Long = { SystemClock.uptimeMillis() },
 ) {
     private val callbacks = object : MediaSession.Callback() {
@@ -152,6 +154,8 @@ class MpdMediaSession(
     private var resumeAfterFocusGain = false
     private var awaitingFocusResume = false
     private var focusResumeDeadline = 0L
+    private var directFocusBypass = false
+    private var playbackActive = false
 
     private val audioFocusListener = AudioManager.OnAudioFocusChangeListener { change ->
         onMain { onAudioFocusChange(change) }
@@ -187,6 +191,8 @@ class MpdMediaSession(
         mdpPlaying = false
         clientPlaying = false
         focusSuppressed = false
+        directFocusBypass = false
+        playbackActive = false
         val hadOutputSuppression =
             outputFocusSuppressed || resumeAfterFocusGain || awaitingFocusResume
         outputFocusSuppressed = false
@@ -209,10 +215,28 @@ class MpdMediaSession(
         awaitingFocusResume = false
         focusResumeDeadline = 0L
         mdpPlaying = true
+        playbackActive = true
         currentPlaybackState = PlaybackState.STATE_PLAYING
         session.setPlaybackState(playbackState(PlaybackState.STATE_PLAYING))
         stopFocusRetry()
-        setLocalPlaybackEnabled(focusHeld)
+        if (directUsbActive()) {
+            engageDirectPlaybackFocus()
+        } else {
+            setLocalPlaybackEnabled(focusHeld)
+        }
+    }
+
+    /** Reconciles focus when direct USB playback starts or releases the DAC. */
+    fun onDirectUsbActiveChanged() = onMain {
+        if (directUsbActive()) {
+            updateAudioFocus(currentPlaybackState)
+        } else if (directFocusBypass) {
+            // Do not immediately ask for focus while MPD's state may still be
+            // stale after the stream ended. The next state update handles it.
+            directFocusBypass = false
+            stopFocusRetry()
+            setLocalPlaybackEnabled(false)
+        }
     }
 
     /** Keeps the advertised playback state current so background keys route here. */
@@ -295,8 +319,16 @@ class MpdMediaSession(
      * [PlaybackFocus] without stopping the PulseAudio server.
      */
     private fun updateAudioFocus(state: Int) {
+        val wasActive = playbackActive
         mdpPlaying = state == PlaybackState.STATE_PLAYING
+        val active = mdpPlaying || clientPlaying
+        playbackActive = active
         cancelExpiredFocusResume(state)
+        if (isDirectPlaybackActive()) {
+            engageDirectPlaybackFocus()
+            return
+        }
+        directFocusBypass = false
         when {
             awaitingFocusResume -> ensureFocusForResume()
             mdpPlaying || clientPlaying -> updatePlayingFocus()
@@ -305,6 +337,24 @@ class MpdMediaSession(
             else -> releaseFocus()
         }
         setLocalPlaybackEnabled(focusHeld && wantsFocus())
+        if (wasActive && !active) onPlaybackInactive()
+    }
+
+    /**
+     * Direct USB samples bypass Android's audio stack, so the system focus
+     * grant is not needed. Release it and keep the writer running so Kodi or
+     * TV UI sounds can use Android audio (routed to SPDIF by the service)
+     * without interrupting the DAC stream.
+     */
+    private fun isDirectPlaybackActive(): Boolean =
+        directUsbActive() && (mdpPlaying || clientPlaying)
+
+    private fun engageDirectPlaybackFocus() {
+        directFocusBypass = true
+        stopFocusRetry()
+        if (focusHeld || focusRequest != null) abandonFocus()
+        focusSuppressed = false
+        setLocalPlaybackEnabled(true)
     }
 
     private fun cancelExpiredFocusResume(state: Int) {
@@ -418,6 +468,10 @@ class MpdMediaSession(
     }
 
     private fun onAudioFocusChange(change: Int) {
+        if (isDirectPlaybackActive()) {
+            engageDirectPlaybackFocus()
+            return
+        }
         when (change) {
             AudioManager.AUDIOFOCUS_GAIN -> onFocusAcquired()
             AudioManager.AUDIOFOCUS_LOSS -> {

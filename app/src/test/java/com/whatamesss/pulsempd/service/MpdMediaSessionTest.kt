@@ -29,6 +29,7 @@ import org.robolectric.shadows.ShadowAudioManager
 import java.util.concurrent.TimeUnit
 
 @RunWith(RobolectricTestRunner::class)
+@Suppress("LargeClass")
 class MpdMediaSessionTest {
 
     @Before
@@ -485,6 +486,185 @@ class MpdMediaSessionTest {
                 session.release()
                 scope.cancel()
             }
+        }
+    }
+
+    @Test
+    fun directUsbPlaybackIgnoresFocusLoss() {
+        FakeMpdServer().use { mpd ->
+            val context = ApplicationProvider.getApplicationContext<Context>()
+            MpdPreferences.save(
+                context,
+                MpdPreferences.Config("127.0.0.1", mpd.port, "Android")
+            )
+            val audioManager = context.getSystemService(AudioManager::class.java)
+            val shadowAudio = shadowOf(audioManager)
+            shadowAudio.setIsMusicActive(false)
+            var direct = false
+            val events = mutableListOf<String>()
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+            val session = MpdMediaSession(
+                context,
+                scope,
+                onFocusLost = { resume -> events += "lost:$resume" },
+                onFocusRestored = { resume -> events += "restored:$resume" },
+                onFocusResumeCancelled = { events += "cancelled" },
+                directUsbActive = { direct },
+            )
+            try {
+                session.activate()
+                val first = awaitFocusRequest(shadowAudio)
+                idleMain()
+                assertTrue(PlaybackFocus.global.isEnabled())
+
+                direct = true
+                session.onDirectUsbActiveChanged()
+                idleMain()
+                assertNotNull(shadowAudio.lastAbandonedAudioFocusRequest)
+                assertTrue(PlaybackFocus.global.isEnabled())
+                assertTrue("events=$events", events.isEmpty())
+
+                first.listener.onAudioFocusChange(AudioManager.AUDIOFOCUS_LOSS)
+                first.listener.onAudioFocusChange(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT)
+                first.listener.onAudioFocusChange(
+                    AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK
+                )
+                idleMain()
+                assertTrue("events=$events", events.isEmpty())
+                assertTrue(PlaybackFocus.global.isEnabled())
+
+                advanceMain(5_500)
+                assertTrue(
+                    shadowAudio.lastAudioFocusRequest?.audioFocusRequest ===
+                        first.audioFocusRequest
+                )
+                assertTrue(PlaybackFocus.global.isEnabled())
+                assertTrue("events=$events", events.isEmpty())
+            } finally {
+                session.release()
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun directUsbEndWaitsForNextStateUpdateToReacquireFocus() {
+        FakeMpdServer().use { mpd ->
+            val context = ApplicationProvider.getApplicationContext<Context>()
+            MpdPreferences.save(
+                context,
+                MpdPreferences.Config("127.0.0.1", mpd.port, "Android")
+            )
+            val audioManager = context.getSystemService(AudioManager::class.java)
+            val shadowAudio = shadowOf(audioManager)
+            shadowAudio.setIsMusicActive(false)
+            var direct = false
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+            val session = MpdMediaSession(
+                context,
+                scope,
+                directUsbActive = { direct },
+            )
+            try {
+                session.activate()
+                val first = awaitFocusRequest(shadowAudio)
+                idleMain()
+                assertTrue(PlaybackFocus.global.isEnabled())
+
+                direct = true
+                session.onDirectUsbActiveChanged()
+                idleMain()
+                assertNotNull(shadowAudio.lastAbandonedAudioFocusRequest)
+                assertTrue(PlaybackFocus.global.isEnabled())
+
+                direct = false
+                session.onDirectUsbActiveChanged()
+                idleMain()
+                assertFalse(PlaybackFocus.global.isEnabled())
+                assertTrue(
+                    shadowAudio.lastAudioFocusRequest?.audioFocusRequest ===
+                        first.audioFocusRequest
+                )
+
+                advanceMain(5_500)
+                val second = awaitNewFocusRequest(shadowAudio, first.audioFocusRequest)
+                idleMain()
+                assertTrue(PlaybackFocus.global.isEnabled())
+                assertTrue(second.audioFocusRequest !== first.audioFocusRequest)
+            } finally {
+                session.release()
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun mpdStopOrPauseNotifiesServiceToReleaseDirectOutput() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        MpdPreferences.save(
+            context,
+            MpdPreferences.Config("127.0.0.1", 1, "Android")
+        )
+        var releases = 0
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+        val session = MpdMediaSession(
+            context,
+            scope,
+            onPlaybackInactive = { releases++ },
+        )
+        try {
+            session.dispatch(MpdPlayback.Command.PLAY)
+            idleMain()
+            assertEquals(0, releases)
+
+            session.dispatch(MpdPlayback.Command.PAUSE)
+            idleMain()
+            assertEquals(1, releases)
+
+            session.dispatch(MpdPlayback.Command.PAUSE)
+            idleMain()
+            assertEquals(1, releases)
+
+            session.dispatch(MpdPlayback.Command.PLAY)
+            idleMain()
+            assertEquals(1, releases)
+
+            session.dispatch(MpdPlayback.Command.STOP)
+            idleMain()
+            assertEquals(2, releases)
+        } finally {
+            session.release()
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun paStreamCorkWhileMpdStoppedReleasesDirectOutputWhenItBecomesInactive() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        MpdPreferences.save(context, MpdPreferences.Config("127.0.0.1", 1, "Android"))
+        var releases = 0
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+        val session = MpdMediaSession(
+            context,
+            scope,
+            onPlaybackInactive = { releases++ },
+        )
+        try {
+            session.dispatch(MpdPlayback.Command.PLAY)
+            session.setClientPlaying(true)
+            idleMain()
+            session.dispatch(MpdPlayback.Command.PAUSE)
+            idleMain()
+            assertEquals(0, releases)
+
+            // MPD's own PulseAudio stream reports inactive when it corks or
+            // closes after the stop/pause, so direct USB can now be released.
+            session.setClientPlaying(false)
+            idleMain()
+            assertEquals(1, releases)
+        } finally {
+            session.release()
+            scope.cancel()
         }
     }
 
