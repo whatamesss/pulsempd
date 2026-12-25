@@ -20,12 +20,6 @@ import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
 
-internal const val MIN_DIRECT_SAMPLE_RATE = 44_100
-
-/** Sub-44.1 kHz streams use Android's media stack instead of direct USB. */
-internal fun supportsDirectSampleRate(sampleRate: Int): Boolean =
-    sampleRate >= MIN_DIRECT_SAMPLE_RATE
-
 /**
  * Finds a supported USB Audio Class 2 DAC, obtains permission to open it, and
  * opens direct PCM sinks for playback. Permission is requested once per
@@ -158,11 +152,7 @@ class UsbAudioManager(context: Context) : DirectAudioOutput {
     override fun isAvailable(): Boolean = ready != null
 
     override fun open(sampleRate: Int, channels: Int, format: Int): DirectAudioSink? {
-        if (!supportsDirectSampleRate(sampleRate) ||
-            !UsbPcmConverter.supports(format, channels)
-        ) {
-            return null
-        }
+        if (!UsbPcmConverter.supports(format, channels)) return null
         val manager = usbManager
         val current = ready
         return if (manager != null && current != null) {
@@ -179,6 +169,10 @@ class UsbAudioManager(context: Context) : DirectAudioOutput {
         channels: Int,
         format: Int,
     ): DirectAudioSink? {
+        val outputRate = UsbAudioRates.chooseOutputRate(
+            sampleRate,
+            readyDevice.topology.sampleRates,
+        ) ?: return null
         val device = readyDevice.device
         val connection = if (manager.hasPermission(device)) {
             runCatching { manager.openDevice(device) }.getOrNull()
@@ -186,12 +180,12 @@ class UsbAudioManager(context: Context) : DirectAudioOutput {
             null
         }
         val handle = if (connection != null) {
-            openNative(connection, readyDevice.topology, sampleRate)
+            openNative(connection, readyDevice.topology, outputRate)
         } else {
             0L
         }
         val sink = if (connection != null && handle != 0L) {
-            UsbAudioSink(connection, handle, format, channels)
+            UsbAudioSink(connection, handle, format, channels, sampleRate, outputRate)
         } else {
             null
         }
@@ -202,7 +196,14 @@ class UsbAudioManager(context: Context) : DirectAudioOutput {
             activeSinks.add(sink)
             activeSinkCount.incrementAndGet()
             stateListener?.invoke()
-            Log.i(TAG, "Direct USB audio opened at $sampleRate Hz")
+            if (sampleRate == outputRate) {
+                Log.i(TAG, "Direct USB audio opened at $outputRate Hz")
+            } else {
+                Log.i(
+                    TAG,
+                    "Direct USB audio opened at $outputRate Hz (resampled from $sampleRate Hz)",
+                )
+            }
         }
         return sink
     }
@@ -312,7 +313,10 @@ class UsbAudioManager(context: Context) : DirectAudioOutput {
                 return
             }
             try {
-                val topology = readTopology(connection)
+                val parsed = readTopology(connection)
+                val topology = parsed?.let {
+                    it.copy(sampleRates = readSampleRates(connection, device, it))
+                }
                 if (topology == null) {
                     clearReady(device.deviceName)
                 } else {
@@ -343,6 +347,41 @@ class UsbAudioManager(context: Context) : DirectAudioOutput {
         )
         return if (length > 0) UsbAudioDescriptor.parse(descriptor, length) else null
     }
+
+    private fun readSampleRates(
+        connection: UsbDeviceConnection,
+        device: UsbDevice,
+        topology: UsbAudioTopology,
+    ): List<UsbSampleRateRange> = runCatching {
+        val iface = (0 until device.interfaceCount)
+            .map { device.getInterface(it) }
+            .firstOrNull {
+                it.id == topology.controlInterface && it.alternateSetting == 0
+            }
+        val claimed = iface != null && connection.claimInterface(iface, true)
+        try {
+            val buffer = ByteArray(RANGE_RESPONSE_BYTES)
+            val index = (topology.clockSourceId shl 8) or topology.controlInterface
+            val length = connection.controlTransfer(
+                RANGE_REQUEST_TYPE,
+                RANGE_REQUEST,
+                RANGE_VALUE,
+                index,
+                buffer,
+                buffer.size,
+                CONTROL_TIMEOUT_MS,
+            )
+            if (length >= 2) {
+                UsbAudioDescriptor.parseSampleRateRanges(buffer, length)
+            } else {
+                emptyList()
+            }
+        } finally {
+            if (claimed && iface != null) {
+                runCatching { connection.releaseInterface(iface) }
+            }
+        }
+    }.getOrDefault(emptyList())
 
     private fun updateReady(
         manager: UsbManager,
@@ -414,39 +453,104 @@ class UsbAudioManager(context: Context) : DirectAudioOutput {
         handle: Long,
         private val format: Int,
         private val channels: Int,
+        private val sourceRate: Int,
+        private val outputRate: Int,
     ) : DirectAudioSink {
         private val lock = Any()
         private var nativeHandle = handle
         private var closed = false
+        private val resampler = if (sourceRate == outputRate) {
+            null
+        } else {
+            UsbPcmResampler(sourceRate, outputRate)
+        }
+        private var pendingOutput: ByteArray? = null
+        private var pendingOffset = 0
 
         override fun write(data: ByteArray, offset: Int, length: Int): Int {
             val sourceFrameBytes = pcmBytesPerFrame(format, channels)
             val frames = length / sourceFrameBytes
-            val converted = if (frames == 0) {
-                null
-            } else {
-                UsbPcmConverter.toS32LE(
-                    data, format, channels, offset, frames * sourceFrameBytes
-                )
-            }
+            val sourceBytes = frames * sourceFrameBytes
+            val converted = UsbPcmConverter.toS32LE(
+                data, format, channels, offset, sourceBytes
+            )
             return when {
                 frames == 0 -> 0
                 converted == null -> -1
                 else -> synchronized(lock) {
-                    if (closed || nativeHandle == 0L) {
-                        -1
-                    } else {
-                        val accepted = UsbAudioNative.write(
-                            nativeHandle, converted, 0, converted.size
-                        )
-                        if (accepted < 0) -1 else (accepted / OUTPUT_FRAME_BYTES) * sourceFrameBytes
-                    }
+                    writeConvertedLocked(converted, sourceBytes, sourceFrameBytes)
+                }
+            }
+        }
+
+        private fun writeConvertedLocked(
+            converted: ByteArray,
+            sourceBytes: Int,
+            sourceFrameBytes: Int,
+        ): Int = if (closed || nativeHandle == 0L) {
+            -1
+        } else if (resampler == null) {
+            writeDirectLocked(converted, sourceFrameBytes)
+        } else {
+            writeResampledLocked(converted, sourceBytes)
+        }
+
+        private fun writeDirectLocked(
+            converted: ByteArray,
+            sourceFrameBytes: Int,
+        ): Int {
+            val accepted = UsbAudioNative.write(
+                nativeHandle, converted, 0, converted.size
+            )
+            return if (accepted < 0) -1
+            else (accepted / OUTPUT_FRAME_BYTES) * sourceFrameBytes
+        }
+
+        private fun writeResampledLocked(converted: ByteArray, sourceBytes: Int): Int {
+            val pending = flushPendingLocked()
+            return when {
+                pending < 0 -> -1
+                pending == 0 -> 0
+                else -> {
+                    pendingOutput = resampler?.process(converted)
+                    pendingOffset = 0
+                    if (flushPendingLocked() < 0) -1 else sourceBytes
+                }
+            }
+        }
+
+        /** Returns 1 when drained, 0 when the native ring is full, or -1 on error. */
+        private fun flushPendingLocked(): Int {
+            val data = pendingOutput
+            if (data == null) {
+                pendingOffset = 0
+                return 1
+            }
+            val remaining = data.size - pendingOffset
+            val accepted = if (remaining <= 0) {
+                0
+            } else {
+                UsbAudioNative.write(nativeHandle, data, pendingOffset, remaining)
+            }
+            return when {
+                accepted < 0 -> -1
+                pendingOffset + accepted >= data.size -> {
+                    pendingOutput = null
+                    pendingOffset = 0
+                    1
+                }
+                else -> {
+                    pendingOffset += accepted
+                    0
                 }
             }
         }
 
         override fun flush() {
             synchronized(lock) {
+                resampler?.reset()
+                pendingOutput = null
+                pendingOffset = 0
                 if (!closed && nativeHandle != 0L) {
                     UsbAudioNative.flush(nativeHandle)
                 }
@@ -455,14 +559,25 @@ class UsbAudioManager(context: Context) : DirectAudioOutput {
 
         override fun pendingSourceBytes(): Long = synchronized(lock) {
             if (closed || nativeHandle == 0L) return@synchronized 0L
-            val frames = UsbAudioNative.pendingFrames(nativeHandle)
-            if (frames <= 0L) 0L else frames * pcmBytesPerFrame(format, channels)
+            val nativeFrames = UsbAudioNative.pendingFrames(nativeHandle)
+            val bufferedFrames = ((pendingOutput?.size ?: 0) - pendingOffset) /
+                OUTPUT_FRAME_BYTES
+            val outputFrames = nativeFrames + bufferedFrames
+            if (outputFrames <= 0L) return@synchronized 0L
+            val sourceFrames = if (sourceRate == outputRate) {
+                outputFrames
+            } else {
+                outputFrames * sourceRate / outputRate
+            }
+            if (sourceFrames <= 0L) 0L else sourceFrames * pcmBytesPerFrame(format, channels)
         }
 
         override fun close() {
             synchronized(lock) {
                 if (closed) return
                 closed = true
+                pendingOutput = null
+                pendingOffset = 0
                 val handle = nativeHandle
                 nativeHandle = 0
                 if (handle != 0L) {
@@ -479,5 +594,10 @@ class UsbAudioManager(context: Context) : DirectAudioOutput {
     private companion object {
         const val TAG = "UsbAudioManager"
         const val OUTPUT_FRAME_BYTES = 8
+        const val RANGE_RESPONSE_BYTES = 256
+        const val RANGE_REQUEST_TYPE = 0xA1
+        const val RANGE_REQUEST = 0x02
+        const val RANGE_VALUE = 0x0100
+        const val CONTROL_TIMEOUT_MS = 2000
     }
 }

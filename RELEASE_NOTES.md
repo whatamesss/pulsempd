@@ -15,10 +15,13 @@ Direct USB DAC output with system-native Android audio routing.
   reboot stays stopped unless **Start at boot** is enabled, and failed starts
   clear the run state instead of auto-starting on the next launch.
 - **Direct USB DAC output** — in PulseAudio mode, a supported USB Audio Class 2
-  stereo DAC is opened directly through `usbfs` isochronous transfers for streams
-  at 44.1 kHz and above, bypassing Android's 48 kHz mixer and resampling. The source sample rate is preserved, and S16/S24/S24_32/S32 input is expanded losslessly to the
-  DAC's 32-bit PCM; Float32 is converted with clamping. Volume and mute are not
-  applied on the direct path. A 500 ms direct USB ring buffer and audio-priority
+  stereo DAC is opened directly through `usbfs` isochronous transfers, bypassing
+  Android's 48 kHz mixer and resampling. The source sample rate is preserved when
+  the DAC advertises it, and S16/S24/S24_32/S32 input is expanded losslessly to the
+  DAC's 32-bit PCM; Float32 is converted with clamping. Unsupported low rates are
+  resampled to a DAC-supported rate with a compact polyphase FIR (24 kHz to 48 kHz,
+  32 kHz to 48 kHz on the SMSL DAC) instead of being sent raw. Volume and mute are
+  not applied on the direct path. A 500 ms direct USB ring buffer and audio-priority
   refill writer keep the stream from starving while Kodi decodes video or audio.
 - **Focus bypass and DAC release** — direct USB playback releases Android audio
   focus and ignores focus losses, so Kodi or TV UI sounds cannot pause MPD, close
@@ -32,10 +35,11 @@ Direct USB DAC output with system-native Android audio routing.
 - **Automatic switching** — the DAC is used when it attaches and permission is
   granted, and playback falls back to the existing `AudioTrack` path when the DAC
   is absent, disconnected, or cannot handle the stream. Mono streams are expanded
-  to both stereo channels. Sub-44.1 kHz streams (such as 24 kHz and 32 kHz) use
-  Android's media stack instead of direct USB, with Android's normal output
-  selection. Stopping playback or exiting closes direct USB sinks immediately so
-  the kernel `snd-usb-audio` driver is restored for Android audio.
+  to both stereo channels. The DAC's UAC2 sample-rate ranges are queried when it is
+  inspected; unsupported rates are resampled to a supported rate rather than sent
+  raw, which previously produced noise on low-rate radio streams. Stopping playback
+  or exiting closes direct USB sinks immediately so the kernel `snd-usb-audio`
+  driver is restored for Android audio.
 - **HTTP backend unchanged** — the HTTP stream mode does not use the direct USB path.
 - **External PulseAudio clients** — a connected client can play even while MPD is
   stopped; the server requests audio focus for the client stream instead of dropping

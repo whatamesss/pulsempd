@@ -4,6 +4,8 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Test
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
 
 class UsbAudioDescriptorTest {
     // Configuration descriptor captured from the SMSL USB AUDIO DAC
@@ -68,6 +70,31 @@ class UsbAudioDescriptorTest {
         // alt 1 AS_GENERAL bNrChannels (offset 108) = 1.
         descriptor[108] = 1
         assertNull(UsbAudioDescriptor.parse(descriptor))
+    }
+
+    @Test
+    fun parsesClockSampleRateRanges() {
+        val ranges = listOf(
+            UsbSampleRateRange(44_100, 44_100, 0),
+            UsbSampleRateRange(48_000, 48_000, 0),
+            UsbSampleRateRange(88_200, 96_000, 300),
+        )
+        val bytes = ByteBuffer.allocate(2 + ranges.size * 12)
+            .order(ByteOrder.LITTLE_ENDIAN)
+            .putShort(ranges.size.toShort())
+            .apply {
+                for (range in ranges) {
+                    putInt(range.min)
+                    putInt(range.max)
+                    putInt(range.resolution)
+                }
+            }
+            .array()
+        assertEquals(ranges, UsbAudioDescriptor.parseSampleRateRanges(bytes))
+        assertEquals(
+            ranges.take(2),
+            UsbAudioDescriptor.parseSampleRateRanges(bytes, bytes.size - 4),
+        )
     }
 
     private fun hex(text: String): ByteArray {

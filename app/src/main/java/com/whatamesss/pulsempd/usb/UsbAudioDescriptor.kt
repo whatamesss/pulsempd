@@ -12,10 +12,22 @@ data class UsbPcmFormat(
     val channels: Int,
 )
 
+data class UsbSampleRateRange(
+    val min: Int,
+    val max: Int,
+    val resolution: Int,
+) {
+    fun contains(rate: Int): Boolean {
+        if (rate < min || rate > max) return false
+        return min == max || resolution == 0 || (rate - min) % resolution == 0
+    }
+}
+
 data class UsbAudioTopology(
     val controlInterface: Int,
     val clockSourceId: Int,
     val format: UsbPcmFormat,
+    val sampleRates: List<UsbSampleRateRange> = emptyList(),
 )
 
 /**
@@ -299,6 +311,27 @@ object UsbAudioDescriptor {
             hops++
         }
         return resolved
+    }
+
+    /**
+     * Parses a UAC2 SAM_FREQ_CONTROL RANGE response: a 16-bit subrange count
+     * followed by {dMIN, dMAX, dRES} 32-bit values for each subrange.
+     */
+    fun parseSampleRateRanges(bytes: ByteArray, length: Int = bytes.size): List<UsbSampleRateRange> {
+        if (length < 2 || length > bytes.size) return emptyList()
+        val count = little16(bytes, 0)
+        val available = (length - 2) / 12
+        val ranges = ArrayList<UsbSampleRateRange>(minOf(count, available))
+        for (index in 0 until minOf(count, available)) {
+            val offset = 2 + index * 12
+            val min = little32(bytes, offset)
+            val max = little32(bytes, offset + 4)
+            val resolution = little32(bytes, offset + 8)
+            if (min > 0 && max >= min && resolution >= 0) {
+                ranges += UsbSampleRateRange(min, max, resolution)
+            }
+        }
+        return ranges
     }
 
     private fun little16(bytes: ByteArray, offset: Int): Int =

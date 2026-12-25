@@ -23,9 +23,12 @@ Compared with upstream:
 - **Direct USB DAC output** — in PulseAudio mode, a compatible USB Audio Class 2
   stereo DAC is driven directly through `usbfs` isochronous transfers at the source
   sample rate and precision, bypassing Android's audio mixer
-  and resampling. Mono streams are duplicated to both stereo channels. The normal
-  `AudioTrack` path takes over automatically when the DAC is absent, disconnected,
-  does not support the stream, or the stream is below 44.1 kHz.
+  and resampling. Mono streams are duplicated to both stereo channels. Streams at
+  a rate the DAC does not advertise (for example 24 kHz or 32 kHz on a DAC that only
+  supports 44.1/48 kHz and multiples) are resampled to a DAC-supported rate with a
+  compact polyphase FIR instead of being sent raw or handed to Android. The normal
+  `AudioTrack` path takes over automatically only when the DAC is absent,
+  disconnected, rejects the stream, or advertises no usable output rate.
 - **One client at a time** — extra PulseAudio connections are refused.
 - **MPD control** — starting/stopping the server enables/disables a configured MPD
   output, the **MPD output** checkbox can turn that automatic enable off so other
@@ -46,9 +49,10 @@ protocol version 16) in Kotlin and accepts connections using the standard
   coroutine, so slow audio writes do not stall network reads. With a supported USB
   DAC attached, the writer sends the stream directly to the DAC at the source rate
   and converts integer formats losslessly to the DAC's 32-bit PCM; mono streams are
-  duplicated to both stereo channels. Otherwise it falls back to Android
-  `AudioTrack` using Android's normal output selection. Streams below 44.1 kHz use
-  Android's media stack instead of direct USB. The **USB** label at the right of the
+  duplicated to both stereo channels. If the DAC does not advertise the source rate,
+  the stream is resampled to a supported rate (for example 24 kHz to 48 kHz or
+  32 kHz to 48 kHz) before conversion. Otherwise it falls back to Android
+  `AudioTrack` using Android's normal output selection. The **USB** label at the right of the
   header (with the title and subtitle sharing the row in landscape) appends the
   attached DAC model (for example `USB: SMSL USB AUDIO`). It is green while direct
   USB is connected or playing, and grey while Android audio plays. PulseMPD leaves
@@ -262,8 +266,10 @@ hidden when MPD is not configured, and the app never contacts MPD while the back
 is stopped.
 
 The optional [`scripts/pinger.sh`](scripts/pinger.sh) monitors enabled outputs whose
-name is a hostname, pinging twice and disabling an output if both fail. Set `MPD_HOST`
-to the MPD server; `-v` enables logging:
+name is a hostname. While MPD is playing, it checks every 5 seconds for an
+established PulseMPD TCP tunnel and a reachable host, and disables an output on a
+single failed check. It can be run as root or as `mpd`; root invocations drop to
+the `mpd` user. `-v` logs to standard output as well as the log file:
 
 ```bash
 MPD_HOST=mpd ./scripts/pinger.sh -v
