@@ -14,6 +14,9 @@ internal interface SystemAudioOutput {
 /** `HS_DEVICE_OUT_SPDIF` from Hisense's audio output manager. */
 internal const val HS_DEVICE_OUT_SPDIF = -2147483644 // 0x80000004
 
+/** `HS_DEVICE_OUT_USB` from Hisense's audio output manager. */
+internal const val HS_DEVICE_OUT_USB = -2147483584 // 0x80000040
+
 /**
  * Controls Hisense's runtime Android audio sink through the vendor
  * `media.audio_output` binder service (the same service TV Settings uses).

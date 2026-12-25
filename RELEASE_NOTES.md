@@ -14,7 +14,9 @@ Direct USB audio output.
   other Android media keep playing through SPDIF, including AC-3 passthrough,
   without muting streams or showing the mute icon. The previous output is
   restored when direct USB stops, the DAC disconnects, or the server stops, and a
-  route left behind by a killed process is restored on the next start. Route IPC
+  route left behind by a killed process is restored on the next start. If the
+  USB DAC is powered off while USB is still the selected output, audio switches
+  to SPDIF. Route IPC
   runs off the playback/protocol thread, and a stalled local output drops oldest
   buffered PCM with wall-clock credit so it cannot backpressure the tunnel or
   affect MPD's other outputs.

@@ -54,11 +54,12 @@ internal class AudioOutputRouter(
             routeToSpdif()
         } else {
             restoreIfOwned()
+            switchAwayFromMissingUsb()
         }
     }
 
     @Synchronized
-    fun restore() = restoreIfOwned()
+    fun restore() = update(directUsbActive = false)
 
     private fun routeToSpdif() {
         if (store.loadPreviousSink() == null) {
@@ -101,6 +102,24 @@ internal class AudioOutputRouter(
             else -> {
                 store.clear()
                 Log.i(TAG, "Restored the previous Android audio output")
+            }
+        }
+    }
+
+    /**
+     * If USB is still selected after its DAC powers off or detaches, switch
+     * Android audio to SPDIF instead of leaving an unavailable sink selected.
+     */
+    private fun switchAwayFromMissingUsb() {
+        val current = output.currentSink()
+        if (current == HS_DEVICE_OUT_USB &&
+            !output.isAvailable(current) &&
+            output.isAvailable(HS_DEVICE_OUT_SPDIF)
+        ) {
+            if (output.setSink(HS_DEVICE_OUT_SPDIF)) {
+                Log.i(TAG, "USB DAC disappeared; switched Android audio to SPDIF")
+            } else {
+                Log.w(TAG, "Could not switch Android audio to SPDIF after USB DAC disappeared")
             }
         }
     }

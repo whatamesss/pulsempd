@@ -197,6 +197,46 @@ class AudioOutputRouterTest {
         assertEquals(emptyList<Int>(), output.setCalls)
     }
 
+    @Test
+    fun dacPowerOffSwitchesUsbSelectionBackToSpdif() {
+        val output = FakeOutput(USB, available = mutableSetOf(SPEAKER, SPDIF))
+        val store = FakeStore()
+        val router = AudioOutputRouter(output, store)
+
+        router.update(directUsbActive = false)
+
+        assertEquals(SPDIF, output.current)
+        assertEquals(listOf(SPDIF), output.setCalls)
+        assertNull(store.previous)
+    }
+
+    @Test
+    fun dacPowerOffWhileRoutingLeavesSpdifSelected() {
+        val output = FakeOutput(USB)
+        val store = FakeStore()
+        val router = AudioOutputRouter(output, store)
+
+        router.update(directUsbActive = true)
+        output.available.remove(USB)
+        router.update(directUsbActive = false)
+
+        assertEquals(SPDIF, output.current)
+        assertEquals(listOf(SPDIF), output.setCalls)
+        assertNull(store.previous)
+    }
+
+    @Test
+    fun missingUsbDoesNotOverrideSpeakerSelection() {
+        val output = FakeOutput(SPEAKER, available = mutableSetOf(SPEAKER, SPDIF))
+        val store = FakeStore()
+        val router = AudioOutputRouter(output, store)
+
+        router.update(directUsbActive = false)
+
+        assertEquals(SPEAKER, output.current)
+        assertEquals(emptyList<Int>(), output.setCalls)
+    }
+
     private companion object {
         const val SPEAKER = -2147483647 // 0x80000001
         const val SPDIF = HS_DEVICE_OUT_SPDIF

@@ -62,7 +62,8 @@ protocol version 16) in Kotlin and accepts connections using the standard
   keep playing through SPDIF instead of being muted, and the mute icon disappears.
   The previously selected Android output is restored when direct USB stops, the
   DAC disconnects, or the server stops; if the TV kills the process, the saved
-  route is restored on the next start. USB permission is requested once per
+  route is restored on the next start. If USB is still selected after the DAC is
+  powered off, audio switches to SPDIF. USB permission is requested once per
   attachment while the PulseAudio server is active, and switching to HTTP leaves
   the USB path unused. Incoming audio is bounded by the configured buffer and
   the oldest queued PCM is evicted if the local output stalls, while PulseAudio
