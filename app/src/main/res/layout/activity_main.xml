@@ -97,33 +97,17 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content" />
 
-                <FrameLayout
+                <TextView
+                    android:id="@+id/tvStatus"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="2dp">
-
-                    <TextView
-                        android:id="@+id/tvStatus"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:text="Server stopped"
-                        android:textSize="16sp"
-                        android:textColor="@color/text_primary"
-                        android:minLines="2"
-                        android:maxLines="2"
-                        android:ellipsize="end" />
-
-                    <TextView
-                        android:id="@+id/tvResampling"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_gravity="bottom|start"
-                        android:text="resampling"
-                        android:textSize="16sp"
-                        android:textColor="@color/colorError"
-                        android:visibility="gone" />
-
-                </FrameLayout>
+                    android:text="Server stopped"
+                    android:textSize="16sp"
+                    android:textColor="@color/text_primary"
+                    android:minLines="2"
+                    android:maxLines="2"
+                    android:ellipsize="end"
+                    android:layout_marginTop="2dp" />
 
             </LinearLayout>
 
