@@ -20,6 +20,7 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.LifecycleService
 import androidx.lifecycle.lifecycleScope
 import com.whatamesss.pulsempd.R
+import com.whatamesss.pulsempd.audio.AudioOutputRouteScheduler
 import com.whatamesss.pulsempd.audio.AudioOutputRouter
 import com.whatamesss.pulsempd.audio.HttpStreamPlayer
 import com.whatamesss.pulsempd.audio.MediaHttpStreamPlayer
@@ -100,6 +101,7 @@ class PulseAudioService : LifecycleService() {
     private var serverSocket: ServerSocket? = null
     private var serverJob: Job? = null
     private var activeBackend: AudioBackend = AudioBackend.PULSEAUDIO
+    @Volatile
     private var activePort: Int = DEFAULT_PORT
     private var httpSource: HttpSource? = null
     private var httpPlayer: HttpStreamPlayer? = null
@@ -111,7 +113,7 @@ class PulseAudioService : LifecycleService() {
     private var focusResumeJob: Job? = null
     private val mpdOutput by lazy { MpdOutputController(this) }
     private lateinit var usbAudioManager: UsbAudioManager
-    private lateinit var otherAudioRouter: AudioOutputRouter
+    private lateinit var audioRouteScheduler: AudioOutputRouteScheduler
     @Volatile
     private var audioRoutingEnabled = false
     private lateinit var mediaSession: MpdMediaSession
@@ -148,15 +150,24 @@ class PulseAudioService : LifecycleService() {
         // recreate the accessibility binding that died with the old process.
         AccessibilitySession.restore(this)
         createNotificationChannel()
-        otherAudioRouter = AudioOutputRouter(
+        val router = AudioOutputRouter(
             output = VendorAudioOutput(),
             store = SharedPreferencesAudioRouteStore(this),
         )
+        audioRouteScheduler = AudioOutputRouteScheduler(
+            router = router,
+            desiredActive = {
+                audioRoutingEnabled &&
+                    activeBackend == AudioBackend.PULSEAUDIO &&
+                    ::usbAudioManager.isInitialized &&
+                    usbAudioManager.isDirectActive
+            },
+        )
         // Recover a route left on SPDIF if the process was killed mid-stream.
-        otherAudioRouter.restore()
+        audioRouteScheduler.restoreStale()
         usbAudioManager = UsbAudioManager(this)
         usbAudioManager.stateListener = {
-            updateOtherAudioRouting()
+            audioRouteScheduler.requestUpdate()
             usbStateListener?.invoke()
         }
         usbAudioManager.register()
@@ -239,6 +250,7 @@ class PulseAudioService : LifecycleService() {
         stopServerInternal(awaitMpdDisable = true, stopService = false)
         usbAudioManager.unregister()
         mediaSession.release()
+        audioRouteScheduler.shutdown()
         super.onDestroy()
     }
 
@@ -645,17 +657,10 @@ class PulseAudioService : LifecycleService() {
         if (stopService) stopSelf()
     }
 
-    private fun updateOtherAudioRouting() {
-        if (!::otherAudioRouter.isInitialized || !::usbAudioManager.isInitialized) return
-        val directUsb = audioRoutingEnabled &&
-            activeBackend == AudioBackend.PULSEAUDIO &&
-            usbAudioManager.isDirectActive
-        otherAudioRouter.update(directUsb)
-    }
-
     private fun releaseOtherAudioRouting() {
-        if (::otherAudioRouter.isInitialized) {
-            otherAudioRouter.restore()
+        if (::audioRouteScheduler.isInitialized) {
+            audioRoutingEnabled = false
+            audioRouteScheduler.release()
         }
     }
 

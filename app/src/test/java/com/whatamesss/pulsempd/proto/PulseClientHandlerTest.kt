@@ -641,6 +641,58 @@ class PulseClientHandlerTest {
     }
 
     @Test
+    fun stalledDirectOutputStillGrantsCreditAndAnswersLatency() {
+        val writeAttempts = CountDownLatch(1)
+        val sink = object : DirectAudioSink {
+            override fun write(data: ByteArray, offset: Int, length: Int): Int {
+                writeAttempts.countDown()
+                return 0
+            }
+
+            override fun flush() = Unit
+            override fun close() = Unit
+        }
+        val direct = object : DirectAudioOutput {
+            override val version: Long = 1L
+            override fun isAvailable(): Boolean = true
+            override fun open(sampleRate: Int, channels: Int, format: Int): DirectAudioSink = sink
+        }
+        withHarness(bufferMillis = 200, directOutput = direct) { h ->
+            h.authV16()
+            h.sendCommand(
+                command = PACommand.CREATE_PLAYBACK_STREAM,
+                tag = 61,
+                body = {
+                    writePlaybackCreateBodyV16(
+                        it,
+                        corked = false,
+                        format = PASampleFormat.S16LE,
+                        rate = 44_100
+                    )
+                }
+            )
+            val create = TagStructReader(h.readCommandFrame().payload)
+            assertEquals(PACommand.REPLY.toLong(), create.readU32())
+            assertEquals(61L, create.readU32())
+            create.readU32()                            // channel
+            create.readU32()                            // sink input
+            val initialCredit = create.readU32()
+            assertTrue(initialCredit > 0L)
+
+            // The direct sink consumes nothing, so the writer retries the
+            // same chunk while the bounded queue fills and evicts.
+            h.sendAudio(channel = 0, payload = ByteArray(initialCredit.toInt()))
+            assertTrue("Direct writer never attempted a write", writeAttempts.await(5, TimeUnit.SECONDS))
+
+            val granted = h.awaitRequestCredit(tag = 61)
+            assertTrue("Stalled output blocked credit refill, got $granted", granted > 0L)
+
+            val latency = h.requestPlaybackLatency(tag = 62)
+            assertTrue("Stalled output blocked latency reply", latency.writeIndex >= initialCredit)
+        }
+    }
+
+    @Test
     fun createPlaybackAccepts24Bit48kStream() {
         withHarness(bufferMillis = 500) { h ->
             h.authV16()

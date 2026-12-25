@@ -64,7 +64,12 @@ protocol version 16) in Kotlin and accepts connections using the standard
   DAC disconnects, or the server stops; if the TV kills the process, the saved
   route is restored on the next start. USB permission is requested once per
   attachment while the PulseAudio server is active, and switching to HTTP leaves
-  the USB path unused.
+  the USB path unused. Incoming audio is bounded by the configured buffer and
+  the oldest queued PCM is evicted if the local output stalls, while PulseAudio
+  write credit refills from wall-clock stream time, so a stuck, muted, or
+  disabled TV output never backpressures the tunnel or stalls MPD's other
+  endpoints. Audio-route changes run on a separate worker thread, never on the
+  PulseAudio protocol or USB playback thread.
 - Only one connection is served at a time. A connected client plays even while MPD
   is stopped; audio focus is requested for its stream and released when the stream
   ends.
