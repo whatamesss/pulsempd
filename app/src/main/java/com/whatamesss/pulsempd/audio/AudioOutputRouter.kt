@@ -50,6 +50,7 @@ internal class AudioOutputRouter(
 ) {
     @Synchronized
     fun update(directUsbActive: Boolean) {
+        if (!output.isSupported) return
         if (directUsbActive) {
             routeToSpdif()
         } else {

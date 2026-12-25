@@ -23,12 +23,13 @@ Direct USB audio output.
 - **Automatic switching** — the DAC is selected when it attaches and permission is
   granted, and playback falls back to the existing `AudioTrack` path when the DAC is
   absent, disconnected, or cannot handle the stream. Mono streams are expanded to both
-  stereo channels. Sub-44.1 kHz
-  streams (such as 24 kHz and 32 kHz) use Android's media stack instead of direct
-  USB, routed to the connected USB DAC when one is attached. The Android fallback
-  prefers a connected USB DAC, then SPDIF, then the internal speaker. Stopping
-  playback or exiting closes direct USB sinks immediately so the kernel
-  `snd-usb-audio` driver is restored for Android audio.
+  stereo channels. Sub-44.1 kHz streams (such as 24 kHz and 32 kHz) use Android's
+  media stack instead of direct USB. On Hisense TVs that expose the vendor
+  audio-output service, the Android fallback prefers a connected USB DAC, then
+  SPDIF, then the internal speaker; other devices leave Android's native routing
+  alone, preserving HDMI/SPDIF mirroring and Bluetooth A2DP. Stopping playback
+  or exiting closes direct USB sinks immediately so the kernel `snd-usb-audio`
+  driver is restored for Android audio.
 - **HTTP backend unchanged** — the HTTP stream mode does not use the direct USB path.
 - **External PulseAudio clients** — a connected client can play even while MPD is
   stopped; the server requests audio focus for the client stream instead of dropping

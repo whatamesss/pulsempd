@@ -17,6 +17,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNotSame
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Before
@@ -82,6 +83,14 @@ class PulseAudioServiceTest {
 
         assertTrue(service.state is ServerState.Idle)
         assertTrue(!shadowOf(service).isStoppedBySelf)
+    }
+
+    @Test
+    fun devicesWithoutVendorAudioServiceDoNotStartAudioRouteWorker() {
+        val service = Robolectric.buildService(PulseAudioService::class.java).create().get()
+
+        assertFalse(getPrivateField(service, "vendorAudioRoutingSupported") as Boolean)
+        assertNull(getPrivateField(service, "audioRouteScheduler"))
     }
 
     @Test

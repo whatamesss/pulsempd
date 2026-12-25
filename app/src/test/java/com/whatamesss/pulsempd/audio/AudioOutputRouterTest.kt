@@ -10,6 +10,7 @@ class AudioOutputRouterTest {
         var current: Int?,
         var available: MutableSet<Int> = mutableSetOf(SPEAKER, SPDIF, USB),
         var setResult: Boolean = true,
+        override val isSupported: Boolean = true,
     ) : SystemAudioOutput {
         val setCalls = mutableListOf<Int>()
 
@@ -223,6 +224,21 @@ class AudioOutputRouterTest {
         assertEquals(SPDIF, output.current)
         assertEquals(listOf(SPDIF), output.setCalls)
         assertNull(store.previous)
+    }
+
+    @Test
+    fun unsupportedVendorServiceLeavesAudioRoutingAlone() {
+        val output = FakeOutput(USB, isSupported = false)
+        val store = FakeStore(previous = USB)
+        val router = AudioOutputRouter(output, store)
+
+        router.update(directUsbActive = true)
+        router.update(directUsbActive = false)
+        router.restore()
+
+        assertEquals(USB, output.current)
+        assertEquals(USB, store.previous)
+        assertEquals(emptyList<Int>(), output.setCalls)
     }
 
     @Test

@@ -22,7 +22,7 @@ class AudioOutputRouteTest {
         val usb = device(AudioDeviceInfo.TYPE_USB_HEADSET)
         shadowOf(manager).setOutputDevices(listOf(spdif, usb))
 
-        assertEquals(usb, preferredFallbackDevice(context))
+        assertEquals(usb, preferredFallbackDevice(context, vendorRoutingSupported = true))
     }
 
     @Test
@@ -32,7 +32,7 @@ class AudioOutputRouteTest {
         val usb = device(AudioDeviceInfo.TYPE_USB_DEVICE)
         shadowOf(manager).setOutputDevices(listOf(device(AudioDeviceInfo.TYPE_LINE_DIGITAL), usb))
 
-        assertEquals(usb, preferredFallbackDevice(context))
+        assertEquals(usb, preferredFallbackDevice(context, vendorRoutingSupported = true))
     }
 
     @Test
@@ -44,7 +44,7 @@ class AudioOutputRouteTest {
             listOf(device(AudioDeviceInfo.TYPE_BUILTIN_SPEAKER), spdif)
         )
 
-        assertEquals(spdif, preferredFallbackDevice(context))
+        assertEquals(spdif, preferredFallbackDevice(context, vendorRoutingSupported = true))
     }
 
     @Test
@@ -54,7 +54,22 @@ class AudioOutputRouteTest {
         val speaker = device(AudioDeviceInfo.TYPE_BUILTIN_SPEAKER)
         shadowOf(manager).setOutputDevices(listOf(speaker))
 
-        assertEquals(speaker, preferredFallbackDevice(context))
+        assertEquals(speaker, preferredFallbackDevice(context, vendorRoutingSupported = true))
+    }
+
+    @Test
+    fun leavesAndroidRoutingAloneWithoutVendorAudioService() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val manager = context.getSystemService(AudioManager::class.java)
+        shadowOf(manager).setOutputDevices(
+            listOf(
+                device(AudioDeviceInfo.TYPE_USB_HEADSET),
+                device(AudioDeviceInfo.TYPE_LINE_DIGITAL),
+                device(AudioDeviceInfo.TYPE_BUILTIN_SPEAKER),
+            )
+        )
+
+        assertNull(preferredFallbackDevice(context, vendorRoutingSupported = false))
     }
 
     @Test
@@ -63,7 +78,7 @@ class AudioOutputRouteTest {
         val manager = context.getSystemService(AudioManager::class.java)
         shadowOf(manager).setOutputDevices(emptyList())
 
-        assertNull(preferredFallbackDevice(context))
+        assertNull(preferredFallbackDevice(context, vendorRoutingSupported = true))
     }
 
     private fun device(type: Int): AudioDeviceInfo =

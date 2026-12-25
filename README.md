@@ -47,14 +47,16 @@ protocol version 16) in Kotlin and accepts connections using the standard
   DAC attached, the writer sends the stream directly to the DAC at the source rate
   and converts integer formats losslessly to the DAC's 32-bit PCM; mono streams are
   duplicated to both stereo channels. Otherwise it falls back to Android
-  `AudioTrack`. Streams below 44.1 kHz use Android's media stack instead of direct
-  USB, routed to the connected USB DAC when one is attached. The **USB** label at the right of the header (with the title
-  and subtitle sharing the row in landscape) appends the attached DAC model (for
+  `AudioTrack`. Streams below 44.1 kHz use Android's media stack instead of
+  direct USB. The **USB** label at the right of the header (with the title and
+  subtitle sharing the row in landscape) appends the attached DAC model (for
   example `USB: SMSL USB AUDIO`). It is green while direct USB is connected or
-  playing, and grey while Android audio plays. The Android fallback routes to a
-  connected USB DAC first, then SPDIF output when available, and finally the TV's
-  built-in speaker. Stopping playback or exiting closes any open direct USB sink
-  immediately so the kernel `snd-usb-audio` driver is restored for Android audio.
+  playing, and grey while Android audio plays. On Hisense TVs that expose the
+  vendor audio-output service, the Android fallback prefers a connected USB DAC,
+  then SPDIF, then the TV's built-in speaker; other devices leave Android's
+  native routing alone so HDMI/SPDIF mirroring and Bluetooth A2DP keep working.
+  Stopping playback or exiting closes any open direct USB sink immediately so
+  the kernel `snd-usb-audio` driver is restored for Android audio.
 - Volume and mute commands update the Android `AudioTrack` fallback in real time;
   the direct USB path ignores app volume and mute so the stream stays bit-perfect.
   On Hisense TVs, while direct USB owns the DAC, the TV's Android audio output is
@@ -69,8 +71,8 @@ protocol version 16) in Kotlin and accepts connections using the standard
   the oldest queued PCM is evicted if the local output stalls, while PulseAudio
   write credit refills from wall-clock stream time, so a stuck, muted, or
   disabled TV output never backpressures the tunnel or stalls MPD's other
-  endpoints. Audio-route changes run on a separate worker thread, never on the
-  PulseAudio protocol or USB playback thread.
+  endpoints. On those Hisense TVs, audio-route changes run on a separate worker
+  thread, never on the PulseAudio protocol or USB playback thread.
 - Only one connection is served at a time. A connected client plays even while MPD
   is stopped; audio focus is requested for its stream and released when the stream
   ends.

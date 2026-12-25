@@ -46,8 +46,9 @@ adaptive screen and a background foreground service.
 - PulseAudio write credit refills from wall-clock time, so a stalled, muted, or
   disabled output never backpressures the tunnel or affects MPD’s other
   endpoints.
-- Android audio-route changes run on a separate worker thread, never on the
-  protocol or USB playback thread.
+- On Hisense TVs with the vendor audio-output service, Android audio-route
+  changes run on a separate worker thread, never on the protocol or USB playback
+  thread.
 - Volume/mute apply to the Android `AudioTrack` fallback; direct USB ignores
   them to stay bit-perfect.
 
@@ -57,8 +58,10 @@ adaptive screen and a background foreground service.
   at the source sample rate, bypassing Android’s mixer and resampling.
 - Integer formats are converted to 32-bit PCM; mono is duplicated to stereo.
 - Direct USB is used for streams at 44.1 kHz and above when supported.
-- Fallback order: attached USB DAC, SPDIF, TV speaker. Sub-44.1 kHz streams use
-  Android’s media stack on that fallback chain.
+- On Hisense TVs with the vendor audio-output service, the Android fallback
+  order is attached USB DAC, SPDIF, then TV speaker. Sub-44.1 kHz streams use
+  Android’s media stack. Other devices leave Android’s native routing alone,
+  preserving HDMI/SPDIF mirroring and Bluetooth A2DP.
 - Stopping playback or exiting closes direct USB sinks so the kernel
   `snd-usb-audio` driver is restored.
 - On Hisense TVs, while direct USB owns the DAC, Android output switches to

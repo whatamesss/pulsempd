@@ -6,6 +6,9 @@ import android.util.Log
 
 /** Android audio output selection used while direct USB owns the DAC. */
 internal interface SystemAudioOutput {
+    /** False on devices without the vendor audio-output service. */
+    val isSupported: Boolean get() = true
+
     fun currentSink(): Int?
     fun isAvailable(device: Int): Boolean
     fun setSink(device: Int): Boolean
@@ -27,6 +30,9 @@ internal class VendorAudioOutput(
     private val serviceName: String = SERVICE_NAME,
 ) : SystemAudioOutput {
     private val service: IBinder? by lazy { BinderServiceNative.getService(serviceName) }
+
+    override val isSupported: Boolean
+        get() = service != null
 
     @Suppress("TooGenericExceptionCaught")
     override fun currentSink(): Int? {
