@@ -208,7 +208,10 @@ log() {
 # ============================================================
 
 mpc_cmd() {
-    timeout "$MPC_TIMEOUT" mpc -h "$MPD_HOST" -- "$@" 2>&1
+    # Do not put `--` before the mpc command: this mpc version treats it as
+    # part of a following command argument and `disable <output>` then fails.
+    # Host names are validated to start with an alphanumeric character.
+    timeout "$MPC_TIMEOUT" mpc -h "$MPD_HOST" "$@" 2>&1
 }
 
 # ============================================================
@@ -404,9 +407,22 @@ host_enabled() {
 
 disable_host() {
     local host="$1"
-    local result
+    local result line disabled=0 outputs=""
 
-    if result=$(mpc_cmd disable "$host"); then
+    result=$(mpc_cmd disable "$host")
+    # mpc exits 0 even for MPD errors such as "no such output", so confirm the
+    # output state from MPD before treating the disable as successful.
+    if outputs=$(mpc_cmd outputs); then
+        while IFS= read -r line; do
+            if [[ "$line" =~ ^Output[[:space:]]+[0-9]+[[:space:]]+\(([^()]+)\)[[:space:]]+is[[:space:]]+disabled$ ]] &&
+                [[ "${BASH_REMATCH[1]}" == "$host" ]]; then
+                disabled=1
+                break
+            fi
+        done <<< "$outputs"
+    fi
+
+    if [ "$disabled" -eq 1 ]; then
         log "DISABLED: $host"
         remove_pending "$host"
     else
