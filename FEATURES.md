@@ -32,7 +32,8 @@ adaptive screen and a background foreground service.
 - **MPD output** checkbox controls automatic MPD output switching; unchecked,
   startup disables MPD output so another client can claim the single slot. The
   checkbox state persists across launches and unchecks itself when the output is
-  disabled remotely while the server is running.
+  disabled remotely while the server is running. In HTTP mode it is unchecked,
+  disabled, and greyed out, and the configured MPD output is disconnected.
 - **HTTP:** plays MPD’s `httpd` stream with Android `MediaPlayer` and platform
   codecs; reports unreachable hosts, timeouts, and stopped streams.
 - One PulseAudio client at a time; an external client can play even while MPD

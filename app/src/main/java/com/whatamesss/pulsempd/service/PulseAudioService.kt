@@ -68,8 +68,8 @@ sealed class ServerState {
             }
     }
     data class Streaming(val source: HttpSource)       : ServerState()
-    /** Playback ended because the remote MPD stream went away, not a config error. */
-    data class MpdStopped(val source: HttpSource)      : ServerState()
+    /** The HTTP stream player stopped while MPD playback may still be running. */
+    data class StreamStopped(val source: HttpSource)    : ServerState()
     data class Error(val message: String)             : ServerState()
 }
 
@@ -426,9 +426,9 @@ class PulseAudioService : LifecycleService() {
         mediaSession.setClientPlaying(false)
         val source = HttpSourcePreferences.load(this)
         updateNotification("Connecting to ${source.display}…")
-        // The HTTP backend consumes MPD's HTTP stream; the PulseAudio tunnel
-        // output configured for the other backend must not be enabled.
-        mpdOutput.disable()
+        // The HTTP backend consumes MPD's HTTP stream; disconnect the Pulse
+        // output configured for the other backend so it cannot also play.
+        mpdOutput.disableKnownOutput()
         serverJob = lifecycleScope.launch {
             val resolved = withContext(Dispatchers.IO) { HttpSourceProbe.resolve(source) }
             if (!isActive) return@launch
@@ -482,7 +482,7 @@ class PulseAudioService : LifecycleService() {
         stopHttpPlayer()
         releaseLocks()
         ServerRunState.markStopped(this)
-        state = ServerState.MpdStopped(source)
+        state = ServerState.StreamStopped(source)
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()
     }

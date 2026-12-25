@@ -106,6 +106,7 @@ class HttpBackendUiTest {
         val host = activity.view<EditText>(R.id.etHttpHost)
         val port = activity.view<EditText>(R.id.etPort)
         val portRow = activity.view<View>(R.id.layoutPort)
+        val mpdOutput = activity.view<android.widget.CompoundButton>(R.id.cbMpdOutput)
 
         http.performClick()
         idleMain()
@@ -117,6 +118,10 @@ class HttpBackendUiTest {
         assertFalse(port.isEnabled)
         assertFalse(port.isFocusable)
         assertEquals(0.45f, portRow.alpha)
+        assertFalse(mpdOutput.isChecked)
+        assertFalse(mpdOutput.isEnabled)
+        assertFalse(mpdOutput.isFocusable)
+        assertEquals(0.45f, mpdOutput.alpha)
         assertEquals("HTTP STREAM STATUS", activity.view<TextView>(R.id.tvStatusLabel).text.toString())
         assertEquals("REMOTE ADDRESS", activity.view<TextView>(R.id.tvAddressLabel).text.toString())
         assertEquals("playback stopped", activity.view<TextView>(R.id.tvStatus).text.toString())
@@ -137,8 +142,27 @@ class HttpBackendUiTest {
         assertFalse(host.isEnabled)
         assertTrue(port.isEnabled)
         assertEquals(1f, portRow.alpha)
+        assertTrue(mpdOutput.isChecked)
+        assertTrue(mpdOutput.isEnabled)
+        assertEquals(1f, mpdOutput.alpha)
         assertEquals("LOCAL ADDRESS", activity.view<TextView>(R.id.tvAddressLabel).text.toString())
         assertEquals("Server stopped", activity.view<TextView>(R.id.tvStatus).text.toString())
+    }
+
+    @Test
+    fun selectingHttpDisconnectsTheMpdOutput() {
+        FakeMpdServer().use { mpd ->
+            MpdPreferences.save(
+                context,
+                MpdPreferences.Config("127.0.0.1", mpd.port, "Android")
+            )
+            val activity = launch()
+            activity.view<RadioButton>(R.id.rbHttp).performClick()
+            idleMain()
+
+            mpd.awaitCommand("disableoutput 1")
+            assertFalse(activity.view<android.widget.CompoundButton>(R.id.cbMpdOutput).isChecked)
+        }
     }
 
     @Test
@@ -174,7 +198,7 @@ class HttpBackendUiTest {
         BackendPreferences.save(context, AudioBackend.HTTP)
         HttpSourcePreferences.save(context, HttpSource("mpd", 8000))
         FakeMpdServer().use { mpd ->
-            mpd.audio = "44100:16:2"
+            mpd.audio = "32000:f:2"
             MpdPreferences.save(
                 context,
                 MpdPreferences.Config("127.0.0.1", mpd.port, "hisense"),
@@ -184,13 +208,14 @@ class HttpBackendUiTest {
             invokeOnStateChanged(activity, ServerState.Streaming(HttpSource("mpd", 8000)))
             awaitMain {
                 activity.view<TextView>(R.id.tvStatus).text.toString() ==
-                    "playing 16:44.1k"
+                    "playing f32:32k"
             }
 
             assertEquals(
-                "playing 16:44.1k",
+                "playing f32:32k",
                 activity.view<TextView>(R.id.tvStatus).text.toString(),
             )
+            assertEquals(1f, activity.view<View>(R.id.layoutNowPlaying).alpha)
             assertEquals(
                 "REMOTE ADDRESS",
                 activity.view<TextView>(R.id.tvAddressLabel).text.toString(),
@@ -203,7 +228,7 @@ class HttpBackendUiTest {
     }
 
     @Test
-    fun mpdStoppingKeepsHttpSourceAndShowsYellowWarning() {
+    fun streamStoppingKeepsHttpSourceAndShowsYellowWarning() {
         BackendPreferences.save(context, AudioBackend.HTTP)
         HttpSourcePreferences.save(context, HttpSource("mpd", 8000))
         val activity = launch()
@@ -212,10 +237,10 @@ class HttpBackendUiTest {
 
         invokeOnStateChanged(activity, ServerState.Streaming(HttpSource("mpd", 8000)))
         idleMain()
-        invokeOnStateChanged(activity, ServerState.MpdStopped(HttpSource("mpd", 8000)))
+        invokeOnStateChanged(activity, ServerState.StreamStopped(HttpSource("mpd", 8000)))
         idleMain()
 
-        assertEquals("mpd stopped", status.text.toString())
+        assertEquals("stream stopped", status.text.toString())
         assertEquals(
             ContextCompat.getColor(context, R.color.source_error),
             status.currentTextColor,
@@ -231,6 +256,20 @@ class HttpBackendUiTest {
         )
         assertTrue(host.isEnabled && host.isFocusable && host.isFocusableInTouchMode)
         assertEquals("Play HTTP stream", activity.view<Button>(R.id.btnToggle).text.toString())
+    }
+
+    @Test
+    fun nowPlayingRowDimsWhenHttpStreamIsNotPlaying() {
+        BackendPreferences.save(context, AudioBackend.HTTP)
+        MpdPreferences.save(
+            context,
+            MpdPreferences.Config("127.0.0.1", 6600, "hisense")
+        )
+        val activity = launch()
+
+        assertEquals(View.VISIBLE, activity.view<View>(R.id.layoutNowPlaying).visibility)
+        assertEquals("MPD output off", activity.view<TextView>(R.id.tvNowPlaying).text.toString())
+        assertEquals(0.45f, activity.view<View>(R.id.layoutNowPlaying).alpha)
     }
 
     @Test

@@ -88,7 +88,7 @@ internal fun statusColor(context: Context, state: ServerState): Int = when (stat
     is ServerState.Running,
     is ServerState.ClientConnected,
     is ServerState.Streaming -> context.getColor(R.color.status_ok)
-    is ServerState.MpdStopped -> context.getColor(R.color.source_error)
+    is ServerState.StreamStopped -> context.getColor(R.color.source_error)
     is ServerState.Error -> context.getColor(R.color.colorError)
 }
 

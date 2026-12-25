@@ -30,6 +30,12 @@ class NowPlayingTest {
             song = emptyMap(),
         )
         assertEquals("16:48k", cd.audioFormat)
+
+        val flacFloat = NowPlaying.from(
+            status = mapOf("state" to "play", "audio" to "32000:f:2"),
+            song = emptyMap(),
+        )
+        assertEquals("f32:32k", flacFloat.audioFormat)
     }
 
     @Test
@@ -41,7 +47,7 @@ class NowPlayingTest {
         assertEquals(
             "",
             NowPlaying.from(
-                status = mapOf("state" to "play", "audio" to "44100:f:2"),
+                status = mapOf("state" to "play", "audio" to "44100:x:2"),
                 song = emptyMap(),
             ).audioFormat,
         )

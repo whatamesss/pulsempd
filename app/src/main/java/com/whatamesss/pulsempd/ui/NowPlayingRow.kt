@@ -50,6 +50,7 @@ class NowPlayingRow(
             !listening -> {
                 stop()
                 text.text = if (state is ServerState.Starting) "…" else "MPD output off"
+                row.alpha = DIMMED_ALPHA
             }
             job?.isActive == true -> applyDim()
             else -> startPolling(config)

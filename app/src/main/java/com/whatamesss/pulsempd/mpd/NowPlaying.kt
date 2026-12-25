@@ -1,6 +1,7 @@
 package com.whatamesss.pulsempd.mpd
 
 import com.whatamesss.pulsempd.proto.audioBitsRateSummary
+import com.whatamesss.pulsempd.proto.audioFormatRateSummary
 import java.net.URI
 import java.net.URLDecoder
 import java.util.Locale
@@ -101,15 +102,17 @@ data class NowPlaying(
             )
         }
 
-        /** MPD reports `audio: rate:bits:channels`, e.g. `44100:24:2`. */
+        /** MPD reports `audio: rate:bits:channels`, e.g. `44100:24:2` or `44100:f:2`. */
         private fun audioFormat(audio: String?): String {
             val parts = audio?.split(':').orEmpty()
-            val rate = parts.getOrNull(0)?.toIntOrNull()?.takeIf { it > 0 }
-            val bits = parts.getOrNull(1)?.toIntOrNull()?.takeIf { it > 0 }
-            return if (rate != null && bits != null) {
-                audioBitsRateSummary(bits, rate)
-            } else {
-                ""
+            val rate = parts.getOrNull(0)?.toIntOrNull()?.takeIf { it > 0 } ?: return ""
+            val format = parts.getOrNull(1)?.trim()?.lowercase().orEmpty()
+            val bits = format.toIntOrNull()?.takeIf { it > 0 }
+            return when {
+                bits != null -> audioBitsRateSummary(bits, rate)
+                format == "f" -> audioFormatRateSummary("f32", rate)
+                format == "d" -> audioFormatRateSummary("f64", rate)
+                else -> ""
             }
         }
 

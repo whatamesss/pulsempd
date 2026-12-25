@@ -113,7 +113,7 @@ class HttpBackendServiceTest {
     }
 
     @Test
-    fun playerErrorAfterStreamingShowsMpdStoppedAndKeepsSource() {
+    fun playerErrorAfterStreamingShowsStreamStoppedAndKeepsSource() {
         BackendPreferences.save(context, AudioBackend.HTTP)
         HttpSourcePreferences.save(context, HttpSource("mpd", 8000))
         val players = installPlayers()
@@ -124,11 +124,11 @@ class HttpBackendServiceTest {
             val player = players.single()
 
             player.fail("HTTP stream ended")
-            awaitCondition("MPD stop did not surface") {
-                service.state is ServerState.MpdStopped
+            awaitCondition("Stream stop did not surface") {
+                service.state is ServerState.StreamStopped
             }
 
-            val stopped = service.state as ServerState.MpdStopped
+            val stopped = service.state as ServerState.StreamStopped
             assertEquals(HttpSource("mpd", 8000), stopped.source)
             assertEquals(1, player.stopCount)
             assertFalse(ServerRunState.isWanted(context))
@@ -172,6 +172,7 @@ class HttpBackendServiceTest {
                 }
                 Thread.sleep(100)
                 assertTrue(mpd.commands.none { it == "enableoutput 1" })
+                mpd.awaitCommand("disableoutput 1")
 
                 service.stopServer()
                 assertTrue(service.state is ServerState.Idle)

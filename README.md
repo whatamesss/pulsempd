@@ -110,18 +110,20 @@ retried under `home.arpa`. If the default or entered source cannot be reached be
 playback starts, the field clears and shows `set host:port` in amber/yellow until you
 enter a new source. If MPD accepts the connection but does not send stream data (for
 example, MPD is running but not playing), the status reads `HTTP stream timed out`. If
-MPD stops while the stream is playing, the configured source is
-kept and the status reads `mpd stopped` in amber/yellow. Plain LAN HTTP is allowed via
+MPD stops or the HTTP stream player stops while streaming, the configured source is
+kept and the status reads `stream stopped` in amber/yellow. Plain LAN HTTP is allowed via
 the manifest's cleartext setting.
 
 In HTTP mode the **Local port** field on the PulseAudio line stays visible but is
 greyed and disabled, and Start/Stop plays or stops the HTTP stream rather than
 opening the PulseAudio tunnel.
-The configured MPD Pulse output is left off. On screen the status card shows
-`HTTP STREAM STATUS` as `playing` plus the audio format (for example
-`playing 16:44.1k`), and the active stream URL under **REMOTE ADDRESS** while
-playing. When stopped in HTTP mode, the status reads `playback stopped` and the
-button reads **Play HTTP stream**.
+The configured MPD Pulse output is disconnected: selecting HTTP mode or starting the
+HTTP stream sends `disableoutput` to it, and the **MPD output** checkbox is unchecked,
+disabled, and greyed out in HTTP mode. On screen the status card shows
+`HTTP STREAM STATUS` as `playing` plus the stream format and sample rate gleaned from
+MPD (for example `playing 16:44.1k` or `playing f32:32k`), and the active stream URL
+under **REMOTE ADDRESS** while playing. When stopped in HTTP mode, the status reads
+`playback stopped` and the button reads **Play HTTP stream**.
 
 The **Dark** switch uses a black background with grey text and controls, and remembers
 its choice. The **Start at boot** checkbox starts the server automatically after a full
@@ -158,7 +160,9 @@ or a force-stop recovered on the next start/update), so MPD never keeps writing 
 tunnel. In HTTP mode PulseMPD consumes the stream instead of enabling that Pulse output.
 The checkbox choice persists across launches. If the configured output is disabled
 remotely while the PulseAudio server is running, PulseMPD unchecks the checkbox and
-saves that choice; temporary focus-loss suppression does not change it.
+saves that choice; temporary focus-loss suppression does not change it. In HTTP mode
+the checkbox is unchecked, disabled, and greyed out; selecting HTTP or starting the
+HTTP backend sends `disableoutput` to the configured MPD output.
 
 On Android TV, also allow PulseMPD under **Settings → Apps → Special app access →
 Energy optimization** (wording varies by vendor) and disable the TV's auto power-off if
@@ -250,9 +254,11 @@ Point the app's HTTP host at that port (default `mpd:8000`). The app does not en
 this output; it consumes the stream with `MediaPlayer`. While the server is listening
 (PulseAudio) or streaming (HTTP), a **now playing** line shows the current track,
 artist, elapsed/total time, and playback state, read from MPD every few seconds. The
-whole line dims when MPD reports playing while this app has no connected MPD output;
-other PulseAudio clients do not count as the MPD connection. The line is hidden when
-MPD is not configured, and the app never contacts MPD while the backend is stopped.
+whole line dims when the displayed stream cannot be heard on this device right now:
+when MPD reports playing while this app has no connected MPD output (other PulseAudio
+clients do not count), or while the backend is starting, stopped, or errored,
+including HTTP mode when its stream is not playing. The line is hidden when MPD is not
+configured, and the app never contacts MPD while the backend is stopped.
 
 The optional [`scripts/pinger.sh`](scripts/pinger.sh) monitors enabled outputs whose
 name is a hostname, pinging twice and disabling an output if both fail. Set `MPD_HOST`

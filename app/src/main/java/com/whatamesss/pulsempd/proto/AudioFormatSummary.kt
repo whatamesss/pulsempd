@@ -20,9 +20,13 @@ fun audioFormatSummary(format: Int, rateHz: Int): String {
 }
 
 /** Formats known bit depth and sample rate as e.g. `24:44.1k`. */
-fun audioBitsRateSummary(bits: Int, rateHz: Int): String {
+fun audioBitsRateSummary(bits: Int, rateHz: Int): String =
+    audioFormatRateSummary(bits.toString(), rateHz)
+
+/** Formats a sample format label and rate, e.g. `f32:32k` or `24:44.1k`. */
+fun audioFormatRateSummary(label: String, rateHz: Int): String {
     val kHz = String.format(Locale.ROOT, "%.3f", rateHz / 1000.0)
         .trimEnd('0')
         .trimEnd('.')
-    return "$bits:${kHz}k"
+    return "$label:${kHz}k"
 }

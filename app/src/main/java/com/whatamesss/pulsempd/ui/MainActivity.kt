@@ -33,6 +33,7 @@ import com.whatamesss.pulsempd.mpd.HttpSource
 import com.whatamesss.pulsempd.mpd.HttpSourcePreferences
 import com.whatamesss.pulsempd.mpd.HttpSourceProbe
 import com.whatamesss.pulsempd.mpd.MpdPlayback
+import com.whatamesss.pulsempd.mpd.MpdOutputController
 import com.whatamesss.pulsempd.mpd.MpdOutputPreferences
 import com.whatamesss.pulsempd.mpd.MpdPreferences
 import com.whatamesss.pulsempd.proto.PAConst
@@ -80,7 +81,10 @@ class MainActivity : AppCompatActivity() {
                 runOnUiThread { updateUsbIndicator(this@MainActivity, binding, service) }
             }
             b.service.mpdOutputChangedListener = {
-                runOnUiThread { syncMpdOutputCheckbox() }
+                runOnUiThread {
+                    syncMpdOutputCheckbox()
+                    renderToggleLabel()
+                }
             }
             b.service.uiVisible = lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
             onStateChanged(b.service.state)
@@ -242,9 +246,14 @@ class MainActivity : AppCompatActivity() {
             StartupPreferences.setEnabled(this, enabled)
         }
 
-        binding.cbMpdOutput.isChecked = MpdOutputPreferences.isEnabled(this)
+        binding.cbMpdOutput.isChecked =
+            backend == AudioBackend.PULSEAUDIO && MpdOutputPreferences.isEnabled(this)
         binding.cbMpdOutput.setOnCheckedChangeListener { _, enabled ->
             if (updatingMpdOutput) return@setOnCheckedChangeListener
+            if (backend != AudioBackend.PULSEAUDIO) {
+                syncMpdOutputCheckbox()
+                return@setOnCheckedChangeListener
+            }
             MpdOutputPreferences.setEnabled(this, enabled)
             service?.setMpdOutputEnabled(enabled)
             renderToggleLabel()
@@ -252,12 +261,23 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun syncMpdOutputCheckbox() {
-        val enabled = MpdOutputPreferences.isEnabled(this)
-        if (binding.cbMpdOutput.isChecked == enabled) return
-        updatingMpdOutput = true
-        binding.cbMpdOutput.isChecked = enabled
-        updatingMpdOutput = false
-        renderToggleLabel()
+        val pulse = backend == AudioBackend.PULSEAUDIO
+        val checked = pulse && MpdOutputPreferences.isEnabled(this)
+        if (binding.cbMpdOutput.isChecked != checked) {
+            updatingMpdOutput = true
+            binding.cbMpdOutput.isChecked = checked
+            updatingMpdOutput = false
+        }
+        setControlState(binding.cbMpdOutput, pulse)
+    }
+
+    private fun disconnectMpdOutput() {
+        val svc = service
+        if (svc != null) {
+            svc.setMpdOutputEnabled(false)
+        } else {
+            MpdOutputController(this).disableKnownOutput()
+        }
     }
 
     // ─── Backend and HTTP source controls ──────────────────────────────────
@@ -304,6 +324,7 @@ class MainActivity : AppCompatActivity() {
         httpProbeJob?.cancel()
         httpProbeJob = null
         if (backend == AudioBackend.HTTP) {
+            disconnectMpdOutput()
             clearHttpSourceFailure(restoreSource = hadFailure)
             applyControlStates()
             renderToggleLabel()
@@ -424,6 +445,7 @@ class MainActivity : AppCompatActivity() {
         setControlState(binding.etBuffer, editable)
         setControlState(binding.swDarkMode, editable)
         setControlState(binding.cbStartAtBoot, editable)
+        syncMpdOutputCheckbox()
         binding.layoutPort.alpha = if (pulse && editable) 1f else 0.45f
         binding.tvBufferLabel.alpha = if (editable) 1f else 0.45f
         binding.tvMpdLabel.alpha = if (editable) 1f else 0.45f
@@ -636,7 +658,7 @@ class MainActivity : AppCompatActivity() {
         if (svc == null) return
 
         when (svc.state) {
-            is ServerState.Idle, is ServerState.MpdStopped, is ServerState.Error ->
+            is ServerState.Idle, is ServerState.StreamStopped, is ServerState.Error ->
                 startServerFromUi()
             else -> svc.stopServer()
         }
@@ -726,9 +748,9 @@ class MainActivity : AppCompatActivity() {
                     clearHttpSourceFailure(restoreSource = true)
                 }
             }
-            is ServerState.MpdStopped -> {
+            is ServerState.StreamStopped -> {
                 renderToggleLabel()
-                binding.tvStatus.text = "mpd stopped"
+                binding.tvStatus.text = "stream stopped"
                 addressDisplay.showText(state.source.url)
             }
             is ServerState.Error -> {
@@ -768,7 +790,8 @@ class MainActivity : AppCompatActivity() {
         binding.etMpd,
         binding.etBuffer,
         binding.swDarkMode,
-        binding.cbStartAtBoot -> true
+        binding.cbStartAtBoot,
+        binding.cbMpdOutput -> true
         else -> false
     }
 

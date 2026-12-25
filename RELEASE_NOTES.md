@@ -45,9 +45,17 @@ Direct USB DAC output with system-native Android audio routing.
   MPD host (including the last known host after clearing the field or entering
   `null`) so another PulseAudio client can connect. The choice persists across
   launches, and if the output is disabled remotely while the server is running the
-  checkbox unchecks and saves that choice.
-- **UI updates** — the **NOW PLAYING** line dims as a whole while MPD is playing
-  but the connected PulseAudio client is not MPD (other clients leave it dim). A
+  checkbox unchecks and saves that choice. In HTTP mode it is unchecked, disabled,
+  and greyed out; selecting HTTP or starting the HTTP backend sends `disableoutput`
+  to the configured MPD output.
+- **HTTP stream status** — shows the stream format and sample rate gleaned from MPD,
+  including floating-point formats such as `f32:32k`. If the HTTP stream player stops
+  while MPD continues playing, the source is kept and the status reads
+  `stream stopped` in amber.
+- **UI updates** — the **NOW PLAYING** line dims as a whole when the stream shown
+  cannot be heard on this device right now: MPD playing without the MPD client
+  connected (other PulseAudio clients do not count), or a starting/stopped/errored
+  backend including HTTP when not streaming. A
   **USB** label sits at the right of
   the header and shows the attached DAC model after a colon (for example
   `USB: SMSL USB AUDIO`), while **network audio on android** is centered. It is green while direct USB is
@@ -68,12 +76,12 @@ Direct USB DAC output with system-native Android audio routing.
   source cannot be reached before playback starts, the field clears and shows
   `set host:port` in amber. If MPD is not playing and sends no stream data, the
   status reads `HTTP stream timed out`. While playing, `HTTP STREAM STATUS` reads
-  `playing` plus the stream format (for example `playing 16:44.1k`) and the
-  address section is titled **REMOTE ADDRESS**. When stopped, HTTP mode shows
-  `playback stopped` and the button reads **Play HTTP stream**. If MPD stops
-  during playback, the source is kept and the status reads `mpd stopped` in
-  amber instead of reporting a configuration error. Plain LAN HTTP is enabled
-  in the manifest.
+  `playing` plus the stream format (for example `playing 16:44.1k` or
+  `playing f32:32k`) and the address section is titled **REMOTE ADDRESS**. When
+  stopped, HTTP mode shows `playback stopped` and the button reads **Play HTTP
+  stream**. If the HTTP stream player stops during playback, the source is kept and
+  the status reads `stream stopped` in amber instead of reporting a configuration
+  error. Plain LAN HTTP is enabled in the manifest.
 - **Combined MPD field** — one **MPD server:output** field stores
   `host[:port]:output` (for example `mpd:hisense` or
   `mpd:6601:hisense`), replacing the separate MPD server and output rows.

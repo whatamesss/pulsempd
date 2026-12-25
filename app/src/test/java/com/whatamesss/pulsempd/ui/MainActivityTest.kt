@@ -590,6 +590,7 @@ class MainActivityTest {
             "MPD output off",
             activity.view<TextView>(R.id.tvNowPlaying).text.toString()
         )
+        assertEquals(0.45f, activity.view<View>(R.id.layoutNowPlaying).alpha)
     }
 
     @Test
