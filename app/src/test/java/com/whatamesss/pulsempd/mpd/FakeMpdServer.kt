@@ -2,6 +2,7 @@ package com.whatamesss.pulsempd.mpd
 
 import java.net.ServerSocket
 import java.net.Socket
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.concurrent.thread
 
@@ -21,6 +22,15 @@ class FakeMpdServer(private val failFirstOutputs: Boolean = false) : AutoCloseab
 
     @Volatile
     var audio: String? = "44100:24:2"
+
+    private val enabledOutputs = ConcurrentHashMap<Int, Boolean>().apply {
+        put(0, true)
+        put(1, false)
+    }
+
+    fun setOutputEnabled(id: Int, enabled: Boolean) {
+        enabledOutputs[id] = enabled
+    }
     private val worker = thread(isDaemon = true) {
         var connections = 0
         while (!server.isClosed) {
@@ -60,15 +70,21 @@ class FakeMpdServer(private val failFirstOutputs: Boolean = false) : AutoCloseab
     }
 
     private fun replyFor(line: String): String? = when {
-        line == "outputs" ->
-            "outputid: 0\n" +
-                "outputname: Speakers\n" +
-                "outputenabled: 1\n" +
-                "outputid: 1\n" +
-                "outputname: Android\n" +
-                "outputenabled: 0\n" +
-                "OK\n"
-        line.startsWith("enableoutput") || line.startsWith("disableoutput") -> "OK\n"
+        line == "outputs" -> buildString {
+            append("outputid: 0\n")
+            append("outputname: Speakers\n")
+            append("outputenabled: ${if (enabledOutputs[0] == true) 1 else 0}\n")
+            append("outputid: 1\n")
+            append("outputname: Android\n")
+            append("outputenabled: ${if (enabledOutputs[1] == true) 1 else 0}\n")
+            append("OK\n")
+        }
+        line.startsWith("enableoutput") || line.startsWith("disableoutput") -> {
+            val enable = line.startsWith("enableoutput")
+            val prefix = if (enable) "enableoutput" else "disableoutput"
+            line.removePrefix(prefix).trim().toIntOrNull()?.let { enabledOutputs[it] = enable }
+            "OK\n"
+        }
         line in TRANSPORT_COMMANDS -> "OK\n"
         line == "status" -> buildString {
             append("state: $playbackState\n")

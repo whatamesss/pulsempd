@@ -66,6 +66,8 @@ class PulseClientHandler(
     private val directOutput: DirectAudioOutput? = null,
     /** Called when an audible playback stream starts or stops. */
     private val onPlaybackActive: (Boolean) -> Unit = {},
+    /** Called after the PulseAudio client identifies itself. */
+    private val onClientName: (String) -> Unit = {},
 ) {
     private val input  = BufferedInputStream(socket.getInputStream())
     private val output = BufferedOutputStream(socket.getOutputStream())
@@ -206,10 +208,13 @@ class PulseClientHandler(
 
     private fun handleSetClientName(r: TagStructReader, tag: Long) {
         // v13+ sends a proplist; earlier sends a string
-        if (clientVersion >= 13) {
-            r.readProplist()
+        val clientName = if (clientVersion >= 13) {
+            val props = r.readProplist()
+            props.stringValue("application.name")
+                ?: props.stringValue("application.process.binary")
+                ?: ""
         } else {
-            r.readString()
+            r.readString().orEmpty()
         }
 
         val w = TagStructWriter()
@@ -219,8 +224,16 @@ class PulseClientHandler(
             w.writeU32(0L)  // client_index = 0
         }
         sendCommand(w.toByteArray())
+        onClientName(clientName)
         onStatus("PA client ready (proto v$clientVersion)")
     }
+
+    private fun Map<String, ByteArray>.stringValue(key: String): String? =
+        this[key]
+            ?.toString(Charsets.UTF_8)
+            ?.trimEnd('\u0000')
+            ?.trim()
+            ?.takeIf { it.isNotEmpty() }
 
     private fun handleCreatePlayback(r: TagStructReader, tag: Long) {
         // Parse only what we need; the rest we skip via safe read+ignore

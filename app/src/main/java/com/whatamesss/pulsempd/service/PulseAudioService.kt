@@ -58,7 +58,15 @@ sealed class ServerState {
         val localIp: String,
         val port: Int,
         val format: String = "",
-    ) : ServerState()
+        val clientName: String = "",
+    ) : ServerState() {
+        /** MPD's PulseAudio output identifies itself as "Music Player Daemon". */
+        val isMpdClient: Boolean
+            get() = clientName.trim().let { name ->
+                name.equals("Music Player Daemon", ignoreCase = true) ||
+                    name.equals("mpd", ignoreCase = true)
+            }
+    }
     data class Streaming(val source: HttpSource)       : ServerState()
     /** Playback ended because the remote MPD stream went away, not a config error. */
     data class MpdStopped(val source: HttpSource)      : ServerState()
@@ -81,6 +89,8 @@ class PulseAudioService : LifecycleService() {
 
     /** Invoked when direct-USB readiness or active playback changes. */
     var usbStateListener: (() -> Unit)? = null
+    /** Invoked when the MPD output checkbox/preference is changed remotely. */
+    var mpdOutputChangedListener: (() -> Unit)? = null
 
     /**
      * Whether the main screen is resumed. The media session uses this to ignore
@@ -106,7 +116,12 @@ class PulseAudioService : LifecycleService() {
     private val focusResumeToken = AtomicLong(0L)
     @Volatile
     private var focusResumeJob: Job? = null
-    private val mpdOutput by lazy { MpdOutputController(this) }
+    private val mpdOutput by lazy {
+        MpdOutputController(
+            context = this,
+            onRemoteDisabled = { mpdOutputChangedListener?.invoke() },
+        )
+    }
     private lateinit var usbAudioManager: UsbAudioManager
     private lateinit var mediaSession: MpdMediaSession
     private val mediaButtonReceiver = RemoteButtonReceiver()
@@ -524,6 +539,7 @@ class PulseAudioService : LifecycleService() {
                             onFormat = ::onPlaybackFormat,
                             directOutput = usbAudioManager,
                             onPlaybackActive = mediaSession::setClientPlaying,
+                            onClientName = ::onClientName,
                         )
                         withContext(Dispatchers.IO) { handler.run() }
                     } finally {
@@ -734,6 +750,13 @@ class PulseAudioService : LifecycleService() {
         val current = state
         if (current is ServerState.ClientConnected) {
             state = current.copy(format = summary)
+        }
+    }
+
+    private fun onClientName(name: String) {
+        val current = state
+        if (current is ServerState.ClientConnected) {
+            state = current.copy(clientName = name)
         }
     }
 

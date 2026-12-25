@@ -36,6 +36,8 @@ import java.util.concurrent.TimeUnit
 @Suppress("TooManyFunctions")
 class MpdOutputController(
     private val context: Context,
+    private val onRemoteDisabled: () -> Unit = {},
+    private val monitorIntervalMs: Long = MONITOR_INTERVAL_MS,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val mutex = Mutex()
@@ -51,6 +53,7 @@ class MpdOutputController(
 
     private var retryJob: Job? = null
     private var disableJob: Job? = null
+    private var monitorJob: Job? = null
 
     @Synchronized
     fun enable(onEnabled: (() -> Unit)? = null) {
@@ -58,6 +61,7 @@ class MpdOutputController(
         active = true
         retryJob?.cancel()
         retryJob = null
+        stopMonitorLocked()
         if (focusSuppressed) return
         scheduleEnableLocked(onEnabled)
     }
@@ -70,6 +74,7 @@ class MpdOutputController(
         focusSuppressed = false
         retryJob?.cancel()
         retryJob = null
+        stopMonitorLocked()
         if (!wasActive && disableJob == null) return
         val config = currentOrLastEnabledConfig()
         if (config == null) return
@@ -90,6 +95,7 @@ class MpdOutputController(
         focusSuppressed = false
         retryJob?.cancel()
         retryJob = null
+        stopMonitorLocked()
         val config = currentOrLastEnabledConfig()
         if (config == null) {
             MpdOutputState.markDisabled(context)
@@ -112,6 +118,7 @@ class MpdOutputController(
         focusSuppressed = true
         retryJob?.cancel()
         retryJob = null
+        stopMonitorLocked()
         val config = currentOrLastEnabledConfig()
         if (config == null) return
         scheduleDisableLocked(config)
@@ -148,6 +155,7 @@ class MpdOutputController(
         focusSuppressed = false
         retryJob?.cancel()
         retryJob = null
+        stopMonitorLocked()
         if (disableJob == null) {
             val previous = disableJob
             disableJob = scope.launch {
@@ -174,6 +182,7 @@ class MpdOutputController(
         focusSuppressed = false
         retryJob?.cancel()
         retryJob = null
+        stopMonitorLocked()
         val previous = disableJob
         val latch = CountDownLatch(1)
         disableJob = scope.launch {
@@ -196,6 +205,7 @@ class MpdOutputController(
         focusSuppressed = false
         retryJob?.cancel()
         retryJob = null
+        stopMonitorLocked()
         if (!wasActive && disableJob == null) return
         val config = currentOrLastEnabledConfig() ?: return
 
@@ -286,7 +296,10 @@ class MpdOutputController(
         onEnabled: (() -> Unit)?,
     ): Boolean {
         val enabled = setEnabled(config, enabled = true).isSuccess
-        if (enabled && isActive && canEnable) invokeEnabled(onEnabled)
+        if (enabled && isActive && canEnable) {
+            invokeEnabled(onEnabled)
+            startMonitor(config)
+        }
         return enabled
     }
 
@@ -294,6 +307,52 @@ class MpdOutputController(
         onEnabled?.let { callback ->
             runCatching { callback() }.onFailure {
                 Log.w(TAG, "MPD enable callback failed", it)
+            }
+        }
+    }
+
+    @Synchronized
+    private fun startMonitor(config: MpdPreferences.Config) {
+        if (!active || focusSuppressed) return
+        stopMonitorLocked()
+        monitorJob = scope.launch {
+            while (isActive) {
+                delay(monitorIntervalMs)
+                if (!active || focusSuppressed || !MpdOutputPreferences.isEnabled(context)) {
+                    return@launch
+                }
+                val enabled = MpdClient.isOutputEnabled(config).getOrNull() ?: continue
+                if (!enabled) {
+                    handleRemoteDisabled()
+                    return@launch
+                }
+            }
+        }
+    }
+
+    @Synchronized
+    private fun stopMonitorLocked() {
+        monitorJob?.cancel()
+        monitorJob = null
+    }
+
+    private fun handleRemoteDisabled() {
+        val notify = synchronized(this) {
+            if (!active || focusSuppressed || !MpdOutputPreferences.isEnabled(context)) {
+                return
+            }
+            MpdOutputPreferences.setEnabled(context, false)
+            active = false
+            focusSuppressed = false
+            retryJob?.cancel()
+            retryJob = null
+            MpdOutputState.markDisabled(context)
+            monitorJob = null
+            true
+        }
+        if (notify) {
+            runCatching { onRemoteDisabled() }.onFailure {
+                Log.w(TAG, "MPD remote-disable callback failed", it)
             }
         }
     }
@@ -329,6 +388,7 @@ class MpdOutputController(
         const val CONFIG_RETRY_MS = 250L
         const val MAX_RETRY_MS = 30_000L
         const val RETRY_WINDOW_MS = 5 * 60_000L
+        const val MONITOR_INTERVAL_MS = 5_000L
 
         /**
          * The client uses 1s connect/read timeouts, so a normal disable takes

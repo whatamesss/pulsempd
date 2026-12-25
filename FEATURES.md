@@ -30,7 +30,9 @@ adaptive screen and a background foreground service.
   `module-tunnel-sink`; Start/Stop opens/closes the listener and automatically
   enables/disables the configured MPD output.
 - **MPD output** checkbox controls automatic MPD output switching; unchecked,
-  startup disables MPD output so another client can claim the single slot.
+  startup disables MPD output so another client can claim the single slot. The
+  checkbox state persists across launches and unchecks itself when the output is
+  disabled remotely while the server is running.
 - **HTTP:** plays MPD’s `httpd` stream with Android `MediaPlayer` and platform
   codecs; reports unreachable hosts, timeouts, and stopped streams.
 - One PulseAudio client at a time; an external client can play even while MPD

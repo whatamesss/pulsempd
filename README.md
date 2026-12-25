@@ -156,6 +156,9 @@ disconnected and another PulseAudio client can claim the single client slot. The
 is disabled whenever the server stops (including error, service destruction, shutdown,
 or a force-stop recovered on the next start/update), so MPD never keeps writing to a dead
 tunnel. In HTTP mode PulseMPD consumes the stream instead of enabling that Pulse output.
+The checkbox choice persists across launches. If the configured output is disabled
+remotely while the PulseAudio server is running, PulseMPD unchecks the checkbox and
+saves that choice; temporary focus-loss suppression does not change it.
 
 On Android TV, also allow PulseMPD under **Settings → Apps → Special app access →
 Energy optimization** (wording varies by vendor) and disable the TV's auto power-off if
@@ -247,9 +250,9 @@ Point the app's HTTP host at that port (default `mpd:8000`). The app does not en
 this output; it consumes the stream with `MediaPlayer`. While the server is listening
 (PulseAudio) or streaming (HTTP), a **now playing** line shows the current track,
 artist, elapsed/total time, and playback state, read from MPD every few seconds. The
-whole line dims when MPD reports playing while this app has no connected output. The
-line is hidden when MPD is not configured, and the app never contacts MPD while the
-backend is stopped.
+whole line dims when MPD reports playing while this app has no connected MPD output;
+other PulseAudio clients do not count as the MPD connection. The line is hidden when
+MPD is not configured, and the app never contacts MPD while the backend is stopped.
 
 The optional [`scripts/pinger.sh`](scripts/pinger.sh) monitors enabled outputs whose
 name is a hostname, pinging twice and disabling an output if both fail. Set `MPD_HOST`

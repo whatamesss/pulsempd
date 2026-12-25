@@ -61,6 +61,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var nowPlaying: NowPlayingRow
     private val mediaKeysDown = mutableSetOf<Int>()
     private var backend: AudioBackend = AudioBackend.PULSEAUDIO
+    private var updatingMpdOutput = false
     private var httpSourceFailed = false
     private var updatingHttpField = false
     private var updatingBackendRadios = false
@@ -78,12 +79,16 @@ class MainActivity : AppCompatActivity() {
             b.service.usbStateListener = {
                 runOnUiThread { updateUsbIndicator(this@MainActivity, binding, service) }
             }
+            b.service.mpdOutputChangedListener = {
+                runOnUiThread { syncMpdOutputCheckbox() }
+            }
             b.service.uiVisible = lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
             onStateChanged(b.service.state)
             updateUsbIndicator(this@MainActivity, binding, service)
         }
         override fun onServiceDisconnected(name: ComponentName?) {
             service?.usbStateListener = null
+            service?.mpdOutputChangedListener = null
             service = null
             bound = false
             updateUsbIndicator(this@MainActivity, binding, null)
@@ -239,10 +244,20 @@ class MainActivity : AppCompatActivity() {
 
         binding.cbMpdOutput.isChecked = MpdOutputPreferences.isEnabled(this)
         binding.cbMpdOutput.setOnCheckedChangeListener { _, enabled ->
+            if (updatingMpdOutput) return@setOnCheckedChangeListener
             MpdOutputPreferences.setEnabled(this, enabled)
             service?.setMpdOutputEnabled(enabled)
             renderToggleLabel()
         }
+    }
+
+    private fun syncMpdOutputCheckbox() {
+        val enabled = MpdOutputPreferences.isEnabled(this)
+        if (binding.cbMpdOutput.isChecked == enabled) return
+        updatingMpdOutput = true
+        binding.cbMpdOutput.isChecked = enabled
+        updatingMpdOutput = false
+        renderToggleLabel()
     }
 
     // ─── Backend and HTTP source controls ──────────────────────────────────
@@ -449,6 +464,7 @@ class MainActivity : AppCompatActivity() {
         AccessibilitySession.arm(this)
         service?.uiVisible = true
         RemoteKeyDispatcher.setUiVisible(true)
+        syncMpdOutputCheckbox()
         nowPlaying.update(serverState)
     }
 
@@ -594,6 +610,7 @@ class MainActivity : AppCompatActivity() {
         if (bound) {
             service?.stateListener = null
             service?.usbStateListener = null
+            service?.mpdOutputChangedListener = null
             unbindService(connection)
             bound = false
         }

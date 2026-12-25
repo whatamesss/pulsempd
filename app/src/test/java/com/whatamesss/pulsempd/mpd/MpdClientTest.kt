@@ -2,6 +2,7 @@ package com.whatamesss.pulsempd.mpd
 
 import android.view.KeyEvent
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -34,6 +35,13 @@ class MpdClientTest {
 
         assertTrue(result.isFailure)
         assertEquals(listOf("outputs"), commands.toList())
+    }
+
+    @Test
+    fun readsOutputEnabledState() = withFakeMpd { port, _ ->
+        // The output list is parsed from the fake MPD server.
+        assertTrue(MpdClient.isOutputEnabled("127.0.0.1", port, "Speakers").getOrThrow())
+        assertFalse(MpdClient.isOutputEnabled("127.0.0.1", port, "Android").getOrThrow())
     }
 
     @Test

@@ -84,10 +84,10 @@ class NowPlayingRow(
         }
     }
 
-    /** Dim the whole row while MPD is playing but this app has no connected output. */
+    /** Dim the whole row while MPD is playing but this app has no MPD output. */
     private fun applyDim() {
-        val connected = serverState is ServerState.ClientConnected ||
-            serverState is ServerState.Streaming
+        val connected = serverState is ServerState.Streaming ||
+            (serverState as? ServerState.ClientConnected)?.isMpdClient == true
         row.alpha = if (nowPlaying?.state == NowPlaying.State.PLAY && !connected) {
             DIMMED_ALPHA
         } else {

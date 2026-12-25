@@ -64,7 +64,8 @@ class PulseClientHandlerTest {
             assertEquals(PACommand.REPLY.toLong(), setNameReply.readU32())
             assertEquals(2L, setNameReply.readU32())
             assertEquals(0L, setNameReply.readU32())
-            assertTrue(h.hasStatusContaining("PA client ready"))
+            assertTrue(h.awaitStatusContaining("PA client ready"))
+            assertEquals(listOf("unit-test-client"), h.clientNames())
         }
     }
 
@@ -1080,6 +1081,7 @@ class PulseClientHandlerTest {
         private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         private val statuses = mutableListOf<String>()
         private val formats = mutableListOf<String>()
+        private val clientNames = mutableListOf<String>()
         private val playbackStates = mutableListOf<Boolean>()
         private val handler = PulseClientHandler(
             serverClient,
@@ -1092,6 +1094,7 @@ class PulseClientHandlerTest {
             onPlaybackActive = { active ->
                 synchronized(playbackStates) { playbackStates.add(active) }
             },
+            onClientName = { name -> synchronized(clientNames) { clientNames.add(name) } },
         )
         private val runner = thread(start = true, name = "PulseClientHandlerTest") { handler.run() }
         private val input = BufferedInputStream(clientSocket.getInputStream())
@@ -1215,6 +1218,8 @@ class PulseClientHandlerTest {
                 return statuses.any { msg -> msg.contains(text) }
             }
         }
+
+        fun clientNames(): List<String> = synchronized(clientNames) { clientNames.toList() }
 
         fun awaitStatusContaining(text: String, timeoutMs: Long = 5_000): Boolean {
             val deadline = System.currentTimeMillis() + timeoutMs

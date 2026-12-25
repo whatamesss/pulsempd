@@ -3,6 +3,7 @@ package com.whatamesss.pulsempd.mpd
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -251,6 +252,57 @@ class MpdOutputControllerTest {
             awaitCondition("output was not re-enabled after restart") {
                 mpd.commands.count { it == "enableoutput 1" } >= 2
             }
+        }
+    }
+
+    @Test
+    fun remoteDisableClearsOutputPreferenceAndNotifies() {
+        FakeMpdServer().use { mpd ->
+            saveConfig(mpd)
+            try {
+                var notified = false
+                val controller = MpdOutputController(
+                    context,
+                    onRemoteDisabled = { notified = true },
+                    monitorIntervalMs = 50,
+                )
+                controller.enable()
+                mpd.awaitCommand("enableoutput 1")
+
+                mpd.setOutputEnabled(1, false)
+                awaitCondition("remote disable did not update preference") {
+                    notified && !MpdOutputPreferences.isEnabled(context)
+                }
+
+                assertTrue(notified)
+                assertFalse(MpdOutputPreferences.isEnabled(context))
+                controller.disableBlocking()
+            } finally {
+                MpdOutputPreferences.setEnabled(context, true)
+            }
+        }
+    }
+
+    @Test
+    fun focusSuppressionDoesNotClearOutputPreference() {
+        FakeMpdServer().use { mpd ->
+            saveConfig(mpd)
+            var notified = false
+            val controller = MpdOutputController(
+                context,
+                onRemoteDisabled = { notified = true },
+                monitorIntervalMs = 50,
+            )
+            controller.enable()
+            mpd.awaitCommand("enableoutput 1")
+
+            controller.suppressForFocus()
+            mpd.awaitCommand("disableoutput 1")
+            Thread.sleep(200)
+
+            assertTrue(MpdOutputPreferences.isEnabled(context))
+            assertFalse(notified)
+            controller.disableBlocking()
         }
     }
 

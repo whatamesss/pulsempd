@@ -319,6 +319,42 @@ class MainActivityTest {
     }
 
     @Test
+    fun mpdOutputSwitchPersistsAcrossActivityRestart() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        MpdOutputPreferences.setEnabled(context, true)
+        val firstController = Robolectric.buildActivity(MainActivity::class.java).setup()
+        val first = firstController.get()
+        val checkBox = first.view<CompoundButton>(R.id.cbMpdOutput)
+        assertTrue(checkBox.isChecked)
+
+        checkBox.isChecked = false
+        idleMain()
+        firstController.pause().stop().destroy()
+
+        val second = Robolectric.buildActivity(MainActivity::class.java).setup().get()
+        assertFalse(second.view<CompoundButton>(R.id.cbMpdOutput).isChecked)
+    }
+
+    @Test
+    fun mpdOutputCheckboxUnchecksWhenServiceReportsRemoteDisable() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        MpdOutputPreferences.setEnabled(context, true)
+        val activity = Robolectric.buildActivity(MainActivity::class.java).setup().get()
+        val service = Robolectric.buildService(PulseAudioService::class.java).create().get()
+        val connection = getPrivateField(activity, "connection") as ServiceConnection
+        connection.onServiceConnected(ComponentName("p", "c"), service.LocalBinder())
+        idleMain()
+        val checkBox = activity.view<CompoundButton>(R.id.cbMpdOutput)
+        assertTrue(checkBox.isChecked)
+
+        MpdOutputPreferences.setEnabled(context, false)
+        service.mpdOutputChangedListener?.invoke()
+        idleMain()
+
+        assertFalse(checkBox.isChecked)
+    }
+
+    @Test
     fun portraitPlaybackButtonIsTallEnoughForBothLabelLines() {
         val activity = Robolectric.buildActivity(MainActivity::class.java).setup().get()
         val playback = activity.view<Button>(R.id.btnPlayback)
@@ -600,7 +636,26 @@ class MainActivityTest {
 
             invokeOnStateChanged(
                 activity,
-                ServerState.ClientConnected("127.0.0.1", "127.0.0.1", 4713, "16:44.1k")
+                ServerState.ClientConnected(
+                    "127.0.0.1",
+                    "127.0.0.1",
+                    4713,
+                    "16:44.1k",
+                    "network_send",
+                )
+            )
+            idleMain()
+            assertEquals(0.45f, row.alpha)
+
+            invokeOnStateChanged(
+                activity,
+                ServerState.ClientConnected(
+                    "127.0.0.1",
+                    "127.0.0.1",
+                    4713,
+                    "16:44.1k",
+                    "Music Player Daemon",
+                )
             )
             idleMain()
             assertEquals(1f, row.alpha)

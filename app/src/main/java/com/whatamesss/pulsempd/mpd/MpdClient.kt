@@ -13,6 +13,7 @@ import java.net.UnknownHostException
  * then `enableoutput`/`disableoutput`. `status` and `currentsong` feed the
  * now-playing line on the main screen.
  */
+@Suppress("TooManyFunctions")
 object MpdClient {
 
     private const val CONNECT_TIMEOUT_MS = 1_000
@@ -41,6 +42,20 @@ object MpdClient {
     /** Reads what MPD is currently playing, or returns [NowPlaying] with "stop". */
     fun nowPlaying(config: MpdPreferences.Config): Result<NowPlaying> =
         nowPlaying(config.host, config.port)
+
+    /** Reports whether the configured MPD output is currently enabled. */
+    fun isOutputEnabled(config: MpdPreferences.Config): Result<Boolean> =
+        isOutputEnabled(config.host, config.port, config.outputName)
+
+    fun isOutputEnabled(
+        host: String,
+        port: Int,
+        outputName: String,
+    ): Result<Boolean> = runCatching {
+        withConnection(host, port) { reader, writer ->
+            findOutput(reader, writer, outputName).enabled
+        }
+    }
 
     fun nowPlaying(host: String, port: Int): Result<NowPlaying> = runCatching {
         withConnection(host, port) { reader, writer ->
@@ -134,29 +149,52 @@ object MpdClient {
         return values
     }
 
-    private fun findOutputId(
+    private data class OutputInfo(val id: Int, val enabled: Boolean)
+
+    private fun findOutput(
         reader: BufferedReader,
         writer: BufferedWriter,
         outputName: String,
-    ): Int {
+    ): OutputInfo {
         writer.write("outputs\n")
         writer.flush()
 
         var currentId: Int? = null
-        var matchedId: Int? = null
+        var currentName: String? = null
+        var currentEnabled: Boolean? = null
+        var matched: OutputInfo? = null
+        fun finishOutput() {
+            val id = currentId ?: return
+            if (currentName == outputName) {
+                matched = OutputInfo(id, currentEnabled == true)
+            }
+        }
         while (true) {
             val line = reader.readLine() ?: error("MPD closed the connection")
             when {
-                line == "OK" -> break
-                line.startsWith("ACK ") -> error("MPD: $line")
-                line.startsWith("outputid: ") ->
-                    currentId = line.removePrefix("outputid: ").trim().toIntOrNull()
-                line.startsWith("outputname: ") -> {
-                    val name = line.removePrefix("outputname: ").trim()
-                    if (name == outputName) matchedId = currentId
+                line == "OK" -> {
+                    finishOutput()
+                    break
                 }
+                line.startsWith("ACK ") -> error("MPD: $line")
+                line.startsWith("outputid: ") -> {
+                    finishOutput()
+                    currentId = line.removePrefix("outputid: ").trim().toIntOrNull()
+                    currentName = null
+                    currentEnabled = null
+                }
+                line.startsWith("outputname: ") ->
+                    currentName = line.removePrefix("outputname: ").trim()
+                line.startsWith("outputenabled: ") ->
+                    currentEnabled = line.removePrefix("outputenabled: ").trim() == "1"
             }
         }
-        return matchedId ?: error("MPD output '$outputName' not found")
+        return matched ?: error("MPD output '$outputName' not found")
     }
+
+    private fun findOutputId(
+        reader: BufferedReader,
+        writer: BufferedWriter,
+        outputName: String,
+    ): Int = findOutput(reader, writer, outputName).id
 }

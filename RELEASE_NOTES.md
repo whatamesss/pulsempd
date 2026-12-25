@@ -43,9 +43,12 @@ Direct USB DAC output with system-native Android audio routing.
 - **MPD output checkbox** — sits after **Start at boot**. Checked keeps the normal
   automatic MPD output enable; unchecked, startup sends `disableoutput` to the saved
   MPD host (including the last known host after clearing the field or entering
-  `null`) so another PulseAudio client can connect.
+  `null`) so another PulseAudio client can connect. The choice persists across
+  launches, and if the output is disabled remotely while the server is running the
+  checkbox unchecks and saves that choice.
 - **UI updates** — the **NOW PLAYING** line dims as a whole while MPD is playing
-  but no output is connected to PulseMPD. A **USB** label sits at the right of
+  but the connected PulseAudio client is not MPD (other clients leave it dim). A
+  **USB** label sits at the right of
   the header and shows the attached DAC model after a colon (for example
   `USB: SMSL USB AUDIO`), while **network audio on android** is centered. It is green while direct USB is
   connected or playing and grey while Android audio plays. The **Backend**
