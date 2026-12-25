@@ -49,9 +49,9 @@ Direct USB DAC output with system-native Android audio routing.
   and greyed out; selecting HTTP or starting the HTTP backend sends `disableoutput`
   to the configured MPD output.
 - **HTTP stream status** — shows the stream format and sample rate gleaned from MPD,
-  including floating-point formats such as `f32:32k`. If the HTTP stream player stops
-  while MPD continues playing, the source is kept and the status reads
-  `stream stopped` in amber.
+  including MPD's `f`-marked floating-point format (for example `32:32k`). If the HTTP
+  stream player stops while MPD continues playing, the source is kept and the status
+  reads `stream stopped` in amber.
 - **UI updates** — the **NOW PLAYING** line dims as a whole when the stream shown
   cannot be heard on this device right now: MPD playing while the connected
   PulseAudio client's address does not match the configured or resolved MPD host
@@ -78,7 +78,7 @@ Direct USB DAC output with system-native Android audio routing.
   `set host:port` in amber. If MPD is not playing and sends no stream data, the
   status reads `HTTP stream timed out`. While playing, `HTTP STREAM STATUS` reads
   `playing` plus the stream format (for example `playing 16:44.1k` or
-  `playing f32:32k`) and the address section is titled **REMOTE ADDRESS**. When
+  `playing 32:32k`) and the address section is titled **REMOTE ADDRESS**. When
   stopped, HTTP mode shows `playback stopped` and the button reads **Play HTTP
   stream**. If the HTTP stream player stops during playback, the source is kept and
   the status reads `stream stopped` in amber instead of reporting a configuration

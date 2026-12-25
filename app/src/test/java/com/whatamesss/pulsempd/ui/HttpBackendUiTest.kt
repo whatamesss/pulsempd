@@ -208,11 +208,11 @@ class HttpBackendUiTest {
             invokeOnStateChanged(activity, ServerState.Streaming(HttpSource("mpd", 8000)))
             awaitMain {
                 activity.view<TextView>(R.id.tvStatus).text.toString() ==
-                    "playing f32:32k"
+                    "playing 32:32k"
             }
 
             assertEquals(
-                "playing f32:32k",
+                "playing 32:32k",
                 activity.view<TextView>(R.id.tvStatus).text.toString(),
             )
             assertEquals(1f, activity.view<View>(R.id.layoutNowPlaying).alpha)

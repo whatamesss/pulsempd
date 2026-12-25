@@ -121,7 +121,7 @@ The configured MPD Pulse output is disconnected: selecting HTTP mode or starting
 HTTP stream sends `disableoutput` to it, and the **MPD output** checkbox is unchecked,
 disabled, and greyed out in HTTP mode. On screen the status card shows
 `HTTP STREAM STATUS` as `playing` plus the stream format and sample rate gleaned from
-MPD (for example `playing 16:44.1k` or `playing f32:32k`), and the active stream URL
+MPD (for example `playing 16:44.1k` or `playing 32:32k`), and the active stream URL
 under **REMOTE ADDRESS** while playing. When stopped in HTTP mode, the status reads
 `playback stopped` and the button reads **Play HTTP stream**.
 

@@ -35,7 +35,7 @@ class NowPlayingTest {
             status = mapOf("state" to "play", "audio" to "32000:f:2"),
             song = emptyMap(),
         )
-        assertEquals("f32:32k", flacFloat.audioFormat)
+        assertEquals("32:32k", flacFloat.audioFormat)
     }
 
     @Test
