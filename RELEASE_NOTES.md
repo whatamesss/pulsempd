@@ -9,9 +9,16 @@ Direct USB audio output.
   at 44.1 kHz and above, bypassing Android's 48 kHz mixer and resampling. The source sample rate is preserved, and S16/S24/S24_32/S32 input is expanded losslessly to the
   DAC's 32-bit PCM; Float32 is converted with clamping. Volume and mute are not
   applied on the direct path.
+- **Kodi/Android audio routing to SPDIF** — while direct USB owns the DAC on
+  Hisense TVs, Android's selected audio output is switched to SPDIF so Kodi and
+  other Android media keep playing through SPDIF, including AC-3 passthrough,
+  without muting streams or showing the mute icon. The previous output is
+  restored when direct USB stops, the DAC disconnects, or the server stops, and a
+  route left behind by a killed process is restored on the next start.
 - **Automatic switching** — the DAC is selected when it attaches and permission is
   granted, and playback falls back to the existing `AudioTrack` path when the DAC is
-  absent, disconnected, cannot handle the stream, or the stream is mono. Sub-44.1 kHz
+  absent, disconnected, or cannot handle the stream. Mono streams are expanded to both
+  stereo channels. Sub-44.1 kHz
   streams (such as 24 kHz and 32 kHz) use Android's media stack instead of direct
   USB, routed to the connected USB DAC when one is attached. The Android fallback
   prefers a connected USB DAC, then SPDIF, then the internal speaker. Stopping
@@ -134,7 +141,8 @@ Direct USB audio output.
 ## Known limits
 
 - Direct USB output supports UAC2 stereo PCM devices with an explicit feedback
-  endpoint; other DACs and mono streams use the Android fallback.
+  endpoint; other DACs use the Android fallback. Mono streams are sent as dual-mono
+  stereo.
 - The fallback path plays through a 16-bit `AudioTrack`; float32 and 24-bit input
   are converted there, not passed through bit-exact.
 - `adb reboot` and power loss bypass the Android framework, so the shutdown

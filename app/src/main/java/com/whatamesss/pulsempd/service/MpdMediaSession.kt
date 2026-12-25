@@ -49,7 +49,6 @@ class MpdMediaSession(
     private val onFocusLost: (Boolean) -> Unit = {},
     private val onFocusRestored: (Boolean) -> Unit = {},
     private val onFocusResumeCancelled: () -> Unit = {},
-    private val onAudibleChanged: (Boolean) -> Unit = {},
     private val clock: () -> Long = { SystemClock.uptimeMillis() },
 ) {
     private val callbacks = object : MediaSession.Callback() {
@@ -153,7 +152,6 @@ class MpdMediaSession(
     private var resumeAfterFocusGain = false
     private var awaitingFocusResume = false
     private var focusResumeDeadline = 0L
-    private var audible = false
 
     private val audioFocusListener = AudioManager.OnAudioFocusChangeListener { change ->
         onMain { onAudioFocusChange(change) }
@@ -510,11 +508,6 @@ class MpdMediaSession(
 
     private fun setLocalPlaybackEnabled(enabled: Boolean) {
         PlaybackFocus.global.setEnabled(enabled)
-        val nowAudible = focusHeld && wantsFocus()
-        if (nowAudible != audible) {
-            audible = nowAudible
-            onAudibleChanged(nowAudible)
-        }
     }
 
     private fun abandonFocus() {

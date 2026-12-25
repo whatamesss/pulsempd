@@ -57,11 +57,14 @@ protocol version 16) in Kotlin and accepts connections using the standard
   immediately so the kernel `snd-usb-audio` driver is restored for Android audio.
 - Volume and mute commands update the Android `AudioTrack` fallback in real time;
   the direct USB path ignores app volume and mute so the stream stays bit-perfect.
-  While direct USB playback is audible, Android media/system/notification streams
-  are temporarily muted so Kodi menu sounds and TV key clicks do not mix into the
-  music; they are restored when playback stops or switches to the fallback path.
-  USB permission is requested once per attachment while the PulseAudio server is
-  active, and switching to HTTP leaves the USB path unused.
+  On Hisense TVs, while direct USB owns the DAC, the TV's Android audio output is
+  switched to SPDIF so Kodi and other Android media (including AC-3 passthrough)
+  keep playing through SPDIF instead of being muted, and the mute icon disappears.
+  The previously selected Android output is restored when direct USB stops, the
+  DAC disconnects, or the server stops; if the TV kills the process, the saved
+  route is restored on the next start. USB permission is requested once per
+  attachment while the PulseAudio server is active, and switching to HTTP leaves
+  the USB path unused.
 - Only one connection is served at a time. A connected client plays even while MPD
   is stopped; audio focus is requested for its stream and released when the stream
   ends.
