@@ -14,8 +14,8 @@ class PcmAudioQueueTest {
         queue.offer(a)
         queue.offer(b)
 
-        assertArrayEquals(a, queue.take())
-        assertArrayEquals(b, queue.take())
+        assertArrayEquals(a, queue.takeWithEpoch().pcm)
+        assertArrayEquals(b, queue.takeWithEpoch().pcm)
     }
 
     @Test
@@ -27,8 +27,8 @@ class PcmAudioQueueTest {
         queue.offer(byteArrayOf(3))
 
         assertEquals(1, queue.droppedFrames.get())
-        assertArrayEquals(byteArrayOf(2), queue.take())
-        assertArrayEquals(byteArrayOf(3), queue.take())
+        assertArrayEquals(byteArrayOf(2), queue.takeWithEpoch().pcm)
+        assertArrayEquals(byteArrayOf(3), queue.takeWithEpoch().pcm)
     }
 
     @Test
@@ -39,7 +39,7 @@ class PcmAudioQueueTest {
         assertTrue(queue.offer(byteArrayOf(2, 3, 4)))
 
         assertEquals(1, queue.droppedFrames.get())
-        assertArrayEquals(byteArrayOf(2, 3, 4), queue.take())
+        assertArrayEquals(byteArrayOf(2, 3, 4), queue.takeWithEpoch().pcm)
     }
 
     @Test
@@ -50,8 +50,8 @@ class PcmAudioQueueTest {
         queue.offer(byteArrayOf(2))
         queue.clear()
 
-        assertTrue(queue.isEmpty())
-        assertEquals(0, queue.size())
+        assertEquals(0, queue.queuedBytes())
+        assertEquals(0, queue.snapshot().inFlightBytes)
     }
 
     @Test

@@ -190,7 +190,7 @@ class PulseClientHandler(
     private fun handleAuth(r: TagStructReader, tag: Long) {
         val versionWord = r.readU32()
         val remoteVersion = (versionWord and 0xFFFFL).toInt()
-        val _cookie       = r.readArbitrary()  // accept any cookie (open access)
+        r.readArbitrary()  // accept any cookie (open access)
 
         // Negotiate: use the lower of client and server version.
         // The client will cap itself to our advertised version for subsequent messages.
@@ -228,15 +228,15 @@ class PulseClientHandler(
 
         val (format, channels, rate) = r.readSampleSpec()
         val channelMap = r.readChannelMap()
-        val sinkIndex  = r.readU32()    // PA_INVALID_INDEX or 0
-        val sinkName   = r.readString()
+        r.readU32()                     // sink index (PA_INVALID_INDEX or 0)
+        r.readString()                  // sink name
         val maxlength  = r.readU32()
         val corked     = r.readBoolean()
         val tlength    = r.readU32()
         val prebuf     = r.readU32()
         val minreq     = r.readU32()
-        val syncid     = r.readU32()    // sync group ID (v1+)
-        val volume     = r.readCVolume()
+        r.readU32()                     // sync group ID (v1+)
+        r.readCVolume()                 // stream volume
 
         // v12: no_remap, no_remix, fix_format, fix_rate, fix_channels, no_move, variable_rate
         if (clientVersion >= 12 && r.remaining() >= 7) {
@@ -564,7 +564,7 @@ class PulseClientHandler(
 
     private fun handleGetPlaybackLatency(r: TagStructReader, tag: Long) {
         // Request: U32 stream_index, TIMEVAL timestamp (client sends its local time for RTT calc)
-        val streamIdx = r.readU32()
+        r.readU32()  // stream index (single stream)
         val (tvSec, tvUsec) = r.readTimeval()
 
         val now = System.currentTimeMillis()
@@ -591,7 +591,7 @@ class PulseClientHandler(
 
     private fun handleGetRecordLatency(r: TagStructReader, tag: Long) {
         // Request: U32 stream_index, TIMEVAL timestamp
-        val streamIdx = r.readU32()
+        r.readU32()  // stream index (no record streams)
         val (tvSec, tvUsec) = r.readTimeval()
 
         val now = System.currentTimeMillis()

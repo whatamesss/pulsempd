@@ -59,33 +59,6 @@ class TagStructReaderWriterTest {
         assertEquals(0, reader.remaining())
     }
 
-    @Test
-    fun skipFieldSkipsProplistAndFormatInfo() {
-        val first = TagStructWriter().apply {
-            writeU8(7)
-            writeProplistStrings(mapOf("application.name" to "client"))
-            writeU32(9)
-        }
-
-        val firstReader = TagStructReader(first.toByteArray())
-        assertEquals(7, firstReader.readU8())
-        firstReader.skipField()
-        assertEquals(9L, firstReader.readU32())
-        assertEquals(0, firstReader.remaining())
-
-        val second = TagStructWriter().apply {
-            writeString("before")
-            writeFormatInfo(sampleFormat = PASampleFormat.S16LE, channels = 1, sampleRate = 44_100)
-            writeBoolean(true)
-        }
-
-        val secondReader = TagStructReader(second.toByteArray())
-        assertEquals("before", secondReader.readString())
-        secondReader.skipField()
-        assertTrue(secondReader.readBoolean())
-        assertEquals(0, secondReader.remaining())
-    }
-
     private fun decodeTaggedU32(value: ByteArray): Int {
         assertEquals(5, value.size)
         assertEquals(PATag.U32, value[0])

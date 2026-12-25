@@ -70,8 +70,6 @@ class PcmAudioQueue(
         true
     }
 
-    fun take(): ByteArray = takeWithEpoch().pcm
-
     fun takeWithEpoch(): Taken = synchronized(lock) {
         while (queue.isEmpty()) lock.wait()
         val pcm = queue.removeFirst()
@@ -109,13 +107,9 @@ class PcmAudioQueue(
         lock.notifyAll()
     }
 
-    fun size(): Int = synchronized(lock) { queue.size }
-
     fun queuedBytes(): Int = synchronized(lock) { queuedBytes }
 
     fun snapshot(): Snapshot = synchronized(lock) {
         Snapshot(queuedBytes, inFlightBytes, acceptedBytes)
     }
-
-    fun isEmpty(): Boolean = synchronized(lock) { queue.isEmpty() }
 }

@@ -499,7 +499,7 @@ class AudioPlayerTest {
             focus = focus
         )
         try {
-            player.startBuffered(scope, 100)
+            player.startBufferedBytes(scope, AudioBuffer.bytesForMillis(100, 44_100, 2))
             assertTrue(player.enqueue(byteArrayOf(1, 2, 3, 4)))
 
             focus.setEnabled(false)
@@ -556,7 +556,7 @@ class AudioPlayerTest {
             }
         )
         try {
-            player.startBuffered(scope, 100)
+            player.startBufferedBytes(scope, AudioBuffer.bytesForMillis(100, 44_100, 2))
             assertTrue(player.enqueue(byteArrayOf(1, 2, 3, 4)))
             verify(timeout = 2_000) { firstTrack.release() }
             val deadline = System.currentTimeMillis() + 2_000

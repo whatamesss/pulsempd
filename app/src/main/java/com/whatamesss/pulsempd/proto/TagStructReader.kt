@@ -1,6 +1,5 @@
 package com.whatamesss.pulsempd.proto
 
-import java.io.InputStream
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
@@ -16,8 +15,6 @@ class TagStructReader(private val buf: ByteArray, private var pos: Int = 0) {
         if (pos >= buf.size) error("TagStruct underflow reading tag at pos $pos, size=${buf.size}")
         return buf[pos++]
     }
-
-    fun peekTag(): Byte = buf[pos]
 
     /** Read U32 field: tag byte 'L' + 4 bytes big-endian */
     fun readU32(): Long {
@@ -145,59 +142,5 @@ class TagStructReader(private val buf: ByteArray, private var pos: Int = 0) {
             pos += len
         }
         return map
-    }
-
-    /** Skip one field regardless of type */
-    fun skipField() {
-        when (val tag = readTag()) {
-            PATag.U32 -> pos += 4
-            PATag.U8 -> pos += 1
-            PATag.BOOLEAN_TRUE, PATag.BOOLEAN_FALSE -> { /* no payload */ }
-            PATag.STRING_NULL -> { /* no payload */ }
-            PATag.STRING -> { while (buf[pos] != 0.toByte()) pos++; pos++ }
-            PATag.SAMPLE_SPEC -> pos += 6
-            PATag.CHANNEL_MAP -> { val n = buf[pos++].toInt() and 0xFF; pos += n }
-            PATag.CVOLUME -> { val n = buf[pos++].toInt() and 0xFF; pos += n * 4 }
-            PATag.ARBITRARY -> { val len = readRawU32().toInt(); pos += len }
-            PATag.TIMEVAL -> pos += 8
-            PATag.USEC -> pos += 8
-            PATag.VOLUME -> pos += 4
-            PATag.U64 -> pos += 8
-            PATag.S64 -> pos += 8
-            PATag.PROPLIST -> {
-                while (true) {
-                    val keyTag = readTag()
-                    if (keyTag == PATag.STRING_NULL) break
-                    check(keyTag == PATag.STRING)
-                    // skip key NUL-terminated string
-                    while (buf[pos] != 0.toByte()) pos++; pos++
-                    // U32 value_len: tag(1) + 4 bytes
-                    val lenTag = readTag()
-                    check(lenTag == PATag.U32)
-                    val valueLen = readRawU32().toInt()
-                    // ARBITRARY value: tag(1) + 4-byte length + data
-                    val arbTag = readTag()
-                    check(arbTag == PATag.ARBITRARY)
-                    val arbLen = readRawU32().toInt()
-                    pos += arbLen
-                }
-            }
-            PATag.FORMAT_INFO -> {
-                pos++ // encoding byte
-                // followed by proplist entries (no outer PROPLIST tag here)
-                while (true) {
-                    val kt = readTag()
-                    if (kt == PATag.STRING_NULL) break
-                    check(kt == PATag.STRING)
-                    while (buf[pos] != 0.toByte()) pos++; pos++
-                    val lt = readTag(); check(lt == PATag.U32)
-                    readRawU32() // value len (unused)
-                    val at = readTag(); check(at == PATag.ARBITRARY)
-                    val al = readRawU32().toInt()
-                    pos += al
-                }
-            }
-            else -> error("Unknown tag 0x${tag.toString(16)} at pos ${pos - 1}")
-        }
     }
 }

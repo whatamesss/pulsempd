@@ -18,11 +18,4 @@ object AudioBuffer {
         return bytes.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
             .coerceAtLeast(bytesPerFrame)
     }
-
-    /** Duration of [bytes] of PCM, rounded down to whole milliseconds. */
-    fun millisForBytes(bytes: Long, sampleRate: Int, bytesPerFrame: Int): Int {
-        if (bytes <= 0 || sampleRate <= 0 || bytesPerFrame <= 0) return 0
-        return (bytes * 1000 / (sampleRate.toLong() * bytesPerFrame))
-            .coerceIn(0, Int.MAX_VALUE.toLong()).toInt()
-    }
 }

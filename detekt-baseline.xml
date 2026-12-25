@@ -19,23 +19,11 @@
     <ID>MaxLineLength:PulseClientHandler.kt$PulseClientHandler$val actualTl = if (tlength &gt; 0 &amp;&amp; tlength != PAConst.INVALID_INDEX) tlength else PAConst.TL_BYTES.toLong()</ID>
     <ID>SwallowedException:PulseClientHandler.kt$PulseClientHandler$e: EOFException</ID>
     <ID>TooGenericExceptionCaught:AudioPlayer.kt$AudioPlayer$e: Exception</ID>
-    <ID>TooGenericExceptionCaught:AudioRecorder.kt$AudioRecorder$e: Exception</ID>
     <ID>TooGenericExceptionCaught:PulseAudioService.kt$PulseAudioService$e: Exception</ID>
     <ID>TooGenericExceptionCaught:PulseClientHandler.kt$PulseClientHandler$e: Exception</ID>
     <ID>TooManyFunctions:PulseAudioService.kt$PulseAudioService : LifecycleService</ID>
     <ID>TooManyFunctions:PulseClientHandler.kt$PulseClientHandler</ID>
     <ID>TooManyFunctions:TagStructReader.kt$TagStructReader</ID>
     <ID>TooManyFunctions:TagStructWriter.kt$TagStructWriter</ID>
-    <ID>UnusedPrivateProperty:AudioPlayer.kt$AudioPlayer$private val bytesPerFrame: Int get() = when (paFormat) { PASampleFormat.FLOAT32LE, PASampleFormat.FLOAT32BE -&gt; 4 * channels PASampleFormat.S32LE, PASampleFormat.S32BE -&gt; 4 * channels else -&gt; 2 * channels }</ID>
-    <ID>UnusedPrivateProperty:PulseClientHandler.kt$PulseClientHandler$val _cookie = r.readArbitrary() // accept any cookie (open access)</ID>
-    <ID>UnusedPrivateProperty:PulseClientHandler.kt$PulseClientHandler$val sinkIndex = r.readU32() // PA_INVALID_INDEX or 0</ID>
-    <ID>UnusedPrivateProperty:PulseClientHandler.kt$PulseClientHandler$val sinkName = r.readString()</ID>
-    <ID>UnusedPrivateProperty:PulseClientHandler.kt$PulseClientHandler$val sourceIndex = r.readU32()</ID>
-    <ID>UnusedPrivateProperty:PulseClientHandler.kt$PulseClientHandler$val sourceName = r.readString()</ID>
-    <ID>UnusedPrivateProperty:PulseClientHandler.kt$PulseClientHandler$val streamIdx = r.readU32()</ID>
-    <ID>UnusedPrivateProperty:PulseClientHandler.kt$PulseClientHandler$val syncid = r.readU32() // sync group ID (v1+)</ID>
-    <ID>UnusedPrivateProperty:PulseClientHandler.kt$PulseClientHandler$val volume = r.readCVolume()</ID>
-    <ID>UnusedPrivateProperty:TagStructReader.kt$TagStructReader$val valueLen = readRawU32().toInt()</ID>
-    <ID>VariableNaming:PulseClientHandler.kt$PulseClientHandler$val _cookie = r.readArbitrary() // accept any cookie (open access)</ID>
   </CurrentIssues>
 </SmellBaseline>

@@ -143,17 +143,6 @@ class AudioPlayer(
         releaseDirectSink(staleSink)
     }
 
-    /**
-     * Starts a dedicated audio writer.
-     * Network reception can now enqueue PCM without waiting for AudioTrack.
-     */
-    fun startBuffered(scope: CoroutineScope, bufferMillis: Int = 300) {
-        val capacity = AudioBuffer.bytesForMillis(
-            bufferMillis, sampleRate, sourceFrameBytes
-        )
-        startBufferedInternal(scope, capacity)
-    }
-
     /** Starts a buffered writer with an exact negotiated queue capacity in bytes. */
     fun startBufferedBytes(scope: CoroutineScope, capacityBytes: Int) {
         startBufferedInternal(scope, capacityBytes.coerceAtLeast(sourceFrameBytes))
@@ -211,8 +200,6 @@ class AudioPlayer(
     }
 
     fun queuedBytes(): Int = pcmQueue?.queuedBytes() ?: 0
-
-    fun droppedFrames(): Long = pcmQueue?.droppedFrames?.get() ?: 0L
 
     /**
      * Atomic timing snapshot for PulseAudio latency replies.

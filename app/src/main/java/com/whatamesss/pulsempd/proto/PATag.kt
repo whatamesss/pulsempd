@@ -41,7 +41,6 @@ object PASampleFormat {
 /** PulseAudio command enum values */
 object PACommand {
     const val ERROR                      = 0
-    const val TIMEOUT                    = 1
     const val REPLY                      = 2
     const val CREATE_PLAYBACK_STREAM     = 3
     const val DELETE_PLAYBACK_STREAM     = 4
@@ -81,8 +80,6 @@ object PACommand {
     const val TRIGGER_PLAYBACK_STREAM    = 43
     const val SET_DEFAULT_SINK           = 44
     const val SET_DEFAULT_SOURCE         = 45
-    const val SET_PLAYBACK_STREAM_NAME   = 46
-    const val SET_RECORD_STREAM_NAME     = 47
     const val KILL_CLIENT                = 48
     const val KILL_SINK_INPUT            = 49
     const val KILL_SOURCE_OUTPUT         = 50
@@ -92,10 +89,6 @@ object PACommand {
     const val PREBUF_PLAYBACK_STREAM     = 60
     const val UPDATE_CLIENT_PROPLIST     = 82
     const val REQUEST                    = 61  // server → client: write credit
-    const val OVERFLOW                   = 62
-    const val UNDERFLOW                  = 63
-    const val PLAYBACK_STREAM_KILLED     = 64
-    const val RECORD_STREAM_KILLED       = 65
     const val SUBSCRIBE_EVENT            = 66
     const val MOVE_SINK_INPUT            = 67
     const val MOVE_SOURCE_OUTPUT         = 68
@@ -112,30 +105,17 @@ object PACommand {
 
 /** PulseAudio error codes */
 object PAError {
-    const val ACCESS      = 1
     const val COMMAND     = 2
-    const val INVALID     = 3
-    const val EXIST       = 4
     const val NO_ENTITY   = 5
-    const val CONNECTION_REFUSED = 6
-    const val AUTHKEY     = 9
     // 14 is PA_ERR_MODINIT, not NOT_SUPPORTED. Sending 14 made every
     // rejected stream surface to the client as "Module initialization failed".
-    const val MODINIT     = 14
     const val NOT_SUPPORTED = 19
 }
 
 /** PA_SUBSCRIPTION_EVENT facility values (low 4 bits of event type) */
 object PASubscription {
     const val FACILITY_SINK         = 0x0
-    const val FACILITY_SOURCE       = 0x1
-    const val FACILITY_SINK_INPUT   = 0x2
-    const val FACILITY_SOURCE_OUTPUT= 0x3
-    const val FACILITY_CLIENT       = 0x4
-    const val FACILITY_SERVER       = 0x7
-    const val EVENT_NEW             = 0x00
     const val EVENT_CHANGE          = 0x10
-    const val EVENT_REMOVE          = 0x20
 }
 
 object PAConst {
@@ -158,8 +138,5 @@ object PAConst {
     const val FRAG_BYTES       = FRAG_FRAMES * BYTES_PER_FRAME  // 35280
 
     // Playback buffer attrs
-    const val TL_BYTES         = FRAG_BYTES * 4  // tlength
-    const val PREBUF_BYTES     = FRAG_BYTES * 2  // prebuf
-    const val MINREQ_BYTES     = FRAG_BYTES      // minreq
     const val MAX_BYTES        = FRAG_BYTES * 8  // maxlength
 }
