@@ -576,6 +576,68 @@ class MainActivityTest {
     }
 
     @Test
+    fun nowPlayingRowDimsWhileMpdPlaysWithoutConnectedOutput() {
+        FakeMpdServer().use { mpd ->
+            val context = ApplicationProvider.getApplicationContext<Context>()
+            MpdPreferences.save(
+                context,
+                MpdPreferences.Config("127.0.0.1", mpd.port, "Android")
+            )
+            val activity = Robolectric.buildActivity(MainActivity::class.java).setup().get()
+            val row = activity.view<View>(R.id.layoutNowPlaying)
+            val text = activity.view<TextView>(R.id.tvNowPlaying)
+
+            invokeOnStateChanged(activity, ServerState.Running(4713, "127.0.0.1"))
+            val deadline = System.currentTimeMillis() + 5_000
+            while (System.currentTimeMillis() < deadline &&
+                !text.text.toString().startsWith("Playing")
+            ) {
+                Thread.sleep(10)
+                idleMain()
+            }
+            assertTrue(text.text.toString().startsWith("Playing"))
+            assertEquals(0.45f, row.alpha)
+
+            invokeOnStateChanged(
+                activity,
+                ServerState.ClientConnected("127.0.0.1", "127.0.0.1", 4713, "16:44.1k")
+            )
+            idleMain()
+            assertEquals(1f, row.alpha)
+
+            invokeOnStateChanged(activity, ServerState.Running(4713, "127.0.0.1"))
+            idleMain()
+            assertEquals(0.45f, row.alpha)
+        }
+    }
+
+    @Test
+    fun nowPlayingRowStaysBrightWhenMpdPausedAndOutputDisconnected() {
+        FakeMpdServer().use { mpd ->
+            mpd.playbackState = "pause"
+            val context = ApplicationProvider.getApplicationContext<Context>()
+            MpdPreferences.save(
+                context,
+                MpdPreferences.Config("127.0.0.1", mpd.port, "Android")
+            )
+            val activity = Robolectric.buildActivity(MainActivity::class.java).setup().get()
+            val row = activity.view<View>(R.id.layoutNowPlaying)
+            val text = activity.view<TextView>(R.id.tvNowPlaying)
+
+            invokeOnStateChanged(activity, ServerState.Running(4713, "127.0.0.1"))
+            val deadline = System.currentTimeMillis() + 5_000
+            while (System.currentTimeMillis() < deadline &&
+                !text.text.toString().startsWith("Paused")
+            ) {
+                Thread.sleep(10)
+                idleMain()
+            }
+            assertTrue(text.text.toString().startsWith("Paused"))
+            assertEquals(1f, row.alpha)
+        }
+    }
+
+    @Test
     fun bufferFieldIsDisabledWhileServerIsActive() {
         val activity = Robolectric.buildActivity(MainActivity::class.java).setup().get()
         val field = activity.view<EditText>(R.id.etBuffer)

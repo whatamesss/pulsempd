@@ -247,6 +247,7 @@ Point the app's HTTP host at that port (default `mpd:8000`). The app does not en
 this output; it consumes the stream with `MediaPlayer`. While the server is listening
 (PulseAudio) or streaming (HTTP), a **now playing** line shows the current track,
 artist, elapsed/total time, and playback state, read from MPD every few seconds. The
+whole line dims when MPD reports playing while this app has no connected output. The
 line is hidden when MPD is not configured, and the app never contacts MPD while the
 backend is stopped.
 

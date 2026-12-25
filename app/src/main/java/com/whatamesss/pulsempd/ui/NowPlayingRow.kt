@@ -13,6 +13,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import com.whatamesss.pulsempd.mpd.MpdClient
 import com.whatamesss.pulsempd.mpd.MpdPreferences
+import com.whatamesss.pulsempd.mpd.NowPlaying
 import com.whatamesss.pulsempd.service.ServerState
 
 /**
@@ -31,10 +32,13 @@ class NowPlayingRow(
     private val onAudioFormat: (String) -> Unit = {},
 ) {
     private var job: Job? = null
+    private var serverState: ServerState = ServerState.Idle
+    private var nowPlaying: NowPlaying? = null
     var audioFormat: String = ""
         private set
 
     fun update(state: ServerState) {
+        serverState = state
         val config = MpdPreferences.load(context)
         val listening = state is ServerState.Running ||
             state is ServerState.ClientConnected ||
@@ -47,7 +51,7 @@ class NowPlayingRow(
                 stop()
                 text.text = if (state is ServerState.Starting) "…" else "MPD output off"
             }
-            job?.isActive == true -> Unit
+            job?.isActive == true -> applyDim()
             else -> startPolling(config)
         }
     }
@@ -55,28 +59,44 @@ class NowPlayingRow(
     fun stop() {
         job?.cancel()
         job = null
+        nowPlaying = null
         audioFormat = ""
+        row.alpha = 1f
     }
 
     private fun startPolling(config: MpdPreferences.Config) {
+        nowPlaying = null
         text.text = "…"
+        row.alpha = 1f
         job = scope.launch {
             while (isActive) {
                 val result = withContext(Dispatchers.IO) {
                     MpdClient.nowPlaying(config)
                 }
-                text.text = result.fold(
-                    onSuccess = { it.displayText() },
-                    onFailure = { "MPD unreachable" },
-                )
-                audioFormat = result.getOrNull()?.audioFormat.orEmpty()
+                val current = result.getOrNull()
+                nowPlaying = current
+                text.text = current?.displayText() ?: "MPD unreachable"
+                audioFormat = current?.audioFormat.orEmpty()
+                applyDim()
                 onAudioFormat(audioFormat)
                 delay(REFRESH_MS)
             }
         }
     }
 
+    /** Dim the whole row while MPD is playing but this app has no connected output. */
+    private fun applyDim() {
+        val connected = serverState is ServerState.ClientConnected ||
+            serverState is ServerState.Streaming
+        row.alpha = if (nowPlaying?.state == NowPlaying.State.PLAY && !connected) {
+            DIMMED_ALPHA
+        } else {
+            1f
+        }
+    }
+
     private companion object {
         const val REFRESH_MS = 5_000L
+        const val DIMMED_ALPHA = 0.45f
     }
 }
