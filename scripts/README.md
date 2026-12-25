@@ -71,9 +71,12 @@ runs and retried until MPD accepts them.
 
 The monitor reconnects automatically after MPD restarts and allows a short
 startup grace period (two check intervals) for outputs to reconnect before
-enforcing the tunnel check. If started as root it drops to the `mpd` user and
-repairs root-owned monitor files, so state, lock, and log files are not left
-unusable for the service user.
+enforcing the tunnel check. If started as root it repairs root-owned monitor
+files and then fully replaces itself with the `mpd` user process, preferring
+`setpriv` and falling back to `chpst`, `runuser`, or `su`. It refuses to keep
+running as root if no drop method works. Startup and runtime failures are
+written to the log file as well as standard error, and `SIGHUP` is ignored so a
+terminal closing does not stop the monitor.
 
 `MPD_HOST` (default `mpd`), `PULSE_PORT` (default `4713`), and `MPD_USER`
 (default `mpd`) can be overridden in the environment. `-v`/`--verbose` also
@@ -85,6 +88,7 @@ The script defaults to paths under the `mpd` user's state and log directories:
 - Log: `/var/log/mpd/mpc-monitor.log`
 
 `STATE_DIR` and `LOGFILE` can override those paths. It requires Bash 4+,
-`ss` (iproute2), `getent`, `awk`, `mpc`, `ping`, `flock`, and `timeout`, plus
-`setpriv` when invoked as root. Only one instance runs at a time via a lock
-file.
+`getent`, `awk`, `mpc`, `ping`, `flock`, and `timeout`; socket inspection uses
+`ss` when available, otherwise `netstat` or `/proc/net/tcp`. When invoked as
+root, one of `setpriv`, `chpst`, `runuser`, or `su` must be available to drop
+privileges. Only one instance runs at a time via a lock file.

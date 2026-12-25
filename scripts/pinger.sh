@@ -32,12 +32,20 @@ LOGFILE="${LOGFILE:-/var/log/mpd/mpc-monitor.log}"
 
 VERBOSE=0
 
+fatal() {
+    local line
+    printf 'pinger: %s\n' "$*" >&2
+    line="$(date '+%F %T') pinger: $*"
+    mkdir -p "$(dirname "$LOGFILE")" 2>/dev/null || true
+    printf '%s\n' "$line" >> "$LOGFILE" 2>/dev/null || true
+    exit 1
+}
+
 for arg in "$@"; do
     case "$arg" in
         -v|--verbose) VERBOSE=1 ;;
         *)
-            echo "pinger: unknown option: $arg (use -v/--verbose)" >&2
-            exit 2
+            fatal "unknown option: $arg (use -v/--verbose)"
             ;;
     esac
 done
@@ -47,37 +55,88 @@ done
 # ============================================================
 
 if [[ ${EUID:-$(id -u)} -eq 0 ]]; then
-    if ! id "$MPD_USER" >/dev/null 2>&1; then
-        echo "pinger: user '$MPD_USER' does not exist" >&2
-        exit 1
+    if [[ "${PINGER_DROPPED:-0}" == "1" ]]; then
+        fatal "privilege drop did not take effect; refusing to continue as root"
     fi
-    if ! command -v setpriv >/dev/null 2>&1; then
-        echo "pinger: setpriv (util-linux) is required when run as root" >&2
-        exit 1
+    if ! id "$MPD_USER" >/dev/null 2>&1; then
+        fatal "user '$MPD_USER' does not exist"
     fi
 
-    MPD_GROUP=$(id -gn "$MPD_USER") || exit 1
+    MPD_GROUP=$(id -gn "$MPD_USER") || fatal "cannot resolve group for '$MPD_USER'"
     MPD_HOME=$(getent passwd "$MPD_USER" | awk -F: '{ print $6 }')
     [[ -n "$MPD_HOME" ]] || MPD_HOME="/var/lib/mpd"
     SCRIPT_PATH=$(readlink -f -- "$0" 2>/dev/null || printf '%s' "$0")
+    if [[ ! -x "$SCRIPT_PATH" ]]; then
+        fatal "script is not executable by $MPD_USER: $SCRIPT_PATH"
+    fi
 
     # Repair files left root-owned by an earlier root invocation, then create
     # them as mpd below.
-    mkdir -p "$STATE_DIR" "$(dirname "$LOGFILE")" || exit 1
-    chown "$MPD_USER:$MPD_GROUP" "$STATE_DIR" || exit 1
+    mkdir -p "$STATE_DIR" "$(dirname "$LOGFILE")" ||
+        fatal "cannot create state/log directories"
+    chown "$MPD_USER:$MPD_GROUP" "$STATE_DIR" ||
+        fatal "cannot chown $STATE_DIR to $MPD_USER"
     for path in "$LOCKFILE" "$PENDING" "$LOGFILE"; do
-        touch "$path" || exit 1
-        chown "$MPD_USER:$MPD_GROUP" "$path" || exit 1
+        touch "$path" || fatal "cannot create $path"
+        chown "$MPD_USER:$MPD_GROUP" "$path" ||
+            fatal "cannot chown $path to $MPD_USER"
     done
     shopt -s nullglob
     for path in "$STATE_DIR"/mpc-monitor.pending.tmp.*; do
-        chown "$MPD_USER:$MPD_GROUP" "$path" || exit 1
+        chown "$MPD_USER:$MPD_GROUP" "$path" ||
+            fatal "cannot chown $path to $MPD_USER"
     done
     shopt -u nullglob
 
-    exec env HOME="$MPD_HOME" USER="$MPD_USER" LOGNAME="$MPD_USER" \
-        setpriv --reuid="$MPD_USER" --regid="$MPD_GROUP" --init-groups -- \
-        "$SCRIPT_PATH" "$@"
+    # Prefer setpriv because it replaces this process in place and initializes
+    # the target user's groups without leaving a root parent behind. Probe it
+    # before exec'ing so a missing/broken option can fall back cleanly.
+    if command -v setpriv >/dev/null 2>&1; then
+        if setpriv --reuid="$MPD_USER" --regid="$MPD_GROUP" \
+            --init-groups -- true >/dev/null 2>&1; then
+            exec env PINGER_DROPPED=1 HOME="$MPD_HOME" USER="$MPD_USER" \
+                LOGNAME="$MPD_USER" setpriv --reuid="$MPD_USER" \
+                --regid="$MPD_GROUP" --init-groups -- "$SCRIPT_PATH" "$@"
+        fi
+        if setpriv --reuid="$MPD_USER" --regid="$MPD_GROUP" \
+            --clear-groups -- true >/dev/null 2>&1; then
+            exec env PINGER_DROPPED=1 HOME="$MPD_HOME" USER="$MPD_USER" \
+                LOGNAME="$MPD_USER" setpriv --reuid="$MPD_USER" \
+                --regid="$MPD_GROUP" --clear-groups -- "$SCRIPT_PATH" "$@"
+        fi
+    fi
+
+    if command -v chpst >/dev/null 2>&1 &&
+        chpst -u "$MPD_USER" true >/dev/null 2>&1; then
+        exec env PINGER_DROPPED=1 HOME="$MPD_HOME" USER="$MPD_USER" \
+            LOGNAME="$MPD_USER" chpst -u "$MPD_USER" "$SCRIPT_PATH" "$@"
+    fi
+
+    if command -v runuser >/dev/null 2>&1 &&
+        runuser -u "$MPD_USER" -- true >/dev/null 2>&1; then
+        exec env PINGER_DROPPED=1 HOME="$MPD_HOME" USER="$MPD_USER" \
+            LOGNAME="$MPD_USER" runuser -u "$MPD_USER" -- "$SCRIPT_PATH" "$@"
+    fi
+
+    if command -v su >/dev/null 2>&1 &&
+        su -s /bin/bash -c true "$MPD_USER" >/dev/null 2>&1; then
+        quoted_script=$(printf '%q' "$SCRIPT_PATH")
+        quoted_args=""
+        for arg in "$@"; do
+            printf -v quoted_arg '%q' "$arg"
+            quoted_args+=" $quoted_arg"
+        done
+        printf -v drop_env 'PINGER_DROPPED=1 HOME=%q USER=%q LOGNAME=%q' \
+            "$MPD_HOME" "$MPD_USER" "$MPD_USER"
+        exec su -s /bin/bash -c \
+            "exec env $drop_env $quoted_script$quoted_args" "$MPD_USER"
+    fi
+
+    fatal "no working privilege-drop tool for '$MPD_USER' (tried setpriv, chpst, runuser, su)"
+fi
+
+if [[ $(id -u) -eq 0 ]]; then
+    fatal "refusing to continue as root"
 fi
 
 declare -A IP_CACHE=()
@@ -89,35 +148,35 @@ TUNNELS=""
 # ============================================================
 
 if ! mkdir -p "$STATE_DIR" 2>/dev/null; then
-    echo "pinger: cannot create state directory $STATE_DIR" >&2
-    exit 1
+    fatal "cannot create state directory $STATE_DIR"
 fi
 
 if ! touch "$PENDING" 2>/dev/null; then
-    echo "pinger: cannot write $PENDING (root-owned from an earlier run? run once as root or chown it to $MPD_USER)" >&2
-    exit 1
+    fatal "cannot write $PENDING (root-owned from an earlier run? run once as root or chown it to $MPD_USER)"
 fi
 
 if ! touch "$LOGFILE" 2>/dev/null; then
-    echo "pinger: cannot write $LOGFILE (root-owned from an earlier run? run once as root or chown it to $MPD_USER)" >&2
-    exit 1
+    fatal "cannot write $LOGFILE (root-owned from an earlier run? run once as root or chown it to $MPD_USER)"
 fi
 
-for cmd in ss getent awk mpc flock timeout ping; do
+for cmd in getent awk mpc flock timeout ping; do
     if ! command -v "$cmd" >/dev/null 2>&1; then
-        echo "pinger: $cmd is required" >&2
-        exit 1
+        fatal "$cmd is required"
     fi
 done
 
+if ! command -v ss >/dev/null 2>&1 &&
+    ! command -v netstat >/dev/null 2>&1 &&
+    [ ! -r /proc/net/tcp ]; then
+    fatal "ss, netstat, or readable /proc/net/tcp is required"
+fi
+
 if ! exec 9>"$LOCKFILE"; then
-    echo "pinger: cannot open lock file $LOCKFILE" >&2
-    exit 1
+    fatal "cannot open lock file $LOCKFILE"
 fi
 
 if ! flock -n 9; then
-    echo "pinger: another instance is already running (lock $LOCKFILE)" >&2
-    exit 1
+    fatal "another instance is already running (lock $LOCKFILE)"
 fi
 
 SLEEP_PID=""
@@ -129,6 +188,7 @@ cleanup() {
     exit 0
 }
 trap cleanup TERM INT
+trap '' HUP
 
 # ============================================================
 # Logging
@@ -237,9 +297,41 @@ mpd_uptime_seconds() {
     printf '%s\n' "$seconds"
 }
 
-# True when the captured ss output has a connection whose peer is ip:PULSE_PORT.
-# The state-filtered `ss -Htn` output has no State column, so match any field
-# rather than assuming a fixed column index.
+read_tunnels() {
+    local output
+    if command -v ss >/dev/null 2>&1; then
+        if ss -Htn state established "( dport = :$PULSE_PORT )" 2>/dev/null; then
+            return 0
+        fi
+    fi
+    if command -v netstat >/dev/null 2>&1 && output=$(netstat -tn 2>/dev/null); then
+        awk -v port="$PULSE_PORT" '
+            $6 == "ESTABLISHED" {
+                split($5, peer, ":")
+                if (peer[length(peer)] == port) print $5
+            }
+        ' <<< "$output"
+        return 0
+    fi
+    if [ -r /proc/net/tcp ]; then
+        while read -r _ _ remote state _; do
+            [ "$state" = "01" ] || continue
+            port_hex=${remote#*:}
+            hex=${remote%:*}
+            [ "${#hex}" -eq 8 ] || continue
+            port=$((16#$port_hex))
+            [ "$port" -eq "$PULSE_PORT" ] || continue
+            printf '%d.%d.%d.%d:%d\n' \
+                "$((16#${hex:6:2}))" "$((16#${hex:4:2}))" \
+                "$((16#${hex:2:2}))" "$((16#${hex:0:2}))" "$port"
+        done < /proc/net/tcp
+        return 0
+    fi
+    return 1
+}
+
+# True when captured tunnel output has a connection whose peer is ip:PULSE_PORT.
+# `ss -Htn` has no State column, so match any field rather than a fixed column.
 tunnel_up() {
     local ip="$1"
 
@@ -351,8 +443,8 @@ check_tunnels() {
         return 0
     fi
 
-    if ! TUNNELS=$(ss -Htn state established "( dport = :$PULSE_PORT )" 2>/dev/null); then
-        log "ERROR: ss failed; tunnel check skipped"
+    if ! TUNNELS=$(read_tunnels); then
+        log "ERROR: tunnel table read failed; check skipped"
         return 1
     fi
 
