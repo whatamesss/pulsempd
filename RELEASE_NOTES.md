@@ -1,6 +1,6 @@
 # PulseMPD for Android 1.1.3
 
-Direct USB audio output.
+Direct USB DAC output with advanced Android TV audio routing.
 
 ## New
 
