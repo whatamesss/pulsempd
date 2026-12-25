@@ -125,6 +125,7 @@ class PulseAudioService : LifecycleService() {
                 Intent.ACTION_SHUTDOWN, Intent.ACTION_REBOOT -> {
                     // Release the key filter before power off so it is not
                     // enabled (or rebound) at the next boot.
+                    ServerRunState.markStopped(this@PulseAudioService)
                     AccessibilitySession.disarm(this@PulseAudioService)
                     runCatching { stopServerInternal(awaitMpdDisable = true) }
                         .onFailure { Log.w(TAG, "Shutdown cleanup failed", it) }
@@ -358,6 +359,7 @@ class PulseAudioService : LifecycleService() {
                     serverSocket = null
                     state = ServerState.Error("Server stopped listening")
                     updateNotification("Error: server stopped listening")
+                    ServerRunState.markStopped(this@PulseAudioService)
                     usbAudioManager.setActive(false)
                     mpdOutput.disableBlocking()
                     releaseLocks()
@@ -372,6 +374,7 @@ class PulseAudioService : LifecycleService() {
                 }
                 // Any error stops the server from listening, so MPD must not
                 // keep writing into the tunnel.
+                ServerRunState.markStopped(this@PulseAudioService)
                 usbAudioManager.setActive(false)
                 mpdOutput.disableBlocking()
                 releaseLocks()
@@ -475,6 +478,7 @@ class PulseAudioService : LifecycleService() {
         job?.cancel()
         stopHttpPlayer()
         releaseLocks()
+        ServerRunState.markStopped(this)
         state = ServerState.Error(message)
         updateNotification("Error: $message")
     }

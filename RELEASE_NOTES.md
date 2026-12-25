@@ -10,6 +10,10 @@ Direct USB DAC output with system-native Android audio routing.
   supported USB DAC is attached, PulseMPD plays directly to it while playing;
   Kodi and Android media continue on whatever output Android selects, such as
   SPDIF when USB audio routing is disabled in the TV's Developer options.
+- **Predictable auto-start** — a wanted server survives process kills and app
+  updates within the same boot, but not a full reboot. Opening the app after
+  reboot stays stopped unless **Start at boot** is enabled, and failed starts
+  clear the run state instead of auto-starting on the next launch.
 - **Direct USB DAC output** — in PulseAudio mode, a supported USB Audio Class 2
   stereo DAC is opened directly through `usbfs` isochronous transfers for streams
   at 44.1 kHz and above, bypassing Android's 48 kHz mixer and resampling. The source sample rate is preserved, and S16/S24/S24_32/S32 input is expanded losslessly to the

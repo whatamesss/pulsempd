@@ -7,8 +7,10 @@ import android.content.Intent
 import android.provider.Settings
 import androidx.test.core.app.ApplicationProvider
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -53,6 +55,28 @@ class BootReceiverTest {
         BootReceiver().onReceive(app, Intent(Intent.ACTION_BOOT_COMPLETED))
 
         assertNull(shadowOf(app).nextStartedService)
+    }
+
+    @Test
+    fun bootDisabledClearsWantedServerState() {
+        StartupPreferences.setEnabled(app, false)
+        ServerRunState.markStarted(app, 4713)
+
+        BootReceiver().onReceive(app, Intent(Intent.ACTION_BOOT_COMPLETED))
+
+        assertNull(shadowOf(app).nextStartedService)
+        assertFalse(ServerRunState.isWanted(app))
+    }
+
+    @Test
+    fun wantedServerDoesNotSurviveBootCountChange() {
+        Settings.Global.putInt(app.contentResolver, Settings.Global.BOOT_COUNT, 5)
+        ServerRunState.markStarted(app, 4713)
+        assertTrue(ServerRunState.isWanted(app))
+
+        Settings.Global.putInt(app.contentResolver, Settings.Global.BOOT_COUNT, 6)
+
+        assertFalse(ServerRunState.isWanted(app))
     }
 
     @Test

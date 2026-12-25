@@ -34,6 +34,7 @@ class BootReceiver : BroadcastReceiver() {
             else -> false
         }
         if (!shouldStart) {
+            ServerRunState.markStopped(context)
             disableStaleMpdOutput(context)
             return
         }

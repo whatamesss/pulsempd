@@ -136,12 +136,14 @@ field is cleared or set to `null`) so another PulseAudio client can connect.
 
 The active backend runs in a foreground service with an ongoing notification and a
 partial wake lock, so playback continues while the app is not on screen or the display
-is off. It does not hold Wi-Fi. If Android kills the process, the sticky service
-restarts and resumes the saved backend (PulseAudio server or HTTP stream); the
-backend choice is also kept for Start at boot and after an app update. When the
-optional accessibility key filter is enabled, its system binding also resumes the
-wanted server immediately instead of waiting for the sticky-service restart. Existing
-installs without a saved choice default to PulseAudio.
+is off. It does not hold Wi-Fi. If Android kills the process, the sticky service restarts and resumes the saved backend
+(PulseAudio server or HTTP stream) within the same boot; the backend choice is also
+kept for Start at boot and after an app update. A full reboot discards the wanted
+server, so opening the app stays stopped unless **Start at boot** is enabled, and a
+failed start clears the run state. When the optional accessibility key filter is
+enabled, its system binding also resumes a wanted server immediately instead of
+waiting for the sticky-service restart. Existing installs without a saved choice
+default to PulseAudio.
 
 Pressing **Back** with the server running leaves the server in the background. With the
 server stopped, **Back** exits the app and removes its task.

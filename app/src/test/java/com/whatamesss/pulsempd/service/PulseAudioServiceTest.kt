@@ -378,14 +378,13 @@ class PulseAudioServiceTest {
     }
 
     @Test
-    fun shutdownBroadcastDisablesMpdOutputAndKeepsServerWanted() {
+    fun shutdownBroadcastDisablesMpdOutputAndClearsRunState() {
         withRunningMpdService { service, mpd ->
             service.sendBroadcast(Intent(Intent.ACTION_SHUTDOWN))
             shadowOf(Looper.getMainLooper()).idle()
 
             mpd.awaitCommand("disableoutput 1")
-            // A shutdown must not clear the run flag: start at boot resumes it.
-            assertTrue(ServerRunState.isWanted(service))
+            assertFalse(ServerRunState.isWanted(service))
         }
     }
 
@@ -509,6 +508,25 @@ class PulseAudioServiceTest {
             awaitCondition("Wanted server did not resume") {
                 service.state is ServerState.Starting || service.state is ServerState.Running
             }
+        } finally {
+            service.stopServer()
+        }
+    }
+
+    @Test
+    fun bindingDoesNotResumeWantedServerAfterReboot() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        MpdPreferences.save(context, MpdPreferences.Config("", MpdPreferences.DEFAULT_PORT, ""))
+        MpdPreferences.markDefaultsApplied(context)
+        Settings.Global.putInt(context.contentResolver, Settings.Global.BOOT_COUNT, 5)
+        val service = Robolectric.buildService(PulseAudioService::class.java).create().get()
+        ServerRunState.markStarted(service, 0)
+        Settings.Global.putInt(context.contentResolver, Settings.Global.BOOT_COUNT, 6)
+        try {
+            val binder = service.onBind(Intent(service, PulseAudioService::class.java))
+            assertTrue(binder is PulseAudioService.LocalBinder)
+            assertTrue(service.state is ServerState.Idle)
+            assertNull(getPrivateField(service, "serverJob"))
         } finally {
             service.stopServer()
         }

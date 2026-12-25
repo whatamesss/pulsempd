@@ -106,6 +106,7 @@ class HttpBackendServiceTest {
             assertEquals("HTTP source not reachable", (service.state as ServerState.Error).message)
             assertTrue(players.isEmpty())
             assertNull(getPrivateField(service, "serverSocket"))
+            assertFalse(ServerRunState.isWanted(context))
         } finally {
             service.stopServer()
         }
@@ -148,6 +149,7 @@ class HttpBackendServiceTest {
 
             assertEquals("HTTP player error", (service.state as ServerState.Error).message)
             assertEquals(1, players.single().stopCount)
+            assertFalse(ServerRunState.isWanted(context))
         } finally {
             service.stopServer()
         }

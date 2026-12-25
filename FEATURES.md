@@ -103,6 +103,9 @@ adaptive screen and a background foreground service.
 ## Background and recovery
 
 - Foreground service with ongoing notification and partial wake lock.
+- Sticky service restart and the accessibility binding resume a wanted server
+  after a process kill within the same boot. A full reboot clears the wanted
+  state, so the server starts after boot only when **Start at boot** is enabled.
 - Start at boot restores the saved backend where TV firmware allows it.
 - Sticky service restart resumes the saved backend after a process kill.
 - Optional accessibility binding resumes a wanted server immediately after a
