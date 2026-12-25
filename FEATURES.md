@@ -46,9 +46,6 @@ adaptive screen and a background foreground service.
 - PulseAudio write credit refills from wall-clock time, so a stalled, muted, or
   disabled output never backpressures the tunnel or affects MPD’s other
   endpoints.
-- On Hisense TVs with the vendor audio-output service, Android audio-route
-  changes run on a separate worker thread, never on the protocol or USB playback
-  thread.
 - Volume/mute apply to the Android `AudioTrack` fallback; direct USB ignores
   them to stay bit-perfect.
 
@@ -60,25 +57,21 @@ adaptive screen and a background foreground service.
 - Direct USB is used for streams at 44.1 kHz and above when supported.
 - Direct USB uses a 500 ms ring buffer and an audio-priority refill thread so
   heavy Kodi video/audio decoding does not starve the DAC stream.
-- On Hisense TVs with the vendor audio-output service, the Android fallback
-  order is attached USB DAC, SPDIF, then TV speaker. Sub-44.1 kHz streams use
-  Android’s media stack. Other devices leave Android’s native routing alone,
-  preserving HDMI/SPDIF mirroring and Bluetooth A2DP.
+- Android audio routing is left untouched on every device. PulseMPD does not
+  change the selected system output, set a preferred fallback device, or use
+  vendor-specific routing. Sub-44.1 kHz and otherwise ineligible streams use
+  Android’s media stack with Android’s normal output selection.
 - Stopping playback or exiting closes direct USB sinks so the kernel
   `snd-usb-audio` driver is restored.
-- On Hisense TVs, while direct USB owns the DAC, Android output switches to
-  SPDIF so Kodi/Android media (including AC-3 passthrough) stays audible without
-  muting or a mute icon.
+- While direct USB owns the DAC, Android/Kodi audio remains on whatever output
+  Android selects, such as SPDIF when USB audio routing is disabled in Android
+  Developer options.
 - Direct USB playback releases Android audio focus and ignores focus losses, so
   Kodi or TV UI sounds cannot interrupt the DAC stream or disable MPD's output.
-  Their audio stays on SPDIF until direct USB ends.
-- Stopping or pausing MPD closes the direct USB sink and restores the previous
-  Android route even if the PulseAudio stream stays connected; the PulseMPD
-  server and MPD connection stay alive, and Kodi can take the DAC/focus.
-- Previous Android output is restored when direct USB ends, the DAC
-  disconnects, or the server stops; a persisted route is recovered after a
-  process kill. If USB is selected when the DAC powers off, audio switches to
-  SPDIF.
+  Their audio remains on Android’s selected output while direct USB plays.
+- Stopping or pausing MPD closes the direct USB sink even if the PulseAudio
+  stream stays connected; the PulseMPD server and MPD connection stay alive,
+  and no system audio route is saved or restored.
 
 ## MPD and audio focus
 
@@ -91,8 +84,8 @@ adaptive screen and a background foreground service.
   local playback.
 - When focus returns and audio is quiet, PulseMPD re-enables MPD output,
   restores focus, and resumes playback if MPD paused.
-- Direct USB playback is uninterrupted: Kodi/TV UI sounds remain on SPDIF and
-  MPD's output stays enabled until direct USB ends.
+- Direct USB playback is uninterrupted: Kodi/TV UI audio remains on Android’s
+  selected output and MPD's output stays enabled while direct USB plays.
 
 ## Controls
 

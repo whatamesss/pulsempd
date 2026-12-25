@@ -1,6 +1,5 @@
 #include <jni.h>
 #include <android/log.h>
-#include <dlfcn.h>
 #include <errno.h>
 #include <limits.h>
 #include <poll.h>
@@ -28,55 +27,6 @@ typedef struct {
     int is_feedback;
     size_t queued_frames;
 } IoUrb;
-
-/* Platform binder lookup through libbinder_ndk, loaded lazily so devices
- * without the NDK binder library (older Android releases) still load this
- * library for USB audio. */
-typedef struct AIBinder AIBinder;
-typedef AIBinder *(*GetServiceFn)(const char *);
-typedef jobject (*ToJavaBinderFn)(JNIEnv *, AIBinder *);
-typedef void (*DecStrongFn)(AIBinder *);
-
-static pthread_once_t binder_ndk_once = PTHREAD_ONCE_INIT;
-static GetServiceFn get_service_fn;
-static ToJavaBinderFn to_java_binder_fn;
-static DecStrongFn dec_strong_fn;
-
-static void load_binder_ndk(void) {
-    void *library = dlopen("libbinder_ndk.so", RTLD_NOW | RTLD_LOCAL);
-    if (library == NULL) return;
-    get_service_fn = (GetServiceFn) dlsym(library, "AServiceManager_getService");
-    to_java_binder_fn = (ToJavaBinderFn) dlsym(library, "AIBinder_toJavaBinder");
-    dec_strong_fn = (DecStrongFn) dlsym(library, "AIBinder_decStrong");
-    if (get_service_fn == NULL || to_java_binder_fn == NULL || dec_strong_fn == NULL) {
-        get_service_fn = NULL;
-        to_java_binder_fn = NULL;
-        dec_strong_fn = NULL;
-        dlclose(library);
-    }
-}
-
-JNIEXPORT jobject JNICALL
-Java_com_whatamesss_pulsempd_audio_BinderServiceNative_nativeGetService(
-    JNIEnv *env,
-    jobject thiz,
-    jstring name
-) {
-    (void) thiz;
-    if (env == NULL || name == NULL) return NULL;
-    pthread_once(&binder_ndk_once, load_binder_ndk);
-    if (get_service_fn == NULL || to_java_binder_fn == NULL || dec_strong_fn == NULL) {
-        return NULL;
-    }
-    const char *utf = (*env)->GetStringUTFChars(env, name, NULL);
-    if (utf == NULL) return NULL;
-    AIBinder *binder = get_service_fn(utf);
-    (*env)->ReleaseStringUTFChars(env, name, utf);
-    if (binder == NULL) return NULL;
-    jobject java_binder = to_java_binder_fn(env, binder);
-    dec_strong_fn(binder);
-    return java_binder;
-}
 
 typedef struct {
     int fd;

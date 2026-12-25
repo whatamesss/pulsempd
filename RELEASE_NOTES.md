@@ -1,42 +1,37 @@
-# PulseMPD for Android 1.1.3
+# PulseMPD for Android 1.1.4
 
-Direct USB DAC output with advanced Android TV audio routing.
+Direct USB DAC output with system-native Android audio routing.
 
 ## New
 
+- **Simplified, system-native routing** — PulseMPD leaves Android's selected
+  audio output and preferred output device untouched on every device. It no
+  longer changes the system route or uses host-specific vendor routing. When a
+  supported USB DAC is attached, PulseMPD plays directly to it while playing;
+  Kodi and Android media continue on whatever output Android selects, such as
+  SPDIF when USB audio routing is disabled in the TV's Developer options.
 - **Direct USB DAC output** — in PulseAudio mode, a supported USB Audio Class 2
   stereo DAC is opened directly through `usbfs` isochronous transfers for streams
   at 44.1 kHz and above, bypassing Android's 48 kHz mixer and resampling. The source sample rate is preserved, and S16/S24/S24_32/S32 input is expanded losslessly to the
   DAC's 32-bit PCM; Float32 is converted with clamping. Volume and mute are not
   applied on the direct path. A 500 ms direct USB ring buffer and audio-priority
   refill writer keep the stream from starving while Kodi decodes video or audio.
-- **Kodi/Android audio routing to SPDIF** — while direct USB owns the DAC on
-  Hisense TVs, Android's selected audio output is switched to SPDIF so Kodi and
-  other Android media keep playing through SPDIF, including AC-3 passthrough,
-  without muting streams or showing the mute icon. Direct USB playback releases
-  Android audio focus and ignores focus losses, so Kodi or TV UI sounds cannot
-  pause MPD, close the DAC stream, or disable MPD's output; their audio stays on
-  SPDIF until direct USB ends. Stopping or pausing MPD closes the direct USB
-  sink and restores the previous Android route even if its PulseAudio stream
-  remains connected, so Kodi can use the DAC and take focus while the PulseMPD
-  server and MPD connection stay up. The previous output is
-  restored when direct USB stops, the DAC disconnects, or the server stops, and a
-  route left behind by a killed process is restored on the next start. If the
-  USB DAC is powered off while USB is still the selected output, audio switches
-  to SPDIF. Route IPC
-  runs off the playback/protocol thread, and a stalled local output drops oldest
-  buffered PCM with wall-clock credit so it cannot backpressure the tunnel or
-  affect MPD's other outputs.
-- **Automatic switching** — the DAC is selected when it attaches and permission is
-  granted, and playback falls back to the existing `AudioTrack` path when the DAC is
-  absent, disconnected, or cannot handle the stream. Mono streams are expanded to both
-  stereo channels. Sub-44.1 kHz streams (such as 24 kHz and 32 kHz) use Android's
-  media stack instead of direct USB. On Hisense TVs that expose the vendor
-  audio-output service, the Android fallback prefers a connected USB DAC, then
-  SPDIF, then the internal speaker; other devices leave Android's native routing
-  alone, preserving HDMI/SPDIF mirroring and Bluetooth A2DP. Stopping playback
-  or exiting closes direct USB sinks immediately so the kernel `snd-usb-audio`
-  driver is restored for Android audio.
+- **Focus bypass and DAC release** — direct USB playback releases Android audio
+  focus and ignores focus losses, so Kodi or TV UI sounds cannot pause MPD, close
+  the DAC stream, or disable MPD's output; their audio remains on Android's
+  selected output. Stopping or pausing MPD closes the direct USB sink even if
+  its PulseAudio stream remains connected, so the kernel `snd-usb-audio` driver
+  is restored while the PulseMPD server and MPD connection stay up. No system
+  audio route is saved or restored. A stalled local output drops oldest buffered
+  PCM with wall-clock credit so it cannot backpressure the tunnel or affect MPD's
+  other outputs.
+- **Automatic switching** — the DAC is used when it attaches and permission is
+  granted, and playback falls back to the existing `AudioTrack` path when the DAC
+  is absent, disconnected, or cannot handle the stream. Mono streams are expanded
+  to both stereo channels. Sub-44.1 kHz streams (such as 24 kHz and 32 kHz) use
+  Android's media stack instead of direct USB, with Android's normal output
+  selection. Stopping playback or exiting closes direct USB sinks immediately so
+  the kernel `snd-usb-audio` driver is restored for Android audio.
 - **HTTP backend unchanged** — the HTTP stream mode does not use the direct USB path.
 - **External PulseAudio clients** — a connected client can play even while MPD is
   stopped; the server requests audio focus for the client stream instead of dropping
@@ -168,5 +163,5 @@ Direct USB DAC output with advanced Android TV audio routing.
 
 ## Install
 
-Download `pulsempd-1.1.3-release.apk` and sideload it. The app requires
+Download `pulsempd-1.1.4-release.apk` and sideload it. The app requires
 Android 8.0 (API 26) or later.

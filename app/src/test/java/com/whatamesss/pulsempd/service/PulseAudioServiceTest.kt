@@ -86,14 +86,6 @@ class PulseAudioServiceTest {
     }
 
     @Test
-    fun devicesWithoutVendorAudioServiceDoNotStartAudioRouteWorker() {
-        val service = Robolectric.buildService(PulseAudioService::class.java).create().get()
-
-        assertFalse(getPrivateField(service, "vendorAudioRoutingSupported") as Boolean)
-        assertNull(getPrivateField(service, "audioRouteScheduler"))
-    }
-
-    @Test
     fun stickyRestartResumesWhenServerWasRunning() {
         val first = Robolectric.buildService(PulseAudioService::class.java).create().get()
         first.startServer(0)
