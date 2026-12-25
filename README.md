@@ -51,7 +51,8 @@ protocol version 16) in Kotlin and accepts connections using the standard
   and converts integer formats losslessly to the DAC's 32-bit PCM; mono streams are
   duplicated to both stereo channels. If the DAC does not advertise the source rate,
   the stream is resampled to a supported rate (for example 24 kHz to 48 kHz or
-  32 kHz to 48 kHz) before conversion. Otherwise it falls back to Android
+  32 kHz to 48 kHz) before conversion; the status box shows a red **resampling**
+  label while that is happening. Otherwise it falls back to Android
   `AudioTrack` using Android's normal output selection. The **USB** label at the right of the
   header (with the title and subtitle sharing the row in landscape) appends the
   attached DAC model (for example `USB: SMSL USB AUDIO`). It is green while direct

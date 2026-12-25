@@ -1,6 +1,7 @@
 package com.whatamesss.pulsempd.ui
 
 import android.content.Context
+import android.view.View
 import androidx.core.content.ContextCompat
 import com.whatamesss.pulsempd.R
 import com.whatamesss.pulsempd.databinding.ActivityMainBinding
@@ -20,4 +21,6 @@ internal fun updateUsbIndicator(
             if (green) R.color.status_ok else R.color.usb_inactive,
         )
     )
+    binding.tvResampling.visibility =
+        if (service?.isUsbResampling() == true) View.VISIBLE else View.GONE
 }

@@ -2,6 +2,7 @@ package com.whatamesss.pulsempd.ui
 
 import android.content.Context
 import android.os.Looper
+import android.view.View
 import android.widget.TextView
 import androidx.test.core.app.ApplicationProvider
 import com.whatamesss.pulsempd.R
@@ -69,8 +70,22 @@ class UsbIndicatorUiTest {
         shadowOf(Looper.getMainLooper()).idle()
         assertEquals(grey, usb.currentTextColor)
 
+        val resampling = activity.findViewById<TextView>(R.id.tvResampling)
+        assertEquals(View.GONE, resampling.visibility)
+        every { service.isUsbResampling() } returns true
+        invokeOnStateChanged(
+            activity,
+            ServerState.ClientConnected("127.0.0.1", "127.0.0.1", 4713, "16:32k")
+        )
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(View.VISIBLE, resampling.visibility)
+        assertEquals("resampling", resampling.text.toString())
+        assertEquals(context.getColor(R.color.colorError), resampling.currentTextColor)
+
+        every { service.isUsbResampling() } returns false
         invokeOnStateChanged(activity, ServerState.Idle)
         shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(View.GONE, resampling.visibility)
         assertEquals(primary, title.currentTextColor)
     }
 

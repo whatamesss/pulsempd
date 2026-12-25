@@ -20,8 +20,9 @@ Direct USB DAC output with system-native Android audio routing.
   the DAC advertises it, and S16/S24/S24_32/S32 input is expanded losslessly to the
   DAC's 32-bit PCM; Float32 is converted with clamping. Unsupported low rates are
   resampled to a DAC-supported rate with a compact polyphase FIR (24 kHz to 48 kHz,
-  32 kHz to 48 kHz on the SMSL DAC) instead of being sent raw. Volume and mute are
-  not applied on the direct path. A 500 ms direct USB ring buffer and audio-priority
+  32 kHz to 48 kHz on the SMSL DAC) instead of being sent raw. The status box shows
+  a red **resampling** label while the resampler is active (centered in landscape,
+  on line 2 in portrait). Volume and mute are not applied on the direct path. A 500 ms direct USB ring buffer and audio-priority
   refill writer keep the stream from starving while Kodi decodes video or audio.
 - **Focus bypass and DAC release** — direct USB playback releases Android audio
   focus and ignores focus losses, so Kodi or TV UI sounds cannot pause MPD, close

@@ -63,6 +63,10 @@ class UsbAudioManager(context: Context) : DirectAudioOutput {
     val isDirectActive: Boolean
         get() = activeSinkCount.get() > 0
 
+    /** True while the active direct sink is resampling to a DAC-supported rate. */
+    val isResampling: Boolean
+        get() = activeSinks.any { it.isResampling }
+
     val dacModel: String?
         get() = ready?.device?.let(::deviceModel)
 
@@ -459,6 +463,7 @@ class UsbAudioManager(context: Context) : DirectAudioOutput {
         private val lock = Any()
         private var nativeHandle = handle
         private var closed = false
+        val isResampling: Boolean = sourceRate != outputRate
         private val resampler = if (sourceRate == outputRate) {
             null
         } else {

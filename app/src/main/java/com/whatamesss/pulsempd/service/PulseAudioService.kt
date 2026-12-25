@@ -601,6 +601,10 @@ class PulseAudioService : LifecycleService() {
         return usbAudioManager.isDirectActive || readyAndIdle
     }
 
+    /** True while direct USB playback is actively resampling to the DAC. */
+    fun isUsbResampling(): Boolean =
+        ::usbAudioManager.isInitialized && usbAudioManager.isResampling
+
     /** Label for the USB indicator, including the attached DAC model when known. */
     fun usbIndicatorLabel(): String {
         val model = if (::usbAudioManager.isInitialized) usbAudioManager.dacModel else null
