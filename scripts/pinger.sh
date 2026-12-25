@@ -9,20 +9,76 @@
 # A dead phone often leaves that socket ESTABLISHED until TCP retransmission
 # times out, so an active ICMP probe checks that the peer is still reachable.
 # A failed check disables the output immediately.
+#
+# Root invocations are re-executed as the mpd user so the monitor never leaves
+# root-owned state or log files behind. MPD restarts are retried automatically;
+# checks wait briefly after MPD starts so its outputs can reconnect.
 # ============================================================
 
-INTERVAL=5
-MPC_TIMEOUT=5
-PING_TIMEOUT=1
+INTERVAL="${INTERVAL:-5}"
+MPC_TIMEOUT="${MPC_TIMEOUT:-5}"
+PING_TIMEOUT="${PING_TIMEOUT:-1}"
 PULSE_PORT="${PULSE_PORT:-4713}"
-HOME_DOMAIN="home.arpa"
-
+HOME_DOMAIN="${HOME_DOMAIN:-home.arpa}"
 MPD_HOST="${MPD_HOST:-mpd}"
+MPD_USER="${MPD_USER:-mpd}"
+MPD_START_GRACE="${MPD_START_GRACE:-$((INTERVAL * 2))}"
+[[ "$MPD_START_GRACE" =~ ^[0-9]+$ ]] || MPD_START_GRACE=$((INTERVAL * 2))
 
-STATE_DIR="/var/lib/mpd/.mpd"
+STATE_DIR="${STATE_DIR:-/var/lib/mpd/.mpd}"
 LOCKFILE="$STATE_DIR/mpc-monitor.lock"
 PENDING="$STATE_DIR/mpc-monitor.pending"
-LOGFILE="/var/log/mpd/mpc-monitor.log"
+LOGFILE="${LOGFILE:-/var/log/mpd/mpc-monitor.log}"
+
+VERBOSE=0
+
+for arg in "$@"; do
+    case "$arg" in
+        -v|--verbose) VERBOSE=1 ;;
+        *)
+            echo "pinger: unknown option: $arg (use -v/--verbose)" >&2
+            exit 2
+            ;;
+    esac
+done
+
+# ============================================================
+# Privilege drop
+# ============================================================
+
+if [[ ${EUID:-$(id -u)} -eq 0 ]]; then
+    if ! id "$MPD_USER" >/dev/null 2>&1; then
+        echo "pinger: user '$MPD_USER' does not exist" >&2
+        exit 1
+    fi
+    if ! command -v setpriv >/dev/null 2>&1; then
+        echo "pinger: setpriv (util-linux) is required when run as root" >&2
+        exit 1
+    fi
+
+    MPD_GROUP=$(id -gn "$MPD_USER") || exit 1
+    MPD_HOME=$(getent passwd "$MPD_USER" | awk -F: '{ print $6 }')
+    [[ -n "$MPD_HOME" ]] || MPD_HOME="/var/lib/mpd"
+    SCRIPT_PATH=$(readlink -f -- "$0" 2>/dev/null || printf '%s' "$0")
+
+    # Repair files left root-owned by an earlier root invocation, then create
+    # them as mpd below.
+    mkdir -p "$STATE_DIR" "$(dirname "$LOGFILE")" || exit 1
+    chown "$MPD_USER:$MPD_GROUP" "$STATE_DIR" || exit 1
+    for path in "$LOCKFILE" "$PENDING" "$LOGFILE"; do
+        touch "$path" || exit 1
+        chown "$MPD_USER:$MPD_GROUP" "$path" || exit 1
+    done
+    shopt -s nullglob
+    for path in "$STATE_DIR"/mpc-monitor.pending.tmp.*; do
+        chown "$MPD_USER:$MPD_GROUP" "$path" || exit 1
+    done
+    shopt -u nullglob
+
+    exec env HOME="$MPD_HOME" USER="$MPD_USER" LOGNAME="$MPD_USER" \
+        setpriv --reuid="$MPD_USER" --regid="$MPD_GROUP" --init-groups -- \
+        "$SCRIPT_PATH" "$@"
+fi
 
 declare -A IP_CACHE=()
 ENABLED_HOSTS=()
@@ -32,12 +88,18 @@ TUNNELS=""
 # Initialization
 # ============================================================
 
-mkdir -p "$STATE_DIR" || exit 1
+if ! mkdir -p "$STATE_DIR" 2>/dev/null; then
+    echo "pinger: cannot create state directory $STATE_DIR" >&2
+    exit 1
+fi
 
-touch "$PENDING" || exit 1
+if ! touch "$PENDING" 2>/dev/null; then
+    echo "pinger: cannot write $PENDING (root-owned from an earlier run? run once as root or chown it to $MPD_USER)" >&2
+    exit 1
+fi
 
-# Log only significant events.
 if ! touch "$LOGFILE" 2>/dev/null; then
+    echo "pinger: cannot write $LOGFILE (root-owned from an earlier run? run once as root or chown it to $MPD_USER)" >&2
     exit 1
 fi
 
@@ -48,21 +110,37 @@ for cmd in ss getent awk mpc flock timeout ping; do
     fi
 done
 
-exec 9>"$LOCKFILE" || exit 1
-
-if ! flock -n 9; then
+if ! exec 9>"$LOCKFILE"; then
+    echo "pinger: cannot open lock file $LOCKFILE" >&2
     exit 1
 fi
 
-# Clean shutdown.
-trap 'exit 0' TERM INT
+if ! flock -n 9; then
+    echo "pinger: another instance is already running (lock $LOCKFILE)" >&2
+    exit 1
+fi
+
+SLEEP_PID=""
+cleanup() {
+    trap - TERM INT
+    if [[ -n "$SLEEP_PID" ]]; then
+        kill "$SLEEP_PID" 2>/dev/null || true
+    fi
+    exit 0
+}
+trap cleanup TERM INT
 
 # ============================================================
 # Logging
 # ============================================================
 
 log() {
-    echo "$(date '+%F %T') $*" >> "$LOGFILE"
+    local line
+    line="$(date '+%F %T') $*"
+    echo "$line" >> "$LOGFILE"
+    if [[ "$VERBOSE" -eq 1 ]]; then
+        echo "$line"
+    fi
 }
 
 # ============================================================
@@ -146,6 +224,19 @@ mpd_playing() {
     mpc_cmd status | grep -q '\[playing\]'
 }
 
+# MPD's human-readable uptime is "D days, H:MM:SS".
+mpd_uptime_seconds() {
+    local seconds
+    seconds=$(mpc_cmd stats | awk -F'[ :,]+' '
+        /^Uptime:/ {
+            printf "%d\n", $2 * 86400 + $4 * 3600 + $5 * 60 + $6
+            exit
+        }
+    ')
+    [[ "$seconds" =~ ^[0-9]+$ ]] || return 1
+    printf '%s\n' "$seconds"
+}
+
 # True when the captured ss output has a connection whose peer is ip:PULSE_PORT.
 # The state-filtered `ss -Htn` output has no State column, so match any field
 # rather than assuming a fixed column index.
@@ -197,7 +288,7 @@ read_enabled_hosts() {
         fi
 
         # Avoid duplicate hosts.
-        if [[ ! " ${hosts[*]} " == *" ${host} "* ]]; then
+        if [[ " ${hosts[*]} " != *" ${host} "* ]]; then
             hosts+=("$host")
         fi
 
@@ -207,7 +298,12 @@ read_enabled_hosts() {
 }
 
 host_enabled() {
-    [[ " ${ENABLED_HOSTS[*]} " == *" $1 "* ]]
+    local host
+
+    for host in "${ENABLED_HOSTS[@]}"; do
+        [[ "$host" == "$1" ]] && return 0
+    done
+    return 1
 }
 
 # ============================================================
@@ -287,14 +383,39 @@ check_tunnels() {
 # Main monitoring loop
 # ============================================================
 
+MPD_DOWN=0
+GRACE_LOGGED=0
+
+log "MPD output monitor started (MPD $MPD_HOST, interval ${INTERVAL}s)"
+
 while true; do
 
     if read_enabled_hosts; then
+        if [[ "$MPD_DOWN" -eq 1 ]]; then
+            log "MPD reachable again"
+            MPD_DOWN=0
+        fi
+
         process_pending
-        check_tunnels
+
+        uptime=$(mpd_uptime_seconds) || uptime=""
+        if [[ -n "$uptime" && "$uptime" -lt "$MPD_START_GRACE" ]]; then
+            if [[ "$GRACE_LOGGED" -eq 0 ]]; then
+                log "MPD started ${uptime}s ago; waiting ${MPD_START_GRACE}s for outputs to reconnect"
+                GRACE_LOGGED=1
+            fi
+        else
+            GRACE_LOGGED=0
+            check_tunnels
+        fi
+    elif [[ "$MPD_DOWN" -eq 0 ]]; then
+        log "MPD unavailable; retrying"
+        MPD_DOWN=1
     fi
 
     sleep "$INTERVAL" &
-    wait $!
+    SLEEP_PID=$!
+    wait "$SLEEP_PID"
+    SLEEP_PID=""
 
 done

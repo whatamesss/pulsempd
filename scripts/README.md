@@ -69,13 +69,22 @@ otherwise remain ESTABLISHED until kernel retransmission timeout. A failed
 check disables the output immediately. Pending disables are persisted across
 runs and retried until MPD accepts them.
 
-`MPD_HOST` (default `mpd`) and `PULSE_PORT` (default `4713`) can be overridden
-in the environment.
+The monitor reconnects automatically after MPD restarts and allows a short
+startup grace period (two check intervals) for outputs to reconnect before
+enforcing the tunnel check. If started as root it drops to the `mpd` user and
+repairs root-owned monitor files, so state, lock, and log files are not left
+unusable for the service user.
 
-The script expects to run as the `mpd` user and uses hardcoded paths:
+`MPD_HOST` (default `mpd`), `PULSE_PORT` (default `4713`), and `MPD_USER`
+(default `mpd`) can be overridden in the environment. `-v`/`--verbose` also
+prints log lines to standard output.
+
+The script defaults to paths under the `mpd` user's state and log directories:
 
 - State: `/var/lib/mpd/.mpd/mpc-monitor.*`
 - Log: `/var/log/mpd/mpc-monitor.log`
 
-It requires Bash 4+, `ss` (iproute2), `getent`, `awk`, `mpc`, `ping`, `flock`,
-and `timeout`. Only one instance runs at a time via a lock file.
+`STATE_DIR` and `LOGFILE` can override those paths. It requires Bash 4+,
+`ss` (iproute2), `getent`, `awk`, `mpc`, `ping`, `flock`, and `timeout`, plus
+`setpriv` when invoked as root. Only one instance runs at a time via a lock
+file.
