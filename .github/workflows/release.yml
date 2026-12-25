@@ -26,6 +26,26 @@ jobs:
       # onto Node 24 and reports as deprecated on every run.
       - uses: gradle/actions/setup-gradle@v6
 
+      # The hosted image only keeps the newest NDK/CMake versions. Install the
+      # exact versions pinned by app/build.gradle.kts explicitly so AGP does not
+      # have to download them through its older SDK manager while configuring.
+      - name: Install Android NDK and CMake
+        run: |
+          set -euo pipefail
+          sdk_root="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/lib/android/sdk}}"
+          sdkmanager="$(command -v sdkmanager || true)"
+          if [ -z "$sdkmanager" ]; then
+            sdkmanager="${sdk_root}/cmdline-tools/latest/bin/sdkmanager"
+          fi
+          run_sdk=()
+          if [ ! -w "$sdk_root" ]; then
+            run_sdk=(sudo env "PATH=$PATH" "JAVA_HOME=${JAVA_HOME:-}")
+          fi
+          yes | "${run_sdk[@]}" "$sdkmanager" --sdk_root="$sdk_root" --licenses >/dev/null || true
+          "${run_sdk[@]}" "$sdkmanager" --sdk_root="$sdk_root" "ndk;26.1.10909125" "cmake;3.22.1"
+          test -f "$sdk_root/ndk/26.1.10909125/source.properties"
+          test -x "$sdk_root/cmake/3.22.1/bin/cmake"
+
       - name: Check tag matches app version
         run: |
           set -euo pipefail
