@@ -98,6 +98,28 @@ class MainActivityTest {
     }
 
     @Test
+    fun clientNoneStatusIsNotGreenButConnectedClientIs() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val activity = Robolectric.buildActivity(MainActivity::class.java).setup().get()
+        val status = activity.view<TextView>(R.id.tvStatus)
+        val neutral = context.getColor(R.color.text_primary)
+        val green = context.getColor(R.color.status_ok)
+
+        invokeOnStateChanged(activity, ServerState.Running(port = 4713, ip = "127.0.0.1"))
+        idleMain()
+        assertEquals("Client: None", status.text.toString())
+        assertEquals(neutral, status.currentTextColor)
+        assertNotEquals(green, status.currentTextColor)
+
+        invokeOnStateChanged(
+            activity,
+            ServerState.ClientConnected("127.0.0.1", "127.0.0.1", 4713)
+        )
+        idleMain()
+        assertEquals(green, status.currentTextColor)
+    }
+
+    @Test
     fun cachedHostNamesAvoidRawIpFlashesAcrossStateChanges() {
         HostNames.cacheHost("127.0.0.1", "pixel")
         HostNames.cacheHost("10.0.0.5", "laptop")

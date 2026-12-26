@@ -80,12 +80,13 @@ internal fun ServerState.isServerActive(): Boolean =
         this is ServerState.ClientConnected ||
         this is ServerState.Streaming
 
-// Readable across the room: neutral when stopped, primary while
-// starting, green while running, amber when MPD stops, red on error.
+// Readable across the room: neutral when stopped or listening with no
+// client, primary while starting, green for a healthy connection/stream,
+// amber when MPD stops, red on error.
 internal fun statusColor(context: Context, state: ServerState): Int = when (state) {
-    is ServerState.Idle -> context.getColor(R.color.text_primary)
+    is ServerState.Idle,
+    is ServerState.Running -> context.getColor(R.color.text_primary)
     is ServerState.Starting -> context.getColor(R.color.colorPrimary)
-    is ServerState.Running,
     is ServerState.ClientConnected,
     is ServerState.Streaming -> context.getColor(R.color.status_ok)
     is ServerState.StreamStopped -> context.getColor(R.color.source_error)
