@@ -116,7 +116,7 @@ class PulseAudioService : LifecycleService() {
     private val mpdOutput by lazy {
         MpdOutputController(
             context = this,
-            onRemoteDisabled = { mpdOutputChangedListener?.invoke() },
+            onRemoteDisabled = ::onMpdOutputRemotelyDisabled,
         )
     }
     private lateinit var usbAudioManager: UsbAudioManager
@@ -716,6 +716,7 @@ class PulseAudioService : LifecycleService() {
     fun setMpdOutputEnabled(enabled: Boolean) {
         if (!enabled) {
             mpdOutput.disableKnownOutput()
+            disconnectClientForMpdOutputDisable()
             return
         }
         if (activeBackend != AudioBackend.PULSEAUDIO) return
@@ -724,6 +725,23 @@ class PulseAudioService : LifecycleService() {
         if (listening && MpdPreferences.load(this).isConfigured) {
             mpdOutput.enable()
         }
+    }
+
+    private fun onMpdOutputRemotelyDisabled() {
+        disconnectClientForMpdOutputDisable()
+        mpdOutputChangedListener?.invoke()
+    }
+
+    /**
+     * MPD may keep an existing stream socket open briefly after another client
+     * disables its output. Close our side so the status line immediately shows
+     * the server as listening again and the slot is free for the next client.
+     * The handler's cleanup stops playback, and its "Client disconnected"
+     * status moves the UI to [ServerState.Running].
+     */
+    private fun disconnectClientForMpdOutputDisable() {
+        val client = activeClient.get() ?: return
+        runCatching { client.close() }
     }
 
     /**

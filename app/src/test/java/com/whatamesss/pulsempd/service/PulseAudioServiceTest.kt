@@ -35,6 +35,7 @@ import java.net.Socket
 import java.util.concurrent.TimeUnit
 
 @RunWith(RobolectricTestRunner::class)
+@Suppress("LargeClass")
 class PulseAudioServiceTest {
 
     @Before
@@ -158,6 +159,46 @@ class PulseAudioServiceTest {
 
         assertTrue(AccessibilitySession.isArmed(context))
         assertTrue(enabledAccessibilityServices(context).contains(SELF))
+    }
+
+    @Test
+    fun disablingMpdOutputDisconnectsActiveClientAndReturnsToRunning() {
+        val service = Robolectric.buildService(PulseAudioService::class.java).create().get()
+        service.startServer(0)
+        try {
+            val port = awaitServerSocket(service).localPort
+            Socket("127.0.0.1", port).use {
+                awaitState<ServerState.ClientConnected>(service)
+                service.setMpdOutputEnabled(false)
+                awaitState<ServerState.Running>(service)
+                awaitNoActiveClient(service)
+            }
+        } finally {
+            service.stopServer()
+        }
+    }
+
+    @Test
+    fun remoteMpdOutputDisableDisconnectsClientAndNotifiesUi() {
+        val service = Robolectric.buildService(PulseAudioService::class.java).create().get()
+        var notified = false
+        service.mpdOutputChangedListener = { notified = true }
+        service.startServer(0)
+        try {
+            val port = awaitServerSocket(service).localPort
+            Socket("127.0.0.1", port).use {
+                awaitState<ServerState.ClientConnected>(service)
+                val method = PulseAudioService::class.java
+                    .getDeclaredMethod("onMpdOutputRemotelyDisabled")
+                method.isAccessible = true
+                method.invoke(service)
+                awaitState<ServerState.Running>(service)
+                awaitNoActiveClient(service)
+                assertTrue(notified)
+            }
+        } finally {
+            service.stopServer()
+        }
     }
 
     @Test
