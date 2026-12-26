@@ -7,6 +7,10 @@ the phone or TV — no root and no PulseAudio installed on Android — or play M
 stream directly with Android's media player. PulseAudio mode also includes a small JNI
 helper that can send PCM straight to a supported USB DAC.
 
+Device-specific findings and workarounds for Hisense TVs (vendor background killer,
+Turbo Mode, package states, and accessibility binding recovery) are in
+[docs/HISENSE.md](docs/HISENSE.md).
+
 ## Screenshot
 
 <img src="docs/screenshots/pulsempd.png" width="720" alt="The main screen on Android TV: PULSEAUDIO STATUS showing Client: mpd 16:44.1k and LOCAL ADDRESS, NOW PLAYING line, MPD Control Play/Stop, Prev/Next, backend selector with Local port beside PulseAudio and the HTTP host beside HTTP, MPD server:output, and the compact Dark, Start at boot, and audio buffer row">
