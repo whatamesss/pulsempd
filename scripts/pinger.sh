@@ -24,6 +24,8 @@ MPD_HOST="${MPD_HOST:-mpd}"
 MPD_USER="${MPD_USER:-mpd}"
 MPD_START_GRACE="${MPD_START_GRACE:-$((INTERVAL * 2))}"
 [[ "$MPD_START_GRACE" =~ ^[0-9]+$ ]] || MPD_START_GRACE=$((INTERVAL * 2))
+MPD_DOWN_LOG_INTERVAL="${MPD_DOWN_LOG_INTERVAL:-60}"
+[[ "$MPD_DOWN_LOG_INTERVAL" =~ ^[0-9]+$ ]] || MPD_DOWN_LOG_INTERVAL=60
 
 STATE_DIR="${STATE_DIR:-/var/lib/mpd/.mpd}"
 LOCKFILE="$STATE_DIR/mpc-monitor.lock"
@@ -211,7 +213,7 @@ mpc_cmd() {
     # Do not put `--` before the mpc command: this mpc version treats it as
     # part of a following command argument and `disable <output>` then fails.
     # Host names are validated to start with an alphanumeric character.
-    timeout "$MPC_TIMEOUT" mpc -h "$MPD_HOST" "$@" 2>&1
+    timeout -k 2 "$MPC_TIMEOUT" mpc -h "$MPD_HOST" "$@" 2>&1
 }
 
 # ============================================================
@@ -284,7 +286,9 @@ host_ip() {
 # ============================================================
 
 mpd_playing() {
-    mpc_cmd status | grep -q '\[playing\]'
+    local output
+    output=$(mpc_cmd status) || return 2
+    [[ "$output" == *"[playing]"* ]]
 }
 
 # MPD's human-readable uptime is "D days, H:MM:SS".
@@ -453,10 +457,20 @@ process_pending() {
 # ============================================================
 
 check_tunnels() {
-    local host ip reason
+    local host ip reason playing_status
 
-    if ! mpd_playing; then
-        return 0
+    mpd_playing
+    playing_status=$?
+    if [ "$playing_status" -eq 2 ]; then
+        if [ "$MPD_STATUS_DOWN" -eq 0 ]; then
+            log "ERROR: MPD status unavailable; checking tunnels while MPD is unhealthy"
+            MPD_STATUS_DOWN=1
+        fi
+    else
+        MPD_STATUS_DOWN=0
+        if [ "$playing_status" -ne 0 ]; then
+            return 0
+        fi
     fi
 
     if ! TUNNELS=$(read_tunnels); then
@@ -492,6 +506,8 @@ check_tunnels() {
 # ============================================================
 
 MPD_DOWN=0
+MPD_DOWN_SINCE=0
+MPD_STATUS_DOWN=0
 GRACE_LOGGED=0
 
 log "MPD output monitor started (MPD $MPD_HOST, interval ${INTERVAL}s)"
@@ -502,6 +518,7 @@ while true; do
         if [[ "$MPD_DOWN" -eq 1 ]]; then
             log "MPD reachable again"
             MPD_DOWN=0
+            MPD_DOWN_SINCE=0
         fi
 
         process_pending
@@ -516,9 +533,18 @@ while true; do
             GRACE_LOGGED=0
             check_tunnels
         fi
-    elif [[ "$MPD_DOWN" -eq 0 ]]; then
-        log "MPD unavailable; retrying"
-        MPD_DOWN=1
+    else
+        if [[ "$MPD_DOWN" -eq 0 ]]; then
+            log "MPD unavailable; retrying"
+            MPD_DOWN=1
+            MPD_DOWN_SINCE=$(date +%s)
+        else
+            now=$(date +%s)
+            if (( now - MPD_DOWN_SINCE >= MPD_DOWN_LOG_INTERVAL )); then
+                log "MPD still unavailable; waiting to retry"
+                MPD_DOWN_SINCE=$now
+            fi
+        fi
     fi
 
     sleep "$INTERVAL" &
