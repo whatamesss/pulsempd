@@ -163,41 +163,90 @@ class PulseAudioServiceTest {
 
     @Test
     fun disablingMpdOutputDisconnectsActiveClientAndReturnsToRunning() {
-        val service = Robolectric.buildService(PulseAudioService::class.java).create().get()
-        service.startServer(0)
-        try {
-            val port = awaitServerSocket(service).localPort
-            Socket("127.0.0.1", port).use {
-                awaitState<ServerState.ClientConnected>(service)
-                service.setMpdOutputEnabled(false)
-                awaitState<ServerState.Running>(service)
-                awaitNoActiveClient(service)
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        FakeMpdServer().use { mpd ->
+            MpdPreferences.save(
+                context,
+                MpdPreferences.Config("127.0.0.1", mpd.port, "Android")
+            )
+            MpdOutputPreferences.setEnabled(context, true)
+            val service = Robolectric.buildService(PulseAudioService::class.java).create().get()
+            try {
+                service.startServer(0)
+                val port = awaitServerSocket(service).localPort
+                Socket("127.0.0.1", port).use {
+                    awaitState<ServerState.ClientConnected>(service)
+                    service.setMpdOutputEnabled(false)
+                    mpd.awaitCommand("disableoutput 1")
+                    awaitState<ServerState.Running>(service)
+                    awaitNoActiveClient(service)
+                }
+            } finally {
+                service.stopServer()
             }
-        } finally {
-            service.stopServer()
         }
     }
 
     @Test
     fun remoteMpdOutputDisableDisconnectsClientAndNotifiesUi() {
-        val service = Robolectric.buildService(PulseAudioService::class.java).create().get()
-        var notified = false
-        service.mpdOutputChangedListener = { notified = true }
-        service.startServer(0)
-        try {
-            val port = awaitServerSocket(service).localPort
-            Socket("127.0.0.1", port).use {
-                awaitState<ServerState.ClientConnected>(service)
-                val method = PulseAudioService::class.java
-                    .getDeclaredMethod("onMpdOutputRemotelyDisabled")
-                method.isAccessible = true
-                method.invoke(service)
-                awaitState<ServerState.Running>(service)
-                awaitNoActiveClient(service)
-                assertTrue(notified)
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        FakeMpdServer().use { mpd ->
+            MpdPreferences.save(
+                context,
+                MpdPreferences.Config("127.0.0.1", mpd.port, "Android")
+            )
+            MpdOutputPreferences.setEnabled(context, true)
+            val service = Robolectric.buildService(PulseAudioService::class.java).create().get()
+            var notified = false
+            service.mpdOutputChangedListener = { notified = true }
+            try {
+                service.startServer(0)
+                val port = awaitServerSocket(service).localPort
+                Socket("127.0.0.1", port).use {
+                    awaitState<ServerState.ClientConnected>(service)
+                    mpd.setOutputEnabled(1, false)
+                    val method = PulseAudioService::class.java
+                        .getDeclaredMethod("onMpdOutputRemotelyDisabled")
+                    method.isAccessible = true
+                    method.invoke(service)
+                    awaitState<ServerState.Running>(service)
+                    awaitNoActiveClient(service)
+                    assertTrue(notified)
+                }
+            } finally {
+                service.stopServer()
             }
-        } finally {
-            service.stopServer()
+        }
+    }
+
+    @Test
+    fun externalMpdEnableRestoresPreferenceAndNotifiesUi() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        FakeMpdServer().use { mpd ->
+            MpdPreferences.save(
+                context,
+                MpdPreferences.Config("127.0.0.1", mpd.port, "Android")
+            )
+            MpdOutputPreferences.setEnabled(context, false)
+            val service = Robolectric.buildService(PulseAudioService::class.java).create().get()
+            var notified = false
+            service.mpdOutputChangedListener = { notified = true }
+            try {
+                service.startServer(0)
+                val port = awaitServerSocket(service).localPort
+                mpd.awaitCommand("disableoutput 1")
+                mpd.setOutputEnabled(1, true)
+
+                Socket("127.0.0.1", port).use {
+                    awaitState<ServerState.ClientConnected>(service)
+                    awaitCondition("MPD output preference was not restored") {
+                        notified && MpdOutputPreferences.isEnabled(context)
+                    }
+                }
+            } finally {
+                MpdOutputPreferences.setEnabled(context, true)
+                service.stopServer()
+            }
         }
     }
 

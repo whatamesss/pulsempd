@@ -25,10 +25,12 @@ import com.whatamesss.pulsempd.audio.MediaHttpStreamPlayer
 import com.whatamesss.pulsempd.mpd.HttpSource
 import com.whatamesss.pulsempd.mpd.HttpSourcePreferences
 import com.whatamesss.pulsempd.mpd.HttpSourceProbe
+import com.whatamesss.pulsempd.mpd.MpdClient
 import com.whatamesss.pulsempd.mpd.MpdOutputController
 import com.whatamesss.pulsempd.mpd.MpdOutputPreferences
 import com.whatamesss.pulsempd.mpd.MpdPlayback
 import com.whatamesss.pulsempd.mpd.MpdPreferences
+import com.whatamesss.pulsempd.mpd.NetworkNames
 import com.whatamesss.pulsempd.proto.PAConst
 import com.whatamesss.pulsempd.proto.PulseClientHandler
 import com.whatamesss.pulsempd.ui.BufferPreferences
@@ -48,6 +50,7 @@ private const val DEFAULT_PORT    = PAConst.DEFAULT_PORT
 private const val MIN_OUTPUT_RATE     = 8_000
 private const val MAX_OUTPUT_RATE     = 192_000
 private const val FALLBACK_OUTPUT_RATE = 48_000
+private const val DISCONNECT_AFTER_DISABLE_MS = 750L
 
 sealed class ServerState {
     object Idle      : ServerState()
@@ -716,7 +719,7 @@ class PulseAudioService : LifecycleService() {
     fun setMpdOutputEnabled(enabled: Boolean) {
         if (!enabled) {
             mpdOutput.disableKnownOutput()
-            disconnectClientForMpdOutputDisable()
+            closeDisabledClientLater()
             return
         }
         if (activeBackend != AudioBackend.PULSEAUDIO) return
@@ -728,20 +731,54 @@ class PulseAudioService : LifecycleService() {
     }
 
     private fun onMpdOutputRemotelyDisabled() {
-        disconnectClientForMpdOutputDisable()
+        closeDisabledClientLater()
         mpdOutputChangedListener?.invoke()
     }
 
     /**
-     * MPD may keep an existing stream socket open briefly after another client
-     * disables its output. Close our side so the status line immediately shows
-     * the server as listening again and the slot is free for the next client.
-     * The handler's cleanup stops playback, and its "Client disconnected"
-     * status moves the UI to [ServerState.Running].
+     * MPD usually closes the stream itself when its output is disabled, but if
+     * the socket lingers the status line would keep showing the MPD client.
+     * Re-check after a short delay and only close the exact connection that was
+     * active at disable time, never a fresh client that re-enabled the output.
      */
-    private fun disconnectClientForMpdOutputDisable() {
+    private fun closeDisabledClientLater() {
         val client = activeClient.get() ?: return
-        runCatching { client.close() }
+        lifecycleScope.launch(Dispatchers.IO) {
+            delay(DISCONNECT_AFTER_DISABLE_MS)
+            val config = MpdPreferences.load(this@PulseAudioService)
+            if (!config.isConfigured) return@launch
+            val enabled = MpdClient.isOutputEnabled(config).getOrNull() ?: return@launch
+            if (!enabled && activeClient.get() === client) {
+                runCatching { client.close() }
+            }
+        }
+    }
+
+    /**
+     * A client connection from the configured MPD host means that output was
+     * enabled again outside this app (for example from Cantata). Mirror that
+     * state into the MPD output checkbox and restart the disable monitor.
+     */
+    private fun syncMpdOutputStateFromClient(clientIp: String) {
+        if (activeBackend != AudioBackend.PULSEAUDIO) return
+        val config = MpdPreferences.load(this)
+        if (!config.isConfigured) return
+        lifecycleScope.launch(Dispatchers.IO) {
+            val normalizedIp = runCatching {
+                java.net.InetAddress.getByName(clientIp).hostAddress
+            }.getOrDefault(clientIp)
+            val hosts = NetworkNames.resolvedAddresses(config.host)
+            if (clientIp !in hosts && normalizedIp !in hosts) return@launch
+            val enabled = MpdClient.isOutputEnabled(config).getOrNull() ?: return@launch
+            if (!enabled) return@launch
+            if (activeBackend != AudioBackend.PULSEAUDIO) return@launch
+            val changed = !MpdOutputPreferences.isEnabled(this@PulseAudioService)
+            if (changed) {
+                MpdOutputPreferences.setEnabled(this@PulseAudioService, true)
+            }
+            mpdOutput.enable()
+            if (changed) mpdOutputChangedListener?.invoke()
+        }
     }
 
     /**
@@ -910,6 +947,7 @@ class PulseAudioService : LifecycleService() {
                 val ip = msg.substringAfter(": ")
                 state = ServerState.ClientConnected(ip, getLocalIpAddress(), activePort)
                 updateNotification("Connected: $ip")
+                syncMpdOutputStateFromClient(ip)
             }
             msg.startsWith("Client disconnected") -> {
                 val socket = serverSocket

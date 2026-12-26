@@ -323,8 +323,14 @@ class MpdOutputController(
                 }
                 val enabled = MpdClient.isOutputEnabled(config).getOrNull() ?: continue
                 if (!enabled) {
-                    handleRemoteDisabled()
-                    return@launch
+                    // Re-check before acting: an external endpoint may have
+                    // re-enabled the output while the first query was in flight.
+                    val stillDisabled =
+                        MpdClient.isOutputEnabled(config).getOrNull() == false
+                    if (stillDisabled) {
+                        handleRemoteDisabled()
+                        return@launch
+                    }
                 }
             }
         }
