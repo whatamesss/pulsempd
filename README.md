@@ -13,7 +13,7 @@ Turbo Mode, package states, and accessibility binding recovery) are in
 
 ## Screenshot
 
-<img src="docs/screenshots/pulsempd.png" width="720" alt="The main screen on Android TV: PULSEAUDIO STATUS showing Client: mpd 16:44.1k and LOCAL ADDRESS, NOW PLAYING line, MPD Control Play/Stop, Prev/Next, backend selector with Local port beside PulseAudio and the HTTP host beside HTTP, MPD server:output, and the compact Dark, Start at boot, and audio buffer row">
+<img src="docs/screenshots/pulsempd.png" width="720" alt="The main screen on Android TV: PULSEAUDIO STATUS showing Client: mpd 16:44.1k and LOCAL ADDRESS, NOW PLAYING line, MPD Control Play/Stop, Prev/Next, MPD output and Remote svc controls with Start at boot, backend selector with Local port beside PulseAudio and the HTTP host beside HTTP, MPD server:output, and the audio buffer row">
 
 Compared with upstream:
 
@@ -94,16 +94,15 @@ protocol version 16) in Kotlin and accepts connections using the standard
 
 The **Buffer (ms)** field sets the PulseAudio queue size (default 2000 ms). Raise
 it if playback hiccups; lower it to reduce latency. The queue drops the oldest audio if
-it fills. It sits on the right of the compact row after the **Dark** switch and
-**Start at boot** box. Above the **PulseAudio** / **HTTP** selection, a compact row has
-an **MPD output** switch, a **Remote** checkbox, and its **Active** / **Inactive**
-status (primary colour when active, dim when inactive). The **BT** indicator sits in
-the header before **USB**; it is dim when Bluetooth is off/unavailable, bright when
-ready, and green when connected to a Bluetooth speaker or headset. Turning **Remote**
-off disarms the accessibility key filter and removes its service entry where permitted;
-turning it on restores it.
-Clicking the remote status opens Android Accessibility settings; clicking the
-Bluetooth status opens Bluetooth settings when the device provides one.
+it fills. Above the **PulseAudio** / **HTTP** selection, a compact row has an
+**MPD output** switch followed by a **Remote svc** checkbox (text first, checkbox
+after) and the **Start at boot** checkbox. The **BT** indicator sits in the header
+before **USB**; it is dim when Bluetooth is off/unavailable, bright when ready, and
+green when connected to a Bluetooth speaker or headset. Turning **Remote svc** off
+disarms the accessibility key filter and removes its service entry where permitted;
+turning it on restores it. Clicking the Bluetooth status opens Bluetooth settings
+when the device provides one. Checkboxes and the MPD output switch show a focus
+outline/fill when selected with the D-pad.
 The **Local port** field sits on the **PulseAudio** radio line, and the HTTP host sits
 beside the **HTTP** radio. Settings, including the backend radios, HTTP host, Local
 port, MPD server:output, buffer, and toggles, are editable with touch or the remote D-pad while the selected
@@ -146,15 +145,14 @@ MPD (for example `playing 16:44.1k` or `playing 32:32k`), and the active stream 
 under **REMOTE ADDRESS** while playing. When stopped in HTTP mode, the status reads
 `playback stopped` and the button reads **Play HTTP stream**.
 
-The **Dark** switch uses a black background with grey text and controls, and remembers
-its choice. The **Start at boot** checkbox starts the server automatically after a full
-reboot; some TV firmware blocks auto-start for sideloaded apps, in which case enable
-PulseMPD in the TV's auto-start/startup manager as well. **MPD output** is switched on
-by default on a clean app start or reboot and keeps the normal automatic MPD output
-enable behavior; switched off, it leaves the MPD server/output settings and transport
-controls alone but makes every startup send `disableoutput` to the saved MPD host
-(including the last known host after the MPD field is cleared or set to `null`) so
-another PulseAudio client can connect.
+PulseMPD always uses its dark theme. The **Start at boot** checkbox starts the server
+automatically after a full reboot; some TV firmware blocks auto-start for sideloaded
+apps, in which case enable PulseMPD in the TV's auto-start/startup manager as well.
+**MPD output** is switched on by default on a clean app start or reboot and keeps the
+normal automatic MPD output enable behavior; switched off, it leaves the MPD
+server/output settings and transport controls alone but makes every startup send
+`disableoutput` to the saved MPD host (including the last known host after the MPD field
+is cleared or set to `null`) so another PulseAudio client can connect.
 
 ## Background behavior
 
@@ -174,9 +172,9 @@ default to PulseAudio.
 Pressing **Back** with the server running leaves the server in the background. With the
 server stopped, **Back** exits the app and removes its task.
 
-If MPD is configured in PulseAudio mode and **MPD output** is checked, its output is
+If MPD is configured in PulseAudio mode and **MPD output** is switched on, its output is
 enabled immediately once the server is listening, retrying for up to five minutes after
-boot. With **MPD output** unchecked, or with the MPD field cleared/`null`, startup sends
+boot. With **MPD output** switched off, or with the MPD field cleared/`null`, startup sends
 `disableoutput` to the saved MPD host so any output MPD still has enabled is
 disconnected and another PulseAudio client can claim the single client slot. The output
 is disabled whenever the server stops (including error, service destruction, shutdown,
@@ -345,11 +343,10 @@ command after uninstalling and reinstalling. Some devices clear the grant on reb
 if background control stops after a reboot, re-run the grant before launching PulseMPD,
 or enable the service manually as below.
 
-The main screen's **Remote service** switch turns this filter on or off. Its status
-reads **Active** when the key filter is armed and the system has actually bound the
-service, or dim **Inactive** otherwise; clicking the status opens Android Accessibility
-settings. This also covers the Hisense stuck-binding case where the system lists the
-service but has not bound it.
+The main screen's **Remote svc** checkbox turns this filter on or off. It disarms and
+removes the optional accessibility key filter where permitted, and remains usable while
+a backend is active; when the secure-settings grant is missing, checking it opens
+Android Accessibility settings to enable the service manually.
 
 Without the grant, launching the app cannot enable the service by itself, but you can
 enable **PulseMPD remote control** manually in **Settings → Accessibility** (on Google

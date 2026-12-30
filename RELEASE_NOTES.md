@@ -1,8 +1,34 @@
-# PulseMPD for Android 1.1.4
+# PulseMPD for Android 1.1.5
 
-Direct USB DAC output with system-native Android audio routing.
+Always-dark UI with a clearer compact control row and option highlights.
 
 ## New
+
+- **Always dark** — the Dark mode toggle and preference are removed; PulseMPD
+  stays in its dark theme.
+- **Compact control row** — above **PulseAudio** / **HTTP**, an **MPD output**
+  switch is followed by a **Remote svc** checkbox (text first, checkbox after)
+  and the **Start at boot** checkbox. **Remote svc** stays usable while a backend
+  is active; turning it off disarms and removes the optional accessibility key
+  filter where permitted.
+- **Header BT indicator** — a permission-free **BT** indicator sits before
+  **USB** in the header; it is dim when Bluetooth is off/unavailable, bright when
+  ready, green when connected to a Bluetooth speaker/headset, and opens Bluetooth
+  settings when available.
+- **Obvious focus highlights** — checkboxes and the MPD output switch get a
+  focus outline/fill so D-pad selection is visible across displays.
+- **MPD output switch** — first in the compact row above the backend choice.
+  On keeps the normal automatic MPD output enable; off, startup sends
+  `disableoutput` to the saved MPD host (including the last known host after
+  clearing the field or entering `null`) so another PulseAudio client can
+  connect. The choice persists while the server session is alive; a clean app
+  start or reboot restores the on default. If the output is disabled remotely
+  while the server is running the switch turns off and saves that choice for the
+  current session. In HTTP mode it is off, disabled, and greyed out; selecting
+  HTTP or starting the HTTP backend sends `disableoutput` to the configured MPD
+  output.
+
+## From 1.1.4
 
 - **Simplified, system-native routing** — PulseMPD leaves Android's selected
   audio output and preferred output device untouched on every device. It no
@@ -49,26 +75,8 @@ Direct USB DAC output with system-native Android audio routing.
 - **External PulseAudio clients** — a connected client can play even while MPD is
   stopped; the server requests audio focus for the client stream instead of dropping
   its audio until MPD plays.
-- **MPD output switch** — first in the compact row above the backend choice, beside
-  the **Remote** checkbox.
-  On keeps the normal automatic MPD output enable; off, startup sends `disableoutput`
-  to the saved MPD host (including the last known host after clearing the field or
-  entering `null`) so another PulseAudio client can connect. The choice persists while
-  the server session is alive; a clean app start or reboot restores the on default.
-  If the output is disabled remotely while the server is running the switch turns off
-  and saves that choice for the current session. In HTTP mode it is off, disabled,
-  and greyed out; selecting HTTP or starting the HTTP backend sends `disableoutput`
-  to the configured MPD output.
-- **Remote and Bluetooth status row** — a compact row above the
-  **PulseAudio** / **HTTP** choice has an **MPD output** switch followed by a
-  **Remote** checkbox with **Active** / **Inactive** status (primary colour when
-  active, dim otherwise). A permission-free **BT** indicator sits in the header
-  before **USB**; it is dim when Bluetooth is off/unavailable, bright when ready, and
-  green when connected to a Bluetooth speaker or headset.
-  Turning the switch off disarms and removes the optional accessibility key filter
-  where permitted; the switch stays usable while a backend is active. Clicking the
-  remote status opens Android Accessibility settings; clicking the Bluetooth status
-  opens Bluetooth settings when available.
+- **MPD output switch** — the old **MPD output** checkbox is now a switch in the
+  compact row above the backend choice, first before **Remote svc**.
 - **HTTP stream status** — shows the stream format and sample rate gleaned from MPD,
   including MPD's `f`-marked floating-point format (for example `32:32k`). If the HTTP
   stream player stops while MPD continues playing, the source is kept and the status
@@ -201,5 +209,5 @@ Direct USB DAC output with system-native Android audio routing.
 
 ## Install
 
-Download `pulsempd-1.1.4-release.apk` and sideload it. The app requires
+Download `pulsempd-1.1.5-release.apk` and sideload it. The app requires
 Android 8.0 (API 26) or later.

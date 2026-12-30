@@ -307,6 +307,7 @@
                     android:minHeight="44dp"
                     android:paddingStart="0dp"
                     android:paddingEnd="0dp"
+                    android:background="@drawable/control_focus_background"
                     android:text="MPD output"
                     android:textSize="13sp"
                     android:textColor="@color/text_primary"
@@ -321,31 +322,33 @@
                     android:minWidth="0dp"
                     android:minHeight="44dp"
                     android:paddingStart="0dp"
-                    android:paddingEnd="4dp"
-                    android:layout_marginStart="4dp"
-                    android:text="Remote"
+                    android:paddingEnd="0dp"
+                    android:layoutDirection="rtl"
+                    android:textDirection="ltr"
+                    android:background="@drawable/control_focus_background"
+                    android:text="Remote svc"
                     android:textSize="13sp"
                     android:textColor="@color/text_primary"
                     android:nextFocusLeft="@id/swMpdOutput"
-                    android:nextFocusRight="@id/tvRemoteStatus"
+                    android:nextFocusRight="@id/cbStartAtBoot"
                     android:nextFocusDown="@id/rbPulseAudio" />
 
-                <TextView
-                    android:id="@+id/tvRemoteStatus"
+                <com.google.android.material.checkbox.MaterialCheckBox
+                    android:id="@+id/cbStartAtBoot"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
+                    android:minWidth="0dp"
                     android:minHeight="44dp"
-                    android:gravity="center_vertical"
-                    android:paddingStart="4dp"
-                    android:paddingEnd="4dp"
-                    android:clickable="true"
-                    android:focusable="true"
-                    android:background="?attr/selectableItemBackground"
-                    android:maxLines="1"
-                    android:text="Inactive"
+                    android:paddingStart="0dp"
+                    android:paddingEnd="0dp"
+                    android:layoutDirection="rtl"
+                    android:textDirection="ltr"
+                    android:background="@drawable/control_focus_background"
+                    android:text="Start at boot"
                     android:textSize="13sp"
-                    android:textColor="@color/text_secondary"
+                    android:textColor="@color/text_primary"
                     android:nextFocusLeft="@id/cbRemoteControl"
+                    android:nextFocusRight="@id/etBuffer"
                     android:nextFocusDown="@id/rbPulseAudio" />
 
             </LinearLayout>
@@ -410,7 +413,7 @@
                             android:hint="4713"
                             android:gravity="end"
                             android:importantForAutofill="no"
-                            android:nextFocusUp="@id/tvRemoteStatus"
+                            android:nextFocusUp="@id/cbStartAtBoot"
                             android:nextFocusLeft="@id/rbPulseAudio"
                             android:nextFocusDown="@id/etMpd" />
 
@@ -498,7 +501,7 @@
 
             </LinearLayout>
 
-            <!-- Compact single row: Dark, Start at boot, then audio buffer on the right. -->
+            <!-- Compact buffer row on the right. -->
             <LinearLayout
                 android:id="@+id/layoutBuffer"
                 android:layout_width="match_parent"
@@ -506,32 +509,6 @@
                 android:orientation="horizontal"
                 android:gravity="center_vertical"
                 android:layout_marginTop="12dp">
-
-                <com.google.android.material.materialswitch.MaterialSwitch
-                    android:id="@+id/swDarkMode"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:minWidth="0dp"
-                    android:text="Dark"
-                    android:textSize="13sp"
-                    android:textColor="@color/text_primary"
-                    android:nextFocusUp="@id/etMpd"
-                    android:nextFocusDown="@id/btnToggle"
-                    android:nextFocusRight="@id/cbStartAtBoot" />
-
-                <com.google.android.material.checkbox.MaterialCheckBox
-                    android:id="@+id/cbStartAtBoot"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:minWidth="0dp"
-                    android:minHeight="44dp"
-                    android:text="Start at boot"
-                    android:textSize="13sp"
-                    android:textColor="@color/text_primary"
-                    android:nextFocusUp="@id/etMpd"
-                    android:nextFocusDown="@id/btnToggle"
-                    android:nextFocusLeft="@id/swDarkMode"
-                    android:nextFocusRight="@id/etBuffer" />
 
                 <TextView
                     android:id="@+id/tvBufferLabel"

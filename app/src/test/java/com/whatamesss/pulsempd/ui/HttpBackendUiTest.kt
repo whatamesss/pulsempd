@@ -49,7 +49,6 @@ class HttpBackendUiTest {
             .edit()
             .clear()
             .commit()
-        AppearancePreferences.setDark(context, false)
         MpdPreferences.save(context, MpdPreferences.Config("", MpdPreferences.DEFAULT_PORT, ""))
         MpdPreferences.markDefaultsApplied(context)
         BackendPreferences.save(context, AudioBackend.PULSEAUDIO)
@@ -176,10 +175,10 @@ class HttpBackendUiTest {
 
         assertEquals("set host:port", host.hint.toString())
         assertEquals(
-            ContextCompat.getColor(context, R.color.source_error),
+            ContextCompat.getColor(activity, R.color.source_error),
             host.currentHintTextColor
         )
-        assertNotEquals(ContextCompat.getColor(context, R.color.text_secondary), host.currentHintTextColor)
+        assertNotEquals(ContextCompat.getColor(activity, R.color.text_secondary), host.currentHintTextColor)
         assertTrue(host.isEnabled && host.isFocusable)
         assertEquals("Play HTTP stream", activity.view<Button>(R.id.btnToggle).text.toString())
 
@@ -188,7 +187,7 @@ class HttpBackendUiTest {
 
         assertEquals("host:port", host.hint.toString())
         assertEquals(
-            ContextCompat.getColor(context, R.color.text_secondary),
+            ContextCompat.getColor(activity, R.color.text_secondary),
             host.currentHintTextColor
         )
     }
@@ -242,7 +241,7 @@ class HttpBackendUiTest {
 
         assertEquals("stream stopped", status.text.toString())
         assertEquals(
-            ContextCompat.getColor(context, R.color.source_error),
+            ContextCompat.getColor(activity, R.color.source_error),
             status.currentTextColor,
         )
         assertEquals("HTTP STREAM STATUS", activity.view<TextView>(R.id.tvStatusLabel).text.toString())
@@ -251,7 +250,7 @@ class HttpBackendUiTest {
         assertEquals("mpd:8000", host.text.toString())
         assertEquals("host:port", host.hint.toString())
         assertEquals(
-            ContextCompat.getColor(context, R.color.text_secondary),
+            ContextCompat.getColor(activity, R.color.text_secondary),
             host.currentHintTextColor,
         )
         assertTrue(host.isEnabled && host.isFocusable && host.isFocusableInTouchMode)
@@ -284,7 +283,7 @@ class HttpBackendUiTest {
         assertTrue(host.text.isNullOrEmpty())
         assertEquals("set host:port", host.hint.toString())
         assertEquals(
-            ContextCompat.getColor(context, R.color.source_error),
+            ContextCompat.getColor(activity, R.color.source_error),
             host.currentHintTextColor
         )
         assertEquals(
@@ -303,8 +302,8 @@ class HttpBackendUiTest {
         val port = activity.view<EditText>(R.id.etPort)
         val mpd = activity.view<EditText>(R.id.etMpd)
         val buffer = activity.view<EditText>(R.id.etBuffer)
-        val dark = activity.view<View>(R.id.swDarkMode)
         val boot = activity.view<View>(R.id.cbStartAtBoot)
+        val remote = activity.view<View>(R.id.cbRemoteControl)
         val toggle = activity.view<Button>(R.id.btnToggle)
 
         host.requestFocus()
@@ -319,7 +318,7 @@ class HttpBackendUiTest {
         assertEquals("Stop HTTP stream", toggle.text.toString())
         assertTrue(toggle.isFocused)
 
-        listOf(pulse, http, host, port, mpd, buffer, dark, boot).forEach { view ->
+        listOf(pulse, http, host, port, mpd, buffer, boot).forEach { view ->
             assertFalse("${view.id} should be disabled", view.isEnabled)
             assertFalse("${view.id} should not be focusable", view.isFocusable)
         }
@@ -338,7 +337,7 @@ class HttpBackendUiTest {
         assertTrue(mpd.isFocusableInTouchMode)
         assertTrue(buffer.isEnabled && buffer.isFocusable)
         assertTrue(buffer.isFocusableInTouchMode)
-        assertTrue(dark.isEnabled && dark.isFocusable)
+        assertTrue(remote.isEnabled && remote.isFocusable)
         assertTrue(boot.isEnabled && boot.isFocusable)
         assertEquals("playback stopped", activity.view<TextView>(R.id.tvStatus).text.toString())
         assertEquals("Play HTTP stream", toggle.text.toString())
@@ -483,22 +482,17 @@ class HttpBackendUiTest {
     @Test
     fun portraitTogglesAndBufferRowsKeepControlsOrdered() {
         val activity = launch()
-        val toggles = activity.view<LinearLayout>(R.id.layoutToggles)
+        val remoteRow = activity.view<LinearLayout>(R.id.layoutRemote)
         val bufferRow = activity.view<LinearLayout>(R.id.layoutBufferRow)
 
-        assertEquals(LinearLayout.HORIZONTAL, toggles.orientation)
-        assertTrue(toggles.getChildAt(0) === activity.view<View>(R.id.swDarkMode))
-        assertTrue(toggles.getChildAt(1) === activity.view<View>(R.id.cbStartAtBoot))
-        assertEquals(2, toggles.childCount)
-        val remoteRow = activity.view<LinearLayout>(R.id.layoutRemote)
         assertTrue(remoteRow.getChildAt(0) === activity.view<View>(R.id.swMpdOutput))
         assertTrue(remoteRow.getChildAt(1) === activity.view<View>(R.id.cbRemoteControl))
-        assertTrue(remoteRow.getChildAt(2) === activity.view<View>(R.id.tvRemoteStatus))
+        assertTrue(remoteRow.getChildAt(2) === activity.view<View>(R.id.cbStartAtBoot))
         assertEquals(3, remoteRow.childCount)
         assertEquals(LinearLayout.HORIZONTAL, bufferRow.orientation)
         assertEquals("Buffer (ms)", (bufferRow.getChildAt(0) as TextView).text.toString())
         assertTrue(bufferRow.getChildAt(1) === activity.view<View>(R.id.etBuffer))
-        assertEquals("Dark", activity.view<TextView>(R.id.swDarkMode).text.toString())
+        assertEquals("Remote svc", activity.view<TextView>(R.id.cbRemoteControl).text.toString())
         assertEquals("Start at boot", activity.view<TextView>(R.id.cbStartAtBoot).text.toString())
         assertEquals("MPD output", activity.view<TextView>(R.id.swMpdOutput).text.toString())
     }
@@ -509,11 +503,14 @@ class HttpBackendUiTest {
         val activity = launch()
         val row = activity.view<LinearLayout>(R.id.layoutBuffer)
 
-        assertTrue(row.getChildAt(0) === activity.view<View>(R.id.swDarkMode))
-        assertTrue(row.getChildAt(1) === activity.view<View>(R.id.cbStartAtBoot))
-        assertEquals("Buffer (ms)", (row.getChildAt(2) as TextView).text.toString())
-        assertTrue(row.getChildAt(3) === activity.view<View>(R.id.etBuffer))
-        assertEquals(4, row.childCount)
+        assertEquals("Buffer (ms)", (row.getChildAt(0) as TextView).text.toString())
+        assertTrue(row.getChildAt(1) === activity.view<View>(R.id.etBuffer))
+        assertEquals(2, row.childCount)
+        val remoteRow = activity.view<LinearLayout>(R.id.layoutRemote)
+        assertTrue(remoteRow.getChildAt(0) === activity.view<View>(R.id.swMpdOutput))
+        assertTrue(remoteRow.getChildAt(1) === activity.view<View>(R.id.cbRemoteControl))
+        assertTrue(remoteRow.getChildAt(2) === activity.view<View>(R.id.cbStartAtBoot))
+        assertEquals(3, remoteRow.childCount)
         assertEquals(
             activity.view<TextView>(R.id.tvPortLabel).textSize,
             activity.view<TextView>(R.id.tvBufferLabel).textSize,

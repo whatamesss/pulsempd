@@ -40,7 +40,6 @@ class MainActivityKeyboardTest {
     @Before
     fun useLightMode() {
         val context = ApplicationProvider.getApplicationContext<Context>()
-        AppearancePreferences.setDark(context, false)
         BackendPreferences.save(context, AudioBackend.PULSEAUDIO)
         MpdPreferences.save(context, MpdPreferences.Config("", MpdPreferences.DEFAULT_PORT, ""))
         MpdPreferences.markDefaultsApplied(context)

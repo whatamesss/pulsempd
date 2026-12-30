@@ -97,7 +97,6 @@ class LandscapeLayoutTest {
 
     private fun launchActivity(): MainActivity {
         val context = ApplicationProvider.getApplicationContext<Context>()
-        AppearancePreferences.setDark(context, false)
         MpdPreferences.save(context, MpdPreferences.Config("mpd", 6600, "out"))
         MpdPreferences.markDefaultsApplied(context)
 

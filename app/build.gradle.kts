@@ -18,8 +18,8 @@ val keystoreProperties = Properties().apply {
 }
 
 // Bump both values together, then tag the release (see README → Releases).
-val appVersionCode = 18
-val appVersionName = "1.1.4"
+val appVersionCode = 19
+val appVersionName = "1.1.5"
 
 // Robolectric normally downloads its Android runtime jars from Maven Central
 // while the test JVM is running. Resolve them through Gradle instead and hand

@@ -73,7 +73,6 @@ class MainActivity : AppCompatActivity() {
     private var backend: AudioBackend = AudioBackend.PULSEAUDIO
     private var updatingMpdOutput = false
     private var updatingRemoteControl = false
-    private var pendingFocusId: Int? = null
     private var httpSourceFailed = false
     private var updatingHttpField = false
     private var updatingBackendRadios = false
@@ -216,13 +215,8 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun applyInitialNightMode() {
-        val nightMode = if (AppearancePreferences.isDark(this)) {
-            AppCompatDelegate.MODE_NIGHT_YES
-        } else AppCompatDelegate.MODE_NIGHT_NO
-        // Only push a change. Re-applying the same mode on every create can
-        // make AppCompat recreate the activity again after a night-mode change.
-        if (AppCompatDelegate.getDefaultNightMode() != nightMode) {
-            AppCompatDelegate.setDefaultNightMode(nightMode)
+        if (AppCompatDelegate.getDefaultNightMode() != AppCompatDelegate.MODE_NIGHT_YES) {
+            AppCompatDelegate.setDefaultNightMode(AppCompatDelegate.MODE_NIGHT_YES)
         }
     }
 
@@ -263,19 +257,6 @@ class MainActivity : AppCompatActivity() {
 
     private fun setupPreferenceControls(savedInstanceState: Bundle?) {
         resetMpdOutputForCleanStart(savedInstanceState)
-        binding.swDarkMode.isChecked = AppearancePreferences.isDark(this)
-        binding.swDarkMode.setOnCheckedChangeListener { _, dark ->
-            AppearancePreferences.setDark(this, dark)
-            pendingFocusId = R.id.swDarkMode
-            AppCompatDelegate.setDefaultNightMode(
-                if (dark) {
-                    AppCompatDelegate.MODE_NIGHT_YES
-                } else {
-                    AppCompatDelegate.MODE_NIGHT_NO
-                }
-            )
-        }
-
         binding.cbStartAtBoot.isChecked = StartupPreferences.isEnabled(this)
         binding.cbStartAtBoot.setOnCheckedChangeListener { _, enabled ->
             StartupPreferences.setEnabled(this, enabled)
@@ -313,9 +294,6 @@ class MainActivity : AppCompatActivity() {
             }
             syncRemoteControlRow()
         }
-        binding.tvRemoteStatus.setOnClickListener {
-            openAndroidSettings(Settings.ACTION_ACCESSIBILITY_SETTINGS)
-        }
         binding.tvBluetoothStatus.setOnClickListener {
             openAndroidSettings(Settings.ACTION_BLUETOOTH_SETTINGS)
         }
@@ -338,15 +316,6 @@ class MainActivity : AppCompatActivity() {
             binding.cbRemoteControl.isChecked = enabled
             updatingRemoteControl = false
         }
-        val active = AccessibilitySession.isRemoteControlActive(this)
-        binding.tvRemoteStatus.text = if (active) "Active" else "Inactive"
-        binding.tvRemoteStatus.setTextColor(
-            ContextCompat.getColor(
-                this,
-                if (active) R.color.colorPrimary else R.color.text_secondary
-            )
-        )
-        binding.tvRemoteStatus.alpha = if (active) 1f else 0.55f
     }
 
     private fun updateBluetoothStatus() {
@@ -564,7 +533,6 @@ class MainActivity : AppCompatActivity() {
         setControlState(binding.etPort, editable && pulse)
         setControlState(binding.etMpd, editable)
         setControlState(binding.etBuffer, editable)
-        setControlState(binding.swDarkMode, editable)
         setControlState(binding.cbStartAtBoot, editable)
         syncMpdOutputSwitch()
         binding.layoutPort.alpha = if (pulse && editable) 1f else 0.45f
@@ -602,10 +570,7 @@ class MainActivity : AppCompatActivity() {
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         val focused = currentFocus ?: binding.root.findFocus()
-        outState.putInt(
-            KEY_FOCUSED_VIEW_ID,
-            pendingFocusId ?: focused?.id ?: View.NO_ID
-        )
+        outState.putInt(KEY_FOCUSED_VIEW_ID, focused?.id ?: View.NO_ID)
     }
 
     override fun onPause() {
@@ -940,7 +905,6 @@ class MainActivity : AppCompatActivity() {
         binding.etPort,
         binding.etMpd,
         binding.etBuffer,
-        binding.swDarkMode,
         binding.cbStartAtBoot,
         binding.swMpdOutput -> true
         else -> false

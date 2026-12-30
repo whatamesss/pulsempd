@@ -27,7 +27,6 @@ class UsbIndicatorUiTest {
     @Before
     fun setUp() {
         val context = ApplicationProvider.getApplicationContext<Context>()
-        AppearancePreferences.setDark(context, false)
         BackendPreferences.save(context, AudioBackend.PULSEAUDIO)
         MpdPreferences.save(context, MpdPreferences.Config("", MpdPreferences.DEFAULT_PORT, ""))
         MpdPreferences.markDefaultsApplied(context)
@@ -36,14 +35,13 @@ class UsbIndicatorUiTest {
 
     @Test
     fun titleAndUsbIndicatorReflectServerAndDirectUsbState() {
-        val context = ApplicationProvider.getApplicationContext<Context>()
         val activity = Robolectric.buildActivity(MainActivity::class.java).setup().get()
         val title = activity.findViewById<TextView>(R.id.tvTitle)
         val usb = activity.findViewById<TextView>(R.id.tvUsb)
-        val primary = context.getColor(R.color.text_primary)
-        val grey = context.getColor(R.color.usb_inactive)
-        val green = context.getColor(R.color.status_ok)
-        val red = context.getColor(R.color.colorError)
+        val primary = activity.getColor(R.color.text_primary)
+        val grey = activity.getColor(R.color.usb_inactive)
+        val green = activity.getColor(R.color.status_ok)
+        val red = activity.getColor(R.color.colorError)
 
         assertEquals("PulseMPD", title.text.toString())
         assertEquals(primary, title.currentTextColor)

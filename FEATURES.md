@@ -7,19 +7,18 @@ adaptive screen and a background foreground service.
 
 - One screen for status, now playing, transport, backend selection, endpoints,
   and settings.
-- Adapts to phone, tablet, TV, portrait, and landscape layouts; dark by default.
+- Adapts to phone, tablet, TV, portrait, and landscape layouts; always dark.
 - Shows server status, local address, connected client and stream format, MPD
   now playing/status, and an optional USB DAC label with model name.
 - USB label is green while direct USB is connected or playing and grey while
   Android audio is in use.
-- Compact status row above the backend choice has an **MPD output** switch followed
-  by a remote-service checkbox, and shows whether the accessibility service is active
-  (primary when active, dim when inactive). The header **BT** indicator before
-  **USB** is dim when off/unavailable, bright when ready, or green when connected to
-  a Bluetooth speaker/headset; both labels open their Android settings page when
-  clicked.
+- Compact row above the backend choice has an **MPD output** switch followed by a
+  **Remote svc** checkbox (text before checkbox) and the **Start at boot** checkbox.
+  The header **BT** indicator before **USB** is dim when off/unavailable, bright when
+  ready, or green when connected to a Bluetooth speaker/headset.
+- Checkboxes and the MPD output switch show a focus outline/fill when selected.
 - Settings are editable while stopped and locked while the selected backend is
-  active (the remote-service switch stays available); D-pad/focus order is
+  active (the remote-service checkbox stays available); D-pad/focus order is
   remote-friendly.
 
 ## Zero-config defaults
