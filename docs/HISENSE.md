@@ -85,6 +85,16 @@ adb -s hisense:5555 shell pm default-state --user 0 com.vt.tv.ota
 adb -s hisense:5555 shell pm default-state --user 0 com.vt.tv.usbota
 ```
 
+## Bluetooth settings page
+
+Hisense's TV Settings does not expose an activity for the standard
+`android.settings.BLUETOOTH_SETTINGS` intent (`cmd package resolve-activity`
+returns no activity). PulseMPD's header **BT** indicator is therefore
+informational only: it is dim when Bluetooth is off, bright when ready, and
+green when connected to a Bluetooth speaker or headset, with no click action.
+The TV exposes accessory pairing under **Remotes & Accessories** / the
+`com.google.android.intent.action.CONNECT_INPUT` screen instead.
+
 ## Accessibility does not bind after reboot
 
 PulseMPD's remote-key accessibility service can appear enabled in Settings but

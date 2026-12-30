@@ -14,9 +14,11 @@ adaptive screen and a background foreground service.
   Android audio is in use.
 - Compact row above the backend choice evenly spaces a muted **MPD output**
   switch, the **Remote service** checkbox (text before checkbox), and the
-  **Start at boot** checkbox. The header **BT** indicator before **USB** is dim
-  when off/unavailable, bright when ready, or green when connected to a Bluetooth
-  speaker/headset; it opens no settings.
+  **Start at boot** checkbox; in portrait, **MPD output** centers on its own line
+  with the two checkboxes below and wraps further if needed. The header **BT**
+  indicator before **USB** is dim when off/unavailable, bright when ready, or
+  green when connected to a Bluetooth speaker/headset; it opens no settings.
+- Secondary labels, inactive USB/BT, and disabled controls use muted, dim text.
 - Checkboxes and the MPD output switch show a focus outline/fill when selected, and
   D-pad up returns to **Start/Stop** as the top selection.
 - Settings are editable while stopped and locked while the selected backend is

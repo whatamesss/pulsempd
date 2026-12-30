@@ -11,9 +11,20 @@ Device-specific findings and workarounds for Hisense TVs (vendor background kill
 Turbo Mode, package states, and accessibility binding recovery) are in
 [docs/HISENSE.md](docs/HISENSE.md).
 
-## Screenshot
+## Screenshots
 
-<img src="docs/screenshots/pulsempd.png" width="720" alt="The main screen on Android TV: PULSEAUDIO STATUS showing Client: mpd 16:44.1k and LOCAL ADDRESS, NOW PLAYING line, MPD Control Play/Stop, Prev/Next, MPD output and Remote service controls with Start at boot, backend selector with Local port beside PulseAudio and the HTTP host beside HTTP, MPD server:output, and the audio buffer row">
+<p align="center">
+  <a href="docs/screenshots/pulsempd.png"><img src="docs/screenshots/pulsempd.png" width="1200" alt="Annotated PulseMPD 1.1.5 main screen on Hisense while playing: PULSEAUDIO STATUS, LOCAL ADDRESS, NOW PLAYING, transport controls, MPD output, Remote service, Start at boot, backend selector, MPD server:output, Buffer, BT and USB DAC indicators"></a>
+</p>
+
+<p align="center">
+  <img src="docs/screenshots/key2-portrait.png" width="300" alt="PulseMPD 1.1.5 portrait layout on key2: MPD output on its own line, with Remote service and Start at boot below, followed by backend settings, MPD server:output, and Buffer">
+</p>
+
+The first image is an annotated overview captured on the Hisense TV while playing
+over the USB DAC (raw capture: [hisense-playing.png](docs/screenshots/hisense-playing.png)).
+The second shows the portrait layout on the key2, where **MPD output** takes the
+first centered line and **Remote service** and **Start at boot** sit below it.
 
 Compared with upstream:
 
@@ -97,21 +108,25 @@ it if playback hiccups; lower it to reduce latency. The queue drops the oldest a
 it fills. Above the **PulseAudio** / **HTTP** selection, a compact row has an
 **MPD output** switch (a compact, muted switch), the **Remote service** checkbox
 (text first, checkbox after), and the **Start at boot** checkbox, all evenly spaced
-and centered across the row. The **BT** indicator sits in the header before **USB**;
-it is dim when Bluetooth is off/unavailable, bright when ready, and green when
-connected to a Bluetooth speaker or headset, and it has no click action. Turning **Remote service** off disarms the
-accessibility key filter and removes its service entry where permitted; turning it on
-restores it. Checkboxes and the MPD output switch show a focus outline/fill when
-selected with the D-pad, and D-pad up from the top setting row returns to
-**Start/Stop**.
+and centered across the row. In portrait, **MPD output** takes the first centered line
+and **Remote service** and **Start at boot** share the next centered line, wrapping
+further if the screen is still too narrow. The **BT** indicator sits in the header
+before **USB**; it is dim when Bluetooth is off/unavailable, bright when ready, and
+green when connected to a Bluetooth speaker or headset, and it has no click action.
+Turning **Remote service** off disarms the accessibility key filter and removes its
+service entry where permitted; turning it on restores it. Checkboxes and the MPD
+output switch show a focus outline/fill when selected with the D-pad, and D-pad up
+from the top setting row returns to **Start/Stop**. Secondary labels, inactive
+USB/BT, disabled controls, and the dimmed Now Playing state use deliberately muted
+text colours.
+
 The **Local port** field sits on the **PulseAudio** radio line, and the HTTP host sits
 beside the **HTTP** radio. Settings, including the backend radios, HTTP host, Local
-port, MPD server:output, and buffer are editable with touch or the remote D-pad while
+port, MPD server:output, and buffer, are editable with touch or the remote D-pad while
 the selected backend is stopped and are disabled and skipped by the D-pad while it is
 active; **Remote service**, **Start at boot**, and **MPD output** stay usable while
-active, and the Radio buttons/fields restart the server to apply a new buffer size.
-Text fields return to normal touch editing, including the soft keyboard, as soon as
-the backend stops again.
+active. Restart the server to apply a new buffer size. Text fields return to normal
+touch editing, including the soft keyboard, as soon as the backend stops again.
 
 Choose the backend:
 
@@ -348,8 +363,10 @@ or enable the service manually as below.
 
 The main screen's **Remote service** checkbox turns this filter on or off. It disarms
 and removes the optional accessibility key filter where permitted, and remains usable
-while a backend is active; when the secure-settings grant is missing, checking it opens
-Android Accessibility settings to enable the service manually.
+while a backend is active. Checking it enables the service silently when possible;
+only when the app cannot do so (no `WRITE_SECURE_SETTINGS` grant and the service is not
+already enabled) does it open Android Accessibility settings so it can be enabled
+manually.
 
 Without the grant, launching the app cannot enable the service by itself, but you can
 enable **PulseMPD remote control** manually in **Settings → Accessibility** (on Google
