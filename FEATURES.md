@@ -12,6 +12,9 @@ adaptive screen and a background foreground service.
   now playing/status, and an optional USB DAC label with model name.
 - USB label is green while direct USB is connected or playing and grey while
   Android audio is in use.
+- Compact remote-control row shows accessibility binding status (primary when
+  connected, dim when not) and Bluetooth on/off; both status labels open their
+  Android settings page when clicked.
 - Settings are editable while stopped and locked while the selected backend is
   active; D-pad/focus order is remote-friendly.
 

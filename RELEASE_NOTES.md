@@ -58,6 +58,14 @@ Direct USB DAC output with system-native Android audio routing.
   and saves that choice for the current session. In HTTP mode it is unchecked, disabled,
   and greyed out; selecting HTTP or starting the HTTP backend sends `disableoutput`
   to the configured MPD output.
+- **Remote control status row** — a compact row below the setting toggles adds a
+  **Remote control** checkbox, a **Connected** / **Not connected** accessibility
+  status (primary colour when connected, dim otherwise), and a permission-free
+  **BT: On/Off** indicator. Clicking the accessibility status opens Android
+  Accessibility settings; clicking the Bluetooth status opens Bluetooth settings.
+  Unchecking **Remote control** disarms and removes the optional accessibility key
+  filter where permitted, and the checkbox locks with the other settings while a
+  backend is active.
 - **HTTP stream status** — shows the stream format and sample rate gleaned from MPD,
   including MPD's `f`-marked floating-point format (for example `32:32k`). If the HTTP
   stream player stops while MPD continues playing, the source is kept and the status

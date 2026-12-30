@@ -1,5 +1,6 @@
 package com.whatamesss.pulsempd.ui
 
+import android.bluetooth.BluetoothManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -8,6 +9,7 @@ import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.os.Bundle
 import android.os.IBinder
+import android.provider.Settings
 import android.util.Log
 import android.view.KeyEvent
 import android.view.View
@@ -64,6 +66,7 @@ class MainActivity : AppCompatActivity() {
     private val mediaKeysDown = mutableSetOf<Int>()
     private var backend: AudioBackend = AudioBackend.PULSEAUDIO
     private var updatingMpdOutput = false
+    private var updatingRemoteControl = false
     private var httpSourceFailed = false
     private var updatingHttpField = false
     private var updatingBackendRadios = false
@@ -266,6 +269,76 @@ class MainActivity : AppCompatActivity() {
             service?.setMpdOutputEnabled(enabled)
             renderToggleLabel()
         }
+        setupRemoteControlRow()
+    }
+
+    private fun setupRemoteControlRow() {
+        syncRemoteControlRow()
+        binding.cbRemoteControl.setOnCheckedChangeListener { _, enabled ->
+            if (updatingRemoteControl) return@setOnCheckedChangeListener
+            AccessibilitySession.setRemoteControlEnabled(this, enabled)
+            if (!enabled) {
+                AccessibilitySession.disarm(this)
+            } else if (
+                AccessibilitySession.canWriteSecureSettings(this) ||
+                AccessibilitySession.isServiceEnabled(this)
+            ) {
+                AccessibilitySession.arm(this)
+            } else {
+                openAndroidSettings(Settings.ACTION_ACCESSIBILITY_SETTINGS)
+            }
+            syncRemoteControlRow()
+        }
+        binding.tvRemoteStatus.setOnClickListener {
+            openAndroidSettings(Settings.ACTION_ACCESSIBILITY_SETTINGS)
+        }
+        binding.tvBluetoothStatus.setOnClickListener {
+            openAndroidSettings(Settings.ACTION_BLUETOOTH_SETTINGS)
+        }
+    }
+
+    private fun openAndroidSettings(action: String) {
+        runCatching {
+            startActivity(Intent(action))
+        }.recoverCatching {
+            startActivity(Intent(Settings.ACTION_SETTINGS))
+        }.onFailure {
+            Log.w(TAG, "Could not open Android settings ($action)", it)
+        }
+    }
+
+    private fun syncRemoteControlRow() {
+        val enabled = AccessibilitySession.isRemoteControlEnabled(this)
+        val checked = enabled && AccessibilitySession.isServiceEnabled(this)
+        if (binding.cbRemoteControl.isChecked != checked) {
+            updatingRemoteControl = true
+            binding.cbRemoteControl.isChecked = checked
+            updatingRemoteControl = false
+        }
+        val connected = AccessibilitySession.isRemoteControlConnected(this)
+        binding.tvRemoteStatus.text = if (connected) "Connected" else "Not connected"
+        binding.tvRemoteStatus.setTextColor(
+            ContextCompat.getColor(
+                this,
+                if (connected) R.color.colorPrimary else R.color.text_secondary
+            )
+        )
+    }
+
+    private fun updateBluetoothStatus() {
+        val adapter = getSystemService(BluetoothManager::class.java)?.adapter
+        val enabled = adapter != null && runCatching { adapter.isEnabled }.getOrDefault(false)
+        binding.tvBluetoothStatus.text = when {
+            adapter == null -> "BT: N/A"
+            enabled -> "BT: On"
+            else -> "BT: Off"
+        }
+        binding.tvBluetoothStatus.setTextColor(
+            ContextCompat.getColor(
+                this,
+                if (enabled) R.color.colorPrimary else R.color.text_secondary
+            )
+        )
     }
 
     private fun syncMpdOutputCheckbox() {
@@ -453,6 +526,7 @@ class MainActivity : AppCompatActivity() {
         setControlState(binding.etBuffer, editable)
         setControlState(binding.swDarkMode, editable)
         setControlState(binding.cbStartAtBoot, editable)
+        setControlState(binding.cbRemoteControl, editable)
         syncMpdOutputCheckbox()
         binding.layoutPort.alpha = if (pulse && editable) 1f else 0.45f
         binding.tvBufferLabel.alpha = if (editable) 1f else 0.45f
@@ -479,6 +553,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onPause() {
+        AccessibilitySession.setStatusListener(null)
         service?.uiVisible = false
         RemoteKeyDispatcher.setUiVisible(false)
         remoteFeedback.clear()
@@ -491,10 +566,15 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        AccessibilitySession.setStatusListener {
+            runOnUiThread { syncRemoteControlRow() }
+        }
         AccessibilitySession.arm(this)
         service?.uiVisible = true
         RemoteKeyDispatcher.setUiVisible(true)
         syncMpdOutputCheckbox()
+        syncRemoteControlRow()
+        updateBluetoothStatus()
         nowPlaying.update(serverState)
     }
 
@@ -799,7 +879,8 @@ class MainActivity : AppCompatActivity() {
         binding.etBuffer,
         binding.swDarkMode,
         binding.cbStartAtBoot,
-        binding.cbMpdOutput -> true
+        binding.cbMpdOutput,
+        binding.cbRemoteControl -> true
         else -> false
     }
 

@@ -22,6 +22,7 @@ private const val KEY_BOOT_OBSERVED = "boot_observed"
 private const val KEY_BOOT_OBSERVED_AT = "boot_observed_at"
 private const val KEY_STALE_AT_BOOT = "stale_at_boot"
 private const val KEY_AUTO_DISABLED_BOOT = "auto_disabled_boot"
+private const val KEY_REMOTE_CONTROL_ENABLED = "remote_control_enabled"
 
 /**
  * The system binds enabled accessibility services during boot. A bind this
@@ -63,6 +64,7 @@ private const val CONNECTION_CHECK_DELAY_MS = 3_000L
  * all disarm the service so the app can exit and the remote returns to other
  * apps.
  */
+@Suppress("TooManyFunctions")
 internal object AccessibilitySession {
 
     @Volatile
@@ -71,8 +73,12 @@ internal object AccessibilitySession {
     @Volatile
     private var recoveryCheck: Runnable? = null
 
+    @Volatile
+    private var statusListener: (() -> Unit)? = null
+
     fun arm(context: Context) {
         val app = context.applicationContext
+        if (!isRemoteControlEnabled(app)) return
         AccessibilityState.saveState(
             app,
             armed = true,
@@ -82,6 +88,7 @@ internal object AccessibilitySession {
         service?.armKeyFilter()
         AccessibilitySettings.addSelf(app)
         if (service != null) cancelConnectionRecovery() else scheduleConnectionRecovery(app)
+        notifyStatusChanged()
     }
 
     /**
@@ -92,7 +99,7 @@ internal object AccessibilitySession {
      */
     fun restore(context: Context) {
         val app = context.applicationContext
-        if (!isArmed(app)) return
+        if (!isRemoteControlEnabled(app) || !isArmed(app)) return
         val service = connected.get()
         service?.armKeyFilter()
         AccessibilitySettings.addSelf(app)
@@ -112,6 +119,7 @@ internal object AccessibilitySession {
             // listed so the next launch or server start can arm it again.
             connected.get()?.disableSelf()
         }
+        notifyStatusChanged()
     }
 
     private fun scheduleConnectionRecovery(context: Context) {
@@ -151,6 +159,37 @@ internal object AccessibilitySession {
         AccessibilityState.recordBoot(app, boot, observedAt, stale)
     }
 
+    fun isRemoteControlEnabled(context: Context): Boolean =
+        AccessibilityState.prefs(context.applicationContext)
+            .getBoolean(KEY_REMOTE_CONTROL_ENABLED, true)
+
+    @SuppressLint("ApplySharedPref")
+    fun setRemoteControlEnabled(context: Context, enabled: Boolean) {
+        AccessibilityState.prefs(context.applicationContext)
+            .edit()
+            .putBoolean(KEY_REMOTE_CONTROL_ENABLED, enabled)
+            .commit()
+    }
+
+    fun isServiceEnabled(context: Context): Boolean =
+        AccessibilitySettings.isSelfEnabled(context.applicationContext)
+
+    fun isRemoteControlConnected(context: Context): Boolean =
+        isRemoteControlEnabled(context) &&
+            isArmed(context) &&
+            connected.get() != null
+
+    fun canWriteSecureSettings(context: Context): Boolean =
+        AccessibilitySettings.canWriteSecureSettings(context.applicationContext)
+
+    fun setStatusListener(listener: (() -> Unit)?) {
+        statusListener = listener
+    }
+
+    private fun notifyStatusChanged() {
+        statusListener?.invoke()
+    }
+
     fun isArmed(context: Context): Boolean {
         val app = context.applicationContext
         val prefs = AccessibilityState.prefs(app)
@@ -167,12 +206,19 @@ internal object AccessibilitySession {
     ) {
         connected = WeakReference(service)
         cancelConnectionRecovery()
-        if (isArmed(context)) {
-            service.armKeyFilter()
-            return
-        }
-
         val app = context.applicationContext
+        when {
+            !isRemoteControlEnabled(app) -> service.disarmKeyFilter()
+            isArmed(context) -> service.armKeyFilter()
+            else -> bindUnarmedService(service, app)
+        }
+        notifyStatusChanged()
+    }
+
+    private fun bindUnarmedService(
+        service: RemoteKeyAccessibilityService,
+        app: Context,
+    ) {
         val boot = AccessibilityState.currentBootCount(app)
         val state = AccessibilityState.prefs(app)
         val autoDisabled = state.contains(KEY_AUTO_DISABLED_BOOT) &&
@@ -187,14 +233,13 @@ internal object AccessibilitySession {
             // Without the grant the entry was enabled by hand, so keep it.
             AccessibilityState.markAutoDisabled(app, boot)
             disarm(app)
-            return
+        } else {
+            // The user enabled the service from Settings after boot/update (or
+            // retried after the stale binding was disabled). Treat that as the
+            // armed session so the toggle does not immediately snap back off.
+            AccessibilityState.saveState(app, armed = true, bootCount = boot)
+            service.armKeyFilter()
         }
-
-        // The user enabled the service from Settings after boot/update (or
-        // retried after the stale binding was disabled). Treat that as the
-        // armed session so the toggle does not immediately snap back off.
-        AccessibilityState.saveState(app, armed = true, bootCount = boot)
-        service.armKeyFilter()
     }
 
     fun onServiceDestroyed(
@@ -204,12 +249,14 @@ internal object AccessibilitySession {
         if (connected.get() === service) {
             connected.clear()
             if (isArmed(context)) scheduleConnectionRecovery(context)
+            notifyStatusChanged()
         }
     }
 
     internal fun resetForTests() {
         cancelConnectionRecovery()
         connected.clear()
+        statusListener = null
     }
 }
 
