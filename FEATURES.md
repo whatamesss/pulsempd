@@ -13,10 +13,11 @@ adaptive screen and a background foreground service.
 - USB label is green while direct USB is connected or playing and grey while
   Android audio is in use.
 - Compact status row above the backend choice has an **MPD output** switch followed
-  by a remote-service checkbox, shows whether the accessibility service is active
-  (primary when active, dim when inactive), and shows **BT** dim when off/unavailable,
-  bright when ready, or green when connected to a Bluetooth speaker/headset; both
-  labels open their Android settings page when clicked.
+  by a remote-service checkbox, and shows whether the accessibility service is active
+  (primary when active, dim when inactive). The header **BT** indicator before
+  **USB** is dim when off/unavailable, bright when ready, or green when connected to
+  a Bluetooth speaker/headset; both labels open their Android settings page when
+  clicked.
 - Settings are editable while stopped and locked while the selected backend is
   active (the remote-service switch stays available); D-pad/focus order is
   remote-friendly.

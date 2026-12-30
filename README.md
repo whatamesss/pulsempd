@@ -96,11 +96,12 @@ The **Buffer (ms)** field sets the PulseAudio queue size (default 2000 ms). Rais
 it if playback hiccups; lower it to reduce latency. The queue drops the oldest audio if
 it fills. It sits on the right of the compact row after the **Dark** switch and
 **Start at boot** box. Above the **PulseAudio** / **HTTP** selection, a compact row has
-an **MPD output** switch, a **Remote** checkbox, its **Active** / **Inactive** status
-(primary colour when active, dim when inactive), and a **BT** indicator that is dim
-when Bluetooth is off/unavailable, bright when ready, and green when connected to a
-Bluetooth speaker or headset. Turning **Remote** off disarms the accessibility key
-filter and removes its service entry where permitted; turning it on restores it.
+an **MPD output** switch, a **Remote** checkbox, and its **Active** / **Inactive**
+status (primary colour when active, dim when inactive). The **BT** indicator sits in
+the header before **USB**; it is dim when Bluetooth is off/unavailable, bright when
+ready, and green when connected to a Bluetooth speaker or headset. Turning **Remote**
+off disarms the accessibility key filter and removes its service entry where permitted;
+turning it on restores it.
 Clicking the remote status opens Android Accessibility settings; clicking the
 Bluetooth status opens Bluetooth settings when the device provides one.
 The **Local port** field sits on the **PulseAudio** radio line, and the HTTP host sits

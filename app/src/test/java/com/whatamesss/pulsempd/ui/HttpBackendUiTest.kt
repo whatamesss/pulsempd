@@ -494,7 +494,7 @@ class HttpBackendUiTest {
         assertTrue(remoteRow.getChildAt(0) === activity.view<View>(R.id.swMpdOutput))
         assertTrue(remoteRow.getChildAt(1) === activity.view<View>(R.id.cbRemoteControl))
         assertTrue(remoteRow.getChildAt(2) === activity.view<View>(R.id.tvRemoteStatus))
-        assertTrue(remoteRow.getChildAt(4) === activity.view<View>(R.id.tvBluetoothStatus))
+        assertEquals(3, remoteRow.childCount)
         assertEquals(LinearLayout.HORIZONTAL, bufferRow.orientation)
         assertEquals("Buffer (ms)", (bufferRow.getChildAt(0) as TextView).text.toString())
         assertTrue(bufferRow.getChildAt(1) === activity.view<View>(R.id.etBuffer))

@@ -19,6 +19,7 @@ import android.widget.Button
 import android.widget.CompoundButton
 import android.widget.EditText
 import android.widget.TextView
+import androidx.constraintlayout.widget.ConstraintLayout
 import androidx.test.core.app.ApplicationProvider
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -551,8 +552,12 @@ class MainActivityTest {
             settingsGroup.indexOfChild(activity.findViewById(R.id.layoutRemote)) <
                 settingsGroup.indexOfChild(activity.findViewById(R.id.layoutBackend))
         )
+        val bluetoothParams = bluetoothStatus.layoutParams as ConstraintLayout.LayoutParams
+        val usbParams = activity.view<View>(R.id.tvUsb).layoutParams as ConstraintLayout.LayoutParams
+        assertEquals(R.id.tvUsb, bluetoothParams.endToStart)
+        assertEquals(R.id.tvBluetoothStatus, usbParams.startToEnd)
         assertEquals(R.id.swMpdOutput, toggle.nextFocusDownId)
-        assertEquals(R.id.btnToggle, mpdOutput.nextFocusUpId)
+        assertEquals(R.id.tvBluetoothStatus, mpdOutput.nextFocusUpId)
         assertEquals(R.id.cbRemoteControl, mpdOutput.nextFocusRightId)
         assertEquals(R.id.rbPulseAudio, mpdOutput.nextFocusDownId)
         assertEquals(R.id.swMpdOutput, remoteSwitch.nextFocusLeftId)
@@ -560,14 +565,12 @@ class MainActivityTest {
         assertEquals(R.id.btnToggle, remoteSwitch.nextFocusUpId)
         assertEquals(R.id.rbPulseAudio, remoteSwitch.nextFocusDownId)
         assertEquals(R.id.cbRemoteControl, remoteStatus.nextFocusLeftId)
-        assertEquals(R.id.tvBluetoothStatus, remoteStatus.nextFocusRightId)
+        assertEquals(View.NO_ID, remoteStatus.nextFocusRightId)
         assertEquals(R.id.btnToggle, remoteStatus.nextFocusUpId)
         assertEquals(R.id.rbPulseAudio, remoteStatus.nextFocusDownId)
-        assertEquals(R.id.tvRemoteStatus, bluetoothStatus.nextFocusLeftId)
-        assertEquals(R.id.btnToggle, bluetoothStatus.nextFocusUpId)
-        assertEquals(R.id.rbPulseAudio, bluetoothStatus.nextFocusDownId)
+        assertEquals(R.id.swMpdOutput, bluetoothStatus.nextFocusDownId)
         assertEquals(R.id.swMpdOutput, pulseAudio.nextFocusUpId)
-        assertEquals(R.id.tvBluetoothStatus, port.nextFocusUpId)
+        assertEquals(R.id.tvRemoteStatus, port.nextFocusUpId)
     }
 
     @Test
@@ -597,18 +600,18 @@ class MainActivityTest {
         assertEquals(R.id.cbStartAtBoot, buffer.nextFocusLeftId)
         assertEquals(View.NO_ID, buffer.nextFocusRightId)
         assertEquals(R.id.btnToggle, buffer.nextFocusDownId)
+        assertEquals(R.id.tvBluetoothStatus, mpdOutput.nextFocusUpId)
         assertEquals(R.id.cbRemoteControl, mpdOutput.nextFocusRightId)
         assertEquals(R.id.rbPulseAudio, mpdOutput.nextFocusDownId)
         assertEquals(R.id.swMpdOutput, remoteSwitch.nextFocusLeftId)
         assertEquals(R.id.tvRemoteStatus, remoteSwitch.nextFocusRightId)
         assertEquals(R.id.rbPulseAudio, remoteSwitch.nextFocusDownId)
         assertEquals(R.id.cbRemoteControl, remoteStatus.nextFocusLeftId)
-        assertEquals(R.id.tvBluetoothStatus, remoteStatus.nextFocusRightId)
+        assertEquals(View.NO_ID, remoteStatus.nextFocusRightId)
         assertEquals(R.id.rbPulseAudio, remoteStatus.nextFocusDownId)
-        assertEquals(R.id.tvRemoteStatus, bluetoothStatus.nextFocusLeftId)
-        assertEquals(R.id.rbPulseAudio, bluetoothStatus.nextFocusDownId)
+        assertEquals(R.id.swMpdOutput, bluetoothStatus.nextFocusDownId)
         assertEquals(R.id.swMpdOutput, pulseAudio.nextFocusUpId)
-        assertEquals(R.id.tvBluetoothStatus, port.nextFocusUpId)
+        assertEquals(R.id.tvRemoteStatus, port.nextFocusUpId)
 
         invokeOnStateChanged(activity, ServerState.Running(4713, "127.0.0.1"))
         idleMain()

@@ -62,9 +62,9 @@ Direct USB DAC output with system-native Android audio routing.
 - **Remote and Bluetooth status row** — a compact row above the
   **PulseAudio** / **HTTP** choice has an **MPD output** switch followed by a
   **Remote** checkbox with **Active** / **Inactive** status (primary colour when
-  active, dim otherwise), plus a permission-free **BT** indicator that is dim when
-  Bluetooth is off/unavailable,
-  bright when ready, and green when connected to a Bluetooth speaker or headset.
+  active, dim otherwise). A permission-free **BT** indicator sits in the header
+  before **USB**; it is dim when Bluetooth is off/unavailable, bright when ready, and
+  green when connected to a Bluetooth speaker or headset.
   Turning the switch off disarms and removes the optional accessibility key filter
   where permitted; the switch stays usable while a backend is active. Clicking the
   remote status opens Android Accessibility settings; clicking the Bluetooth status
