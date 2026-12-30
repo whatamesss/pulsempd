@@ -6,6 +6,9 @@ Always-dark UI with a clearer compact control row and option highlights.
 
 - **Always dark** — the Dark mode toggle and preference are removed; PulseMPD
   stays in its dark theme.
+- **Version label** — the app version (for example `v1.1.5`) appears in small
+  muted grey text beside the **PulseMPD** title, smaller than the BT/USB
+  indicators.
 - **PulseAudio status card** — shows the connected client name and stream format
   in green when a client is connected, and stays neutral while listening for a
   client. Only one client is allowed at a time.

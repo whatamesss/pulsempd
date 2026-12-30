@@ -14,28 +14,29 @@ Turbo Mode, package states, and accessibility binding recovery) are in
 ## Screenshots
 
 <p align="center">
-  <a href="docs/screenshots/main.png"><img src="docs/screenshots/main.png" width="1200" alt="PulseMPD main screen on Hisense TV while playing over the USB DAC"></a>
+  <a href="docs/screenshots/main.png"><img src="docs/screenshots/main.png?v=1.1.5-2" width="1200" alt="PulseMPD 1.1.5 main screen on Hisense TV while playing over the USB DAC, with the version label beside the title"></a>
 </p>
 
 <p align="center">
-  <a href="docs/screenshots/pulsempd.png"><img src="docs/screenshots/pulsempd.png?v=1.1.5" width="1200" alt="Annotated PulseMPD 1.1.5 main screen on Hisense while playing: PULSEAUDIO STATUS, LOCAL ADDRESS, NOW PLAYING, transport controls, MPD output, Remote service, Start at boot, backend selector, MPD server:output, Buffer, BT and USB DAC indicators"></a>
+  <a href="docs/screenshots/pulsempd.png"><img src="docs/screenshots/pulsempd.png?v=1.1.5-2" width="1200" alt="Annotated PulseMPD 1.1.5 main screen on Hisense while playing: version label beside the title, PULSEAUDIO STATUS, LOCAL ADDRESS, NOW PLAYING, transport controls, MPD output, Remote service, Start at boot, backend selector, MPD server:output, Buffer, BT and USB DAC indicators"></a>
 </p>
 
 <table align="center">
   <tr>
     <td valign="top" align="center">
-      <img src="docs/screenshots/key2-portrait.png" width="280" alt="Raw portrait viewport on key2 showing the top of the PulseMPD screen as it appears without scrolling"><br>
+      <img src="docs/screenshots/key2-portrait.png?v=1.1.5-2" width="280" alt="Raw portrait viewport on key2 showing the top of the PulseMPD screen as it appears without scrolling, including the version label beside the title"><br>
       <sub>Raw viewport (as displayed)</sub>
     </td>
     <td valign="top" align="center">
-      <img src="docs/screenshots/key2-portrait-full.png" width="280" alt="Full scroll-captured portrait layout on key2: MPD output on its own centered line, with Remote service and Start at boot below, followed by backend settings, MPD server:output, and Buffer"><br>
+      <img src="docs/screenshots/key2-portrait-full.png?v=1.1.5-2" width="280" alt="Full scroll-captured portrait layout on key2: MPD output on its own centered line, with Remote service and Start at boot below, followed by backend settings, MPD server:output, and Buffer"><br>
       <sub>Full scroll capture</sub>
     </td>
   </tr>
 </table>
 
 The first image is the main screen captured on the Hisense TV while playing over
-the USB DAC. Below it is an annotated overview of the 1.1.5 layout (raw capture:
+the USB DAC, with the app version shown in small muted text beside **PulseMPD**.
+Below it is an annotated overview of the 1.1.5 layout (raw capture:
 [hisense-playing.png](docs/screenshots/hisense-playing.png)).
 The pair above shows the key2 portrait layout: left is the raw viewport as it
 appears on screen, and right is the full scroll-captured layout where **MPD output**

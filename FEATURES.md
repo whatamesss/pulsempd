@@ -20,6 +20,8 @@ adaptive screen and a foreground service for background playback.
   with the two checkboxes below and wraps further if needed. The header **BT**
   indicator before **USB** is dim when off/unavailable, bright when ready, or
   green when connected to a Bluetooth speaker/headset; it opens no settings.
+- A small muted version label (for example `v1.1.5`) sits beside the **PulseMPD**
+  title in the header, smaller than the BT/USB indicators.
 - Secondary labels, inactive USB/BT, and disabled controls use muted, dim text.
 - Checkboxes and the MPD output switch show a focus outline/fill when selected, and
   D-pad up returns to **Start/Stop** as the top selection.
