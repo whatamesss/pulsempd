@@ -14,7 +14,7 @@ Turbo Mode, package states, and accessibility binding recovery) are in
 ## Screenshots
 
 <p align="center">
-  <a href="docs/screenshots/main.png"><img src="docs/screenshots/main.png?v=1.1.5-2" width="1200" alt="PulseMPD 1.1.5 main screen on Hisense TV while playing over the USB DAC, with the version label beside the title"></a>
+  <a href="docs/screenshots/hisense-playing.png"><img src="docs/screenshots/hisense-playing.png?v=1.1.5-2" width="1200" alt="PulseMPD 1.1.5 main screen on Hisense TV while playing over the USB DAC, with the version label beside the title"></a>
 </p>
 
 <p align="center">
@@ -36,8 +36,7 @@ Turbo Mode, package states, and accessibility binding recovery) are in
 
 The first image is the main screen captured on the Hisense TV while playing over
 the USB DAC, with the app version shown in small muted text beside **PulseMPD**.
-Below it is an annotated overview of the 1.1.5 layout (raw capture:
-[hisense-playing.png](docs/screenshots/hisense-playing.png)).
+Below it is an annotated overview of the 1.1.5 layout.
 The pair above shows the key2 portrait layout: left is the raw viewport as it
 appears on screen, and right is the full scroll-captured layout where **MPD output**
 takes the first centered line and **Remote service** and **Start at boot** sit
