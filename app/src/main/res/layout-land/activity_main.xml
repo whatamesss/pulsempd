@@ -41,7 +41,7 @@
         android:id="@+id/tvSubtitle"
         android:layout_width="0dp"
         android:layout_height="wrap_content"
-        android:text="network audio on android"
+        android:text="(((network audio on android)))"
         android:textSize="15sp"
         android:textColor="@color/text_secondary"
         android:gravity="center"
