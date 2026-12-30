@@ -14,7 +14,7 @@ Turbo Mode, package states, and accessibility binding recovery) are in
 ## Screenshots
 
 <p align="center">
-  <a href="docs/screenshots/pulsempd.png"><img src="docs/screenshots/pulsempd.png" width="1200" alt="Annotated PulseMPD 1.1.5 main screen on Hisense while playing: PULSEAUDIO STATUS, LOCAL ADDRESS, NOW PLAYING, transport controls, MPD output, Remote service, Start at boot, backend selector, MPD server:output, Buffer, BT and USB DAC indicators"></a>
+  <a href="docs/screenshots/pulsempd.png"><img src="docs/screenshots/pulsempd.png?v=1.1.5" width="1200" alt="Annotated PulseMPD 1.1.5 main screen on Hisense while playing: PULSEAUDIO STATUS, LOCAL ADDRESS, NOW PLAYING, transport controls, MPD output, Remote service, Start at boot, backend selector, MPD server:output, Buffer, BT and USB DAC indicators"></a>
 </p>
 
 <table align="center">
