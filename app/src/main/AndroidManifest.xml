@@ -8,6 +8,12 @@
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
     <uses-permission android:name="android.permission.CHANGE_WIFI_STATE" />
 
+    <!-- Legacy normal permission for reading Bluetooth adapter state on
+         Android 11 and older. Android 12+ needs no permission for isEnabled. -->
+    <uses-permission
+        android:name="android.permission.BLUETOOTH"
+        android:maxSdkVersion="30" />
+
     <!-- Audio (playback only) -->
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
 
