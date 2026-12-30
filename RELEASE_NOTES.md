@@ -6,12 +6,12 @@ Always-dark UI with a clearer compact control row and option highlights.
 
 - **Always dark** — the Dark mode toggle and preference are removed; PulseMPD
   stays in its dark theme.
-- **Compact control row** — above **PulseAudio** / **HTTP**, an **MPD output**
-  switch sits on the left, with the **Remote service** checkbox (text first,
-  checkbox after) and **Start at boot** checkbox right-aligned beside it.
-  **Remote service** and **Start at boot** stay usable while a backend is active;
-  turning **Remote service** off disarms and removes the optional accessibility
-  key filter where permitted.
+- **Compact control row** — above **PulseAudio** / **HTTP**, a compact muted
+  **MPD output** switch, the **Remote service** checkbox (text first, checkbox
+  after), and the **Start at boot** checkbox are evenly spaced and centered across
+  the row. **Remote service** and **Start at boot** stay usable while a backend is
+  active; turning **Remote service** off disarms and removes the optional
+  accessibility key filter where permitted.
 - **Header BT indicator** — a permission-free, non-clickable **BT** indicator
   sits before **USB** in the header; it is dim when Bluetooth is off/unavailable,
   bright when ready, and green when connected to a Bluetooth speaker/headset.

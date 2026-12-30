@@ -309,10 +309,9 @@
                 android:id="@+id/layoutRemote"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:orientation="horizontal"
-                android:gravity="center_vertical">
+                android:orientation="vertical">
 
-                <com.google.android.material.materialswitch.MaterialSwitch
+                <androidx.appcompat.widget.SwitchCompat
                     android:id="@+id/swMpdOutput"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
@@ -324,14 +323,18 @@
                     android:text="MPD output"
                     android:textSize="11sp"
                     android:textColor="@color/text_primary"
+                    app:switchPadding="4dp"
+                    app:thumbTint="@color/switch_thumb_tint"
+                    app:trackTint="@color/switch_track_tint"
+                    android:layout_gravity="center_horizontal"
                     android:nextFocusUp="@id/btnToggle"
                     android:nextFocusDown="@id/rbPulseAudio"
                     android:nextFocusRight="@id/cbRemoteControl" />
 
-                <Space
-                    android:layout_width="0dp"
-                    android:layout_height="1dp"
-                    android:layout_weight="1" />
+                <com.whatamesss.pulsempd.ui.WrappingRowLayout
+                    android:id="@+id/layoutRemoteOptions"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content">
 
                 <com.google.android.material.checkbox.MaterialCheckBox
                     android:id="@+id/cbRemoteControl"
@@ -370,6 +373,8 @@
                     android:nextFocusRight="@id/etBuffer"
                     android:nextFocusUp="@id/btnToggle"
                     android:nextFocusDown="@id/rbPulseAudio" />
+
+                </com.whatamesss.pulsempd.ui.WrappingRowLayout>
 
             </LinearLayout>
 

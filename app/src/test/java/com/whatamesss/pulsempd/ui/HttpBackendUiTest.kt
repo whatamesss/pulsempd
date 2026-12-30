@@ -484,13 +484,18 @@ class HttpBackendUiTest {
     fun portraitTogglesAndBufferRowsKeepControlsOrdered() {
         val activity = launch()
         val remoteRow = activity.view<LinearLayout>(R.id.layoutRemote)
+        val optionsRow = activity.view<WrappingRowLayout>(R.id.layoutRemoteOptions)
         val bufferRow = activity.view<LinearLayout>(R.id.layoutBufferRow)
 
+        assertEquals(LinearLayout.VERTICAL, remoteRow.orientation)
         assertTrue(remoteRow.getChildAt(0) === activity.view<View>(R.id.swMpdOutput))
-        assertEquals(1f, (remoteRow.getChildAt(1).layoutParams as LinearLayout.LayoutParams).weight)
-        assertTrue(remoteRow.getChildAt(2) === activity.view<View>(R.id.cbRemoteControl))
-        assertTrue(remoteRow.getChildAt(3) === activity.view<View>(R.id.cbStartAtBoot))
-        assertEquals(4, remoteRow.childCount)
+        assertTrue(remoteRow.getChildAt(1) === optionsRow)
+        assertTrue(optionsRow.getChildAt(0) === activity.view<View>(R.id.cbRemoteControl))
+        assertTrue(optionsRow.getChildAt(1) === activity.view<View>(R.id.cbStartAtBoot))
+        assertEquals(2, optionsRow.childCount)
+        val mpdSwitch = activity.view<androidx.appcompat.widget.SwitchCompat>(R.id.swMpdOutput)
+        assertTrue(mpdSwitch.thumbTintList != null)
+        assertTrue(mpdSwitch.trackTintList != null)
         assertEquals(LinearLayout.HORIZONTAL, bufferRow.orientation)
         assertEquals("Buffer (ms)", (bufferRow.getChildAt(0) as TextView).text.toString())
         assertTrue(bufferRow.getChildAt(1) === activity.view<View>(R.id.etBuffer))
@@ -508,12 +513,14 @@ class HttpBackendUiTest {
         assertEquals("Buffer (ms)", (row.getChildAt(0) as TextView).text.toString())
         assertTrue(row.getChildAt(1) === activity.view<View>(R.id.etBuffer))
         assertEquals(2, row.childCount)
-        val remoteRow = activity.view<LinearLayout>(R.id.layoutRemote)
+        val remoteRow = activity.view<WrappingRowLayout>(R.id.layoutRemote)
+        assertEquals(3, remoteRow.childCount)
         assertTrue(remoteRow.getChildAt(0) === activity.view<View>(R.id.swMpdOutput))
-        assertEquals(1f, (remoteRow.getChildAt(1).layoutParams as LinearLayout.LayoutParams).weight)
-        assertTrue(remoteRow.getChildAt(2) === activity.view<View>(R.id.cbRemoteControl))
-        assertTrue(remoteRow.getChildAt(3) === activity.view<View>(R.id.cbStartAtBoot))
-        assertEquals(4, remoteRow.childCount)
+        assertTrue(remoteRow.getChildAt(1) === activity.view<View>(R.id.cbRemoteControl))
+        assertTrue(remoteRow.getChildAt(2) === activity.view<View>(R.id.cbStartAtBoot))
+        val mpdSwitch = activity.view<androidx.appcompat.widget.SwitchCompat>(R.id.swMpdOutput)
+        assertTrue(mpdSwitch.thumbTintList != null)
+        assertTrue(mpdSwitch.trackTintList != null)
         assertEquals(
             activity.view<TextView>(R.id.tvPortLabel).textSize,
             activity.view<TextView>(R.id.tvBufferLabel).textSize,
@@ -522,6 +529,24 @@ class HttpBackendUiTest {
             activity.view<EditText>(R.id.etPort).textSize,
             activity.view<EditText>(R.id.etBuffer).textSize,
         )
+    }
+
+    @Test
+    @Config(qualifiers = "w100dp-h600dp-port")
+    fun portraitRemoteOptionsWrapOntoNewLineWhenTooNarrow() {
+        val activity = launch()
+        val options = activity.view<WrappingRowLayout>(R.id.layoutRemoteOptions)
+        val remote = activity.view<View>(R.id.cbRemoteControl)
+        val startAtBoot = activity.view<View>(R.id.cbStartAtBoot)
+
+        assertTrue(options.width > 0)
+        assertTrue(
+            "ow=${options.width} rw=${remote.width} sw=${startAtBoot.width} " +
+                "rt=${remote.top} st=${startAtBoot.top}",
+            startAtBoot.top > remote.top
+        )
+        assertTrue(remote.left >= options.left && remote.right <= options.right)
+        assertTrue(startAtBoot.left >= options.left && startAtBoot.right <= options.right)
     }
 
     private fun launch(): MainActivity {

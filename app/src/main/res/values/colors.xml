@@ -20,6 +20,10 @@
     <!-- Disconnected USB indicator: clearly grey on a light page. -->
     <color name="usb_inactive">#9E9E9E</color>
     <color name="control_focus_fill">#1F1565C0</color>
+    <color name="switch_thumb_on">#1565C0</color>
+    <color name="switch_thumb_off">#9E9E9E</color>
+    <color name="switch_track_on">#331565C0</color>
+    <color name="switch_track_off">#339E9E9E</color>
 
     <!-- Brushed aluminum buttons: metal look in both light and dark. -->
     <color name="btn_text">#1A1A1A</color>

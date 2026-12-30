@@ -12,4 +12,8 @@
     <!-- Shadow lift for the raised button states. -->
     <dimen name="button_focus_z">10dp</dimen>
     <dimen name="button_press_z">2dp</dimen>
+
+    <!-- Spacing for the compact remote/MPD/start-at-boot control row. -->
+    <dimen name="remote_row_horizontal_gap">12dp</dimen>
+    <dimen name="remote_row_vertical_gap">2dp</dimen>
 </resources>

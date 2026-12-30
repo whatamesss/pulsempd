@@ -95,11 +95,11 @@ protocol version 16) in Kotlin and accepts connections using the standard
 The **Buffer (ms)** field sets the PulseAudio queue size (default 2000 ms). Raise
 it if playback hiccups; lower it to reduce latency. The queue drops the oldest audio if
 it fills. Above the **PulseAudio** / **HTTP** selection, a compact row has an
-**MPD output** switch on the left, with the **Remote service** checkbox (text first,
-checkbox after) and **Start at boot** checkbox right-aligned beside it. The **BT**
-indicator sits in the header before **USB**; it is dim when Bluetooth is
-off/unavailable, bright when ready, and green when connected to a Bluetooth speaker
-or headset, and it has no click action. Turning **Remote service** off disarms the
+**MPD output** switch (a compact, muted switch), the **Remote service** checkbox
+(text first, checkbox after), and the **Start at boot** checkbox, all evenly spaced
+and centered across the row. The **BT** indicator sits in the header before **USB**;
+it is dim when Bluetooth is off/unavailable, bright when ready, and green when
+connected to a Bluetooth speaker or headset, and it has no click action. Turning **Remote service** off disarms the
 accessibility key filter and removes its service entry where permitted; turning it on
 restores it. Checkboxes and the MPD output switch show a focus outline/fill when
 selected with the D-pad, and D-pad up from the top setting row returns to
