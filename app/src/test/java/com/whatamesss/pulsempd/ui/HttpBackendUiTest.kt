@@ -502,6 +502,10 @@ class HttpBackendUiTest {
         assertEquals("Remote service", activity.view<TextView>(R.id.cbRemoteControl).text.toString())
         assertEquals("Start at boot", activity.view<TextView>(R.id.cbStartAtBoot).text.toString())
         assertEquals("MPD output", activity.view<TextView>(R.id.swMpdOutput).text.toString())
+        val minHeight = activity.resources.getDimensionPixelSize(R.dimen.remote_row_min_height)
+        assertTrue(activity.view<View>(R.id.swMpdOutput).height >= minHeight)
+        assertTrue(activity.view<View>(R.id.cbRemoteControl).height >= minHeight)
+        assertTrue(activity.view<View>(R.id.cbStartAtBoot).height >= minHeight)
     }
 
     @Test
@@ -518,6 +522,10 @@ class HttpBackendUiTest {
         assertTrue(remoteRow.getChildAt(0) === activity.view<View>(R.id.swMpdOutput))
         assertTrue(remoteRow.getChildAt(1) === activity.view<View>(R.id.cbRemoteControl))
         assertTrue(remoteRow.getChildAt(2) === activity.view<View>(R.id.cbStartAtBoot))
+        val minHeight = activity.resources.getDimensionPixelSize(R.dimen.remote_row_min_height)
+        assertTrue(activity.view<View>(R.id.swMpdOutput).height >= minHeight)
+        assertTrue(activity.view<View>(R.id.cbRemoteControl).height >= minHeight)
+        assertTrue(activity.view<View>(R.id.cbStartAtBoot).height >= minHeight)
         val mpdSwitch = activity.view<androidx.appcompat.widget.SwitchCompat>(R.id.swMpdOutput)
         assertTrue(mpdSwitch.thumbTintList != null)
         assertTrue(mpdSwitch.trackTintList != null)
