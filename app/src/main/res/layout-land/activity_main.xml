@@ -319,7 +319,7 @@
                     android:focusable="true"
                     android:background="?attr/selectableItemBackground"
                     android:maxLines="1"
-                    android:text="BT: N/A"
+                    android:text="BT"
                     android:textSize="13sp"
                     android:textColor="@color/text_secondary"
                     android:nextFocusDown="@id/rbPulseAudio"

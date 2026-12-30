@@ -6,6 +6,8 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.ServiceConnection
 import android.content.pm.PackageManager
+import android.media.AudioDeviceInfo
+import android.media.AudioManager
 import android.os.Looper
 import android.os.PowerManager
 import android.provider.Settings
@@ -46,7 +48,9 @@ import com.whatamesss.pulsempd.service.RemoteKeyAccessibilityService
 import com.whatamesss.pulsempd.service.RemoteKeyDispatcher
 import com.whatamesss.pulsempd.service.ServerRunState
 import com.whatamesss.pulsempd.service.ServerState
+import io.mockk.every
 import io.mockk.mockk
+import org.robolectric.shadows.ShadowAudioManager
 import org.robolectric.shadows.ShadowBluetoothAdapter
 
 @RunWith(RobolectricTestRunner::class)
@@ -585,7 +589,7 @@ class MainActivityTest {
         assertFalse(darkMode.isEnabled)
         assertFalse(startAtBoot.isEnabled)
         assertTrue(mpdOutput.isEnabled)
-        assertFalse(remoteSwitch.isEnabled)
+        assertTrue(remoteSwitch.isEnabled)
         assertTrue(remoteStatus.isEnabled)
 
         invokeOnStateChanged(activity, ServerState.Idle)
@@ -1000,6 +1004,39 @@ class MainActivityTest {
     }
 
     @Test
+    fun remoteControlSwitchWorksWhileServerIsActive() {
+        val context = ApplicationProvider.getApplicationContext<Context>() as android.app.Application
+        shadowOf(context).grantPermissions(android.Manifest.permission.WRITE_SECURE_SETTINGS)
+        Settings.Secure.putString(
+            context.contentResolver,
+            Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES,
+            ""
+        )
+        Settings.Global.putInt(context.contentResolver, Settings.Global.BOOT_COUNT, 11)
+        AccessibilitySession.resetForTests()
+        val activity = Robolectric.buildActivity(MainActivity::class.java).setup().get()
+        val remoteSwitch = activity.view<CompoundButton>(R.id.swRemoteControl)
+        invokeOnStateChanged(activity, ServerState.Running(4713, "127.0.0.1"))
+        idleMain()
+        assertTrue(remoteSwitch.isEnabled)
+        assertTrue(remoteSwitch.isChecked)
+
+        remoteSwitch.isChecked = false
+        idleMain()
+
+        assertTrue(remoteSwitch.isEnabled)
+        assertFalse(AccessibilitySession.isRemoteControlEnabled(context))
+        assertFalse(enabledAccessibilityServices(context).contains(SELF))
+
+        remoteSwitch.isChecked = true
+        idleMain()
+
+        assertTrue(remoteSwitch.isEnabled)
+        assertTrue(AccessibilitySession.isRemoteControlEnabled(context))
+        assertTrue(enabledAccessibilityServices(context).contains(SELF))
+    }
+
+    @Test
     fun statusIndicatorsOpenTheirAndroidSettingsPages() {
         val activity = Robolectric.buildActivity(MainActivity::class.java).setup().get()
         val shadow = shadowOf(activity)
@@ -1050,29 +1087,45 @@ class MainActivityTest {
     }
 
     @Test
-    fun bluetoothStatusUsesPrimaryWhenEnabledAndDimsWhenOff() {
+    fun bluetoothStatusIsDimWhenOffBrightWhenReadyAndGreenWhenSpeakerConnected() {
         ShadowBluetoothAdapter.setIsBluetoothSupported(true)
         val context = ApplicationProvider.getApplicationContext<Context>()
         val adapter = requireNotNull(
             context.getSystemService(BluetoothManager::class.java)?.adapter
         )
+        val audioManager = requireNotNull(context.getSystemService(AudioManager::class.java))
+        val shadowAudio = shadowOf(audioManager) as ShadowAudioManager
+        shadowAudio.setOutputDevices(emptyList())
         shadowOf(adapter).setState(BluetoothAdapter.STATE_ON)
         val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
         val activity = controller.get()
         val status = activity.view<TextView>(R.id.tvBluetoothStatus)
-        val primary = context.getColor(R.color.colorPrimary)
+        val bright = context.getColor(R.color.text_primary)
         val dim = context.getColor(R.color.text_secondary)
+        val green = context.getColor(R.color.status_ok)
 
-        assertEquals("BT: On", status.text.toString())
-        assertEquals(primary, status.currentTextColor)
+        assertEquals("BT", status.text.toString())
+        assertEquals(bright, status.currentTextColor)
         assertEquals(1f, status.alpha, 0.001f)
 
         controller.pause()
+        val speaker = mockk<AudioDeviceInfo>()
+        every { speaker.type } returns AudioDeviceInfo.TYPE_BLUETOOTH_A2DP
+        shadowAudio.setOutputDevices(listOf(speaker))
+        controller.resume()
+        idleMain()
+
+        assertEquals("BT", status.text.toString())
+        assertEquals(green, status.currentTextColor)
+        assertEquals(1f, status.alpha, 0.001f)
+
+        controller.pause()
+        shadowAudio.setOutputDevices(emptyList())
         shadowOf(adapter).setState(BluetoothAdapter.STATE_OFF)
         controller.resume()
         idleMain()
 
-        assertEquals("BT: Off", status.text.toString())
+        assertEquals("BT", status.text.toString())
         assertEquals(dim, status.currentTextColor)
         assertEquals(0.55f, status.alpha, 0.001f)
     }

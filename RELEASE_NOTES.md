@@ -61,11 +61,12 @@ Direct USB DAC output with system-native Android audio routing.
 - **Remote service and Bluetooth status row** — a compact row above the
   **PulseAudio** / **HTTP** choice has a **Remote service** switch with **Active** /
   **Inactive** status (primary colour when active, dim otherwise), plus a
-  permission-free **BT: On/Off** indicator (dim when off). Turning the switch off
-  disarms and removes the optional accessibility key filter where permitted and locks
-  with the other settings while a backend is active. Clicking the remote status opens
-  Android Accessibility settings; clicking the Bluetooth status opens Bluetooth
-  settings.
+  permission-free **BT** indicator that is dim when Bluetooth is off/unavailable,
+  bright when ready, and green when connected to a Bluetooth speaker or headset.
+  Turning the switch off disarms and removes the optional accessibility key filter
+  where permitted; the switch stays usable while a backend is active. Clicking the
+  remote status opens Android Accessibility settings; clicking the Bluetooth status
+  opens Bluetooth settings when available.
 - **HTTP stream status** — shows the stream format and sample rate gleaned from MPD,
   including MPD's `f`-marked floating-point format (for example `32:32k`). If the HTTP
   stream player stops while MPD continues playing, the source is kept and the status

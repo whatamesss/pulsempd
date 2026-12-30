@@ -339,7 +339,7 @@
                     android:focusable="true"
                     android:background="?attr/selectableItemBackground"
                     android:maxLines="1"
-                    android:text="BT: N/A"
+                    android:text="BT"
                     android:textSize="11sp"
                     android:textColor="@color/text_secondary"
                     android:nextFocusUp="@id/btnToggle"

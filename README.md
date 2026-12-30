@@ -97,11 +97,12 @@ it if playback hiccups; lower it to reduce latency. The queue drops the oldest a
 it fills. It sits on the right of the compact row after the **Dark** switch,
 **Start at boot** box, and **MPD output** checkbox. Above the **PulseAudio** / **HTTP**
 selection, a compact row has a **Remote service** switch, its **Active** / **Inactive**
-status (primary colour when active, dim when inactive), and **BT: On** / **BT: Off**
-(dim when off). Turning the switch off disarms the accessibility key filter and removes
-its service entry where permitted; turning it on restores it. Clicking the remote
-status opens Android Accessibility settings; clicking the Bluetooth status opens
-Bluetooth settings.
+status (primary colour when active, dim when inactive), and a **BT** indicator that is
+dim when Bluetooth is off/unavailable, bright when ready, and green when connected to
+a Bluetooth speaker or headset. Turning the switch off disarms the accessibility key
+filter and removes its service entry where permitted; turning it on restores it.
+Clicking the remote status opens Android Accessibility settings; clicking the
+Bluetooth status opens Bluetooth settings when the device provides one.
 The **Local port** field sits on the **PulseAudio** radio line, and the HTTP host sits
 beside the **HTTP** radio. Settings, including the backend radios, HTTP host, Local
 port, MPD server:output, buffer, and toggles, are editable with touch or the remote D-pad while the selected

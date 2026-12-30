@@ -14,10 +14,12 @@ adaptive screen and a background foreground service.
   Android audio is in use.
 - Compact status row above the backend choice has a remote-service switch, shows
   whether the accessibility service is active (primary when active, dim when
-  inactive) and Bluetooth on/off (dim when off); both labels open their Android
+  inactive), and shows **BT** dim when off/unavailable, bright when ready, or green
+  when connected to a Bluetooth speaker/headset; both labels open their Android
   settings page when clicked.
 - Settings are editable while stopped and locked while the selected backend is
-  active; D-pad/focus order is remote-friendly.
+  active (the remote-service switch stays available); D-pad/focus order is
+  remote-friendly.
 
 ## Zero-config defaults
 

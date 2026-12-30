@@ -7,8 +7,13 @@ import android.content.Intent
 import android.content.ServiceConnection
 import android.content.pm.PackageManager
 import android.content.res.Configuration
+import android.media.AudioDeviceCallback
+import android.media.AudioDeviceInfo
+import android.media.AudioManager
 import android.os.Bundle
+import android.os.Handler
 import android.os.IBinder
+import android.os.Looper
 import android.provider.Settings
 import android.util.Log
 import android.view.KeyEvent
@@ -73,6 +78,15 @@ class MainActivity : AppCompatActivity() {
     private var httpProbeJob: Job? = null
     private val remoteFeedback by lazy {
         RemoteButtonFeedback(binding.btnPlayback, binding.btnPrev, binding.btnNext)
+    }
+    private val bluetoothAudioCallback = object : AudioDeviceCallback() {
+        override fun onAudioDevicesAdded(addedDevices: Array<out AudioDeviceInfo>?) {
+            runOnUiThread { updateBluetoothStatus() }
+        }
+
+        override fun onAudioDevicesRemoved(removedDevices: Array<out AudioDeviceInfo>?) {
+            runOnUiThread { updateBluetoothStatus() }
+        }
     }
 
     private val connection = object : ServiceConnection {
@@ -328,18 +342,33 @@ class MainActivity : AppCompatActivity() {
     private fun updateBluetoothStatus() {
         val adapter = getSystemService(BluetoothManager::class.java)?.adapter
         val enabled = adapter != null && runCatching { adapter.isEnabled }.getOrDefault(false)
-        binding.tvBluetoothStatus.text = when {
-            adapter == null -> "BT: N/A"
-            enabled -> "BT: On"
-            else -> "BT: Off"
-        }
+        val speakerConnected = enabled && hasBluetoothAudioOutput()
         binding.tvBluetoothStatus.setTextColor(
             ContextCompat.getColor(
                 this,
-                if (enabled) R.color.colorPrimary else R.color.text_secondary
+                when {
+                    speakerConnected -> R.color.status_ok
+                    enabled -> R.color.text_primary
+                    else -> R.color.text_secondary
+                }
             )
         )
         binding.tvBluetoothStatus.alpha = if (enabled) 1f else 0.55f
+    }
+
+    private fun hasBluetoothAudioOutput(): Boolean {
+        val audio = getSystemService(AudioManager::class.java) ?: return false
+        return runCatching {
+            audio.getDevices(AudioManager.GET_DEVICES_OUTPUTS).any { device ->
+                when (device.type) {
+                    AudioDeviceInfo.TYPE_BLUETOOTH_A2DP,
+                    AudioDeviceInfo.TYPE_BLUETOOTH_SCO,
+                    AudioDeviceInfo.TYPE_BLE_HEADSET,
+                    AudioDeviceInfo.TYPE_BLE_SPEAKER -> true
+                    else -> false
+                }
+            }
+        }.getOrDefault(false)
     }
 
     private fun syncMpdOutputCheckbox() {
@@ -527,7 +556,6 @@ class MainActivity : AppCompatActivity() {
         setControlState(binding.etBuffer, editable)
         setControlState(binding.swDarkMode, editable)
         setControlState(binding.cbStartAtBoot, editable)
-        setControlState(binding.swRemoteControl, editable)
         syncMpdOutputCheckbox()
         binding.layoutPort.alpha = if (pulse && editable) 1f else 0.45f
         binding.tvBufferLabel.alpha = if (editable) 1f else 0.45f
@@ -555,6 +583,9 @@ class MainActivity : AppCompatActivity() {
 
     override fun onPause() {
         AccessibilitySession.setStatusListener(null)
+        getSystemService(AudioManager::class.java)?.unregisterAudioDeviceCallback(
+            bluetoothAudioCallback
+        )
         service?.uiVisible = false
         RemoteKeyDispatcher.setUiVisible(false)
         remoteFeedback.clear()
@@ -570,6 +601,10 @@ class MainActivity : AppCompatActivity() {
         AccessibilitySession.setStatusListener {
             runOnUiThread { syncRemoteControlRow() }
         }
+        getSystemService(AudioManager::class.java)?.registerAudioDeviceCallback(
+            bluetoothAudioCallback,
+            Handler(Looper.getMainLooper())
+        )
         AccessibilitySession.arm(this)
         service?.uiVisible = true
         RemoteKeyDispatcher.setUiVisible(true)
@@ -880,8 +915,7 @@ class MainActivity : AppCompatActivity() {
         binding.etBuffer,
         binding.swDarkMode,
         binding.cbStartAtBoot,
-        binding.cbMpdOutput,
-        binding.swRemoteControl -> true
+        binding.cbMpdOutput -> true
         else -> false
     }
 
