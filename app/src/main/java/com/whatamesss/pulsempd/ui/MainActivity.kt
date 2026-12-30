@@ -570,7 +570,6 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onPause() {
-        AccessibilitySession.setStatusListener(null)
         getSystemService(AudioManager::class.java)?.unregisterAudioDeviceCallback(
             bluetoothAudioCallback
         )
@@ -586,9 +585,6 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
-        AccessibilitySession.setStatusListener {
-            runOnUiThread { syncRemoteControlRow() }
-        }
         getSystemService(AudioManager::class.java)?.registerAudioDeviceCallback(
             bluetoothAudioCallback,
             Handler(Looper.getMainLooper())

@@ -68,19 +68,23 @@ data class NowPlaying(
             status: Map<String, String>,
             song: Map<String, String>,
         ): NowPlaying {
-            val status = status.mapKeys { it.key.lowercase() }
-            val song = song.mapKeys { it.key.lowercase() }
-            val state = when (status["state"]?.lowercase()) {
+            val statusFields = status.mapKeys { it.key.lowercase() }
+            val songFields = song.mapKeys { it.key.lowercase() }
+            val state = when (statusFields["state"]?.lowercase()) {
                 "play" -> State.PLAY
                 "pause" -> State.PAUSE
                 else -> State.STOP
             }
             // Older MPD versions report a single "time: elapsed:duration"
             // field instead of separate "elapsed" and "duration" values.
-            val time = status["time"]
-            val station = stationOf(song["name"], song["file"])
-            var title = clean(song["title"])
-                ?: if (station == null) clean(song["name"]) ?: songFileName(song["file"]) else null
+            val time = statusFields["time"]
+            val station = stationOf(songFields["name"], songFields["file"])
+            var title = clean(songFields["title"])
+                ?: if (station == null) {
+                    clean(songFields["name"]) ?: songFileName(songFields["file"])
+                } else {
+                    null
+                }
             var trailingStation = station
             // A stream with no ICY title can only be labelled by its station;
             // showing it twice would be noise.
@@ -91,13 +95,13 @@ data class NowPlaying(
             return NowPlaying(
                 state = state,
                 title = title,
-                artist = song["artist"],
+                artist = songFields["artist"],
                 station = trailingStation,
-                elapsedSeconds = seconds(status["elapsed"])
+                elapsedSeconds = seconds(statusFields["elapsed"])
                     ?: seconds(time?.substringBefore(':')),
-                durationSeconds = seconds(status["duration"])
+                durationSeconds = seconds(statusFields["duration"])
                     ?: seconds(time?.substringAfter(':')),
-                audioFormat = audioFormat(status["audio"]),
+                audioFormat = audioFormat(statusFields["audio"]),
             )
         }
 

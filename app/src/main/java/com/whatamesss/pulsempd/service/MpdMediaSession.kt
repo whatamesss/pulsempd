@@ -120,10 +120,6 @@ class MpdMediaSession(
 
     private val session = MediaSession(context, TAG).apply {
         setCallback(callbacks, Handler(Looper.getMainLooper()))
-        setFlags(
-            MediaSession.FLAG_HANDLES_MEDIA_BUTTONS or
-                MediaSession.FLAG_HANDLES_TRANSPORT_CONTROLS
-        )
         setMetadata(
             MediaMetadata.Builder()
                 .putString(MediaMetadata.METADATA_KEY_TITLE, "PulseMPD")

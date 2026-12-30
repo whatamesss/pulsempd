@@ -73,9 +73,6 @@ internal object AccessibilitySession {
     @Volatile
     private var recoveryCheck: Runnable? = null
 
-    @Volatile
-    private var statusListener: (() -> Unit)? = null
-
     fun arm(context: Context) {
         val app = context.applicationContext
         if (!isRemoteControlEnabled(app)) return
@@ -88,7 +85,6 @@ internal object AccessibilitySession {
         service?.armKeyFilter()
         AccessibilitySettings.addSelf(app)
         if (service != null) cancelConnectionRecovery() else scheduleConnectionRecovery(app)
-        notifyStatusChanged()
     }
 
     /**
@@ -119,7 +115,6 @@ internal object AccessibilitySession {
             // listed so the next launch or server start can arm it again.
             connected.get()?.disableSelf()
         }
-        notifyStatusChanged()
     }
 
     private fun scheduleConnectionRecovery(context: Context) {
@@ -177,19 +172,6 @@ internal object AccessibilitySession {
     fun canWriteSecureSettings(context: Context): Boolean =
         AccessibilitySettings.canWriteSecureSettings(context.applicationContext)
 
-    fun isRemoteControlActive(context: Context): Boolean =
-        isRemoteControlEnabled(context) &&
-            isArmed(context) &&
-            connected.get() != null
-
-    fun setStatusListener(listener: (() -> Unit)?) {
-        statusListener = listener
-    }
-
-    private fun notifyStatusChanged() {
-        statusListener?.invoke()
-    }
-
     fun isArmed(context: Context): Boolean {
         val app = context.applicationContext
         val prefs = AccessibilityState.prefs(app)
@@ -212,7 +194,6 @@ internal object AccessibilitySession {
             isArmed(context) -> service.armKeyFilter()
             else -> bindUnarmedService(service, app)
         }
-        notifyStatusChanged()
     }
 
     private fun bindUnarmedService(
@@ -249,14 +230,12 @@ internal object AccessibilitySession {
         if (connected.get() === service) {
             connected.clear()
             if (isArmed(context)) scheduleConnectionRecovery(context)
-            notifyStatusChanged()
         }
     }
 
     internal fun resetForTests() {
         cancelConnectionRecovery()
         connected.clear()
-        statusListener = null
     }
 }
 

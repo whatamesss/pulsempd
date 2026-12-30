@@ -6,6 +6,9 @@ Always-dark UI with a clearer compact control row and option highlights.
 
 - **Always dark** — the Dark mode toggle and preference are removed; PulseMPD
   stays in its dark theme.
+- **PulseAudio status card** — shows the connected client name and stream format
+  in green when a client is connected, and stays neutral while listening for a
+  client. Only one client is allowed at a time.
 - **Compact control row** — above **PulseAudio** / **HTTP**, a compact muted
   **MPD output** switch, the **Remote service** checkbox (text first, checkbox
   after), and the **Start at boot** checkbox are evenly spaced and centered across

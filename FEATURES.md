@@ -1,7 +1,7 @@
 # PulseMPD Features
 
 PulseMPD turns an Android phone or TV into an MPD audio endpoint with a single
-adaptive screen and a background foreground service.
+adaptive screen and a foreground service for background playback.
 
 ## Interface
 
@@ -9,7 +9,9 @@ adaptive screen and a background foreground service.
   and settings.
 - Adapts to phone, tablet, TV, portrait, and landscape layouts; always dark.
 - Shows server status, local address, connected client and stream format, MPD
-  now playing/status, and an optional USB DAC label with model name.
+  now playing/status, and an optional USB DAC label with model name. The status
+  card is neutral while listening for a client and green with the client name and
+  stream format when one is connected; only one client is allowed at a time.
 - USB label is green while direct USB is connected or playing and grey while
   Android audio is in use.
 - Compact row above the backend choice evenly spaces a muted **MPD output**
@@ -41,9 +43,9 @@ adaptive screen and a background foreground service.
   enables/disables the configured MPD output.
 - **MPD output** switch controls automatic MPD output switching; off, startup
   disables MPD output so another client can claim the single slot. The switch state
-  persists across launches and switches itself off when the output is disabled
-  remotely while the server is running. In HTTP mode it is off, disabled, and greyed
-  out, and the configured MPD output is disconnected.
+  persists for the current app/server session and switches itself off when the
+  output is disabled remotely while the server is running. In HTTP mode it is off,
+  disabled, and greyed out, and the configured MPD output is disconnected.
 - **HTTP:** plays MPD’s `httpd` stream with Android `MediaPlayer` and platform
   codecs; reports unreachable hosts, timeouts, and stopped streams.
 - One PulseAudio client at a time; an external client can play even while MPD
@@ -115,14 +117,13 @@ adaptive screen and a background foreground service.
 
 ## Background and recovery
 
-- Foreground service with ongoing notification and partial wake lock.
-- Sticky service restart and the accessibility binding resume a wanted server
-  after a process kill within the same boot. A full reboot clears the wanted
-  state, so the server starts after boot only when **Start at boot** is enabled.
+- Foreground service with ongoing notification, partial wake lock, and Wi-Fi lock
+  while active.
+- A wanted server survives a process kill or app update within the same boot via
+  sticky service restart or the optional accessibility binding. A full reboot clears
+  the wanted state, so the server starts after boot only when **Start at boot** is
+  enabled.
 - Start at boot restores the saved backend where TV firmware allows it.
-- Sticky service restart resumes the saved backend after a process kill.
-- Optional accessibility binding resumes a wanted server immediately after a
-  kill.
 - Saved MPD-output state disables stale outputs after an unclean exit.
 - Shutdown/reboot broadcasts disable MPD and release the accessibility filter.
 - Settings and backend choice persist across restarts and app updates.

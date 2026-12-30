@@ -400,23 +400,6 @@ class AccessibilitySessionTest {
     }
 
     @Test
-    fun remoteControlActiveTracksBindingAndArmedState() {
-        AccessibilitySession.arm(app)
-        assertFalse(AccessibilitySession.isRemoteControlActive(app))
-
-        val service = mockk<RemoteKeyAccessibilityService>(relaxed = true)
-        AccessibilitySession.onServiceConnected(service, app)
-        assertTrue(AccessibilitySession.isRemoteControlActive(app))
-
-        AccessibilitySession.onServiceDestroyed(service, app)
-        assertFalse(AccessibilitySession.isRemoteControlActive(app))
-
-        AccessibilitySession.onServiceConnected(service, app)
-        AccessibilitySession.disarm(app)
-        assertFalse(AccessibilitySession.isRemoteControlActive(app))
-    }
-
-    @Test
     fun disabledRemoteControlDoesNotArmOrFilterKeys() {
         AccessibilitySession.setRemoteControlEnabled(app, false)
         val service = mockk<RemoteKeyAccessibilityService>(relaxed = true)
@@ -425,7 +408,6 @@ class AccessibilitySessionTest {
         AccessibilitySession.onServiceConnected(service, app)
 
         assertFalse(AccessibilitySession.isArmed(app))
-        assertFalse(AccessibilitySession.isRemoteControlActive(app))
         assertEquals("", enabledServices())
         verify(exactly = 0) { service.armKeyFilter() }
         verify(exactly = 1) { service.disarmKeyFilter() }

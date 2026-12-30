@@ -420,15 +420,13 @@ class UsbAudioManager(context: Context) : DirectAudioOutput {
     }
 
     private fun clearReady(deviceName: String? = null) {
-        var changed = false
         synchronized(this) {
             val current = ready ?: return
             if (deviceName != null && current.device.deviceName != deviceName) return
             ready = null
             versionCounter.incrementAndGet()
-            changed = true
         }
-        if (changed) stateListener?.invoke()
+        stateListener?.invoke()
     }
 
     private fun deviceModel(device: UsbDevice): String? =

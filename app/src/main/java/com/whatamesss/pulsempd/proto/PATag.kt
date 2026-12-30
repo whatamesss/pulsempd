@@ -120,7 +120,6 @@ object PASubscription {
 
 object PAConst {
     const val DEFAULT_PORT     = 4713
-    const val COOKIE_LENGTH    = 256
     const val PROTOCOL_VERSION = 16   // claim v16 to keep things simple
     const val INVALID_INDEX    = 0xFFFFFFFFL
     const val VOLUME_NORM      = 0x10000L
@@ -130,13 +129,4 @@ object PAConst {
     const val SAMPLE_RATE      = 44100
     const val CHANNELS         = 2  // stereo
     const val SAMPLE_FORMAT    = PASampleFormat.S16LE
-    const val BYTES_PER_SAMPLE = 2  // S16
-    const val BYTES_PER_FRAME  = CHANNELS * BYTES_PER_SAMPLE  // 4
-
-    // Buffer: ~200ms of audio
-    const val FRAG_FRAMES      = SAMPLE_RATE / 5   // 8820 frames
-    const val FRAG_BYTES       = FRAG_FRAMES * BYTES_PER_FRAME  // 35280
-
-    // Playback buffer attrs
-    const val MAX_BYTES        = FRAG_BYTES * 8  // maxlength
 }

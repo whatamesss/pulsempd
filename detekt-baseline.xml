@@ -6,17 +6,11 @@
     <ID>CyclomaticComplexMethod:PulseClientHandler.kt$PulseClientHandler$private fun handleCommandFrame(frame: PulseFrame)</ID>
     <ID>CyclomaticComplexMethod:PulseClientHandler.kt$PulseClientHandler$private fun handleCreatePlayback(r: TagStructReader, tag: Long)</ID>
     <ID>CyclomaticComplexMethod:PulseClientHandler.kt$PulseClientHandler$private fun handleCreateRecord(r: TagStructReader, tag: Long)</ID>
-    <ID>CyclomaticComplexMethod:TagStructReader.kt$TagStructReader$fun skipField()</ID>
     <ID>LargeClass:PulseClientHandler.kt$PulseClientHandler</ID>
     <ID>LongMethod:PulseClientHandler.kt$PulseClientHandler$private fun handleCommandFrame(frame: PulseFrame)</ID>
     <ID>LongMethod:PulseClientHandler.kt$PulseClientHandler$private fun handleCreatePlayback(r: TagStructReader, tag: Long)</ID>
     <ID>LongMethod:PulseClientHandler.kt$PulseClientHandler$private fun handleCreateRecord(r: TagStructReader, tag: Long)</ID>
     <ID>MatchingDeclarationName:ServerState.kt$ServerAudioState</ID>
-    <ID>MaxLineLength:PulseClientHandler.kt$PulseClientHandler$Log.i(TAG, "CREATE_RECORD: format=$format ch=$channels rate=$rate chanMap=${channelMap.toList()} fragsize=$fragsize")</ID>
-    <ID>MaxLineLength:PulseClientHandler.kt$PulseClientHandler$val actualMax = if (maxlength &gt; 0 &amp;&amp; maxlength != PAConst.INVALID_INDEX) maxlength else PAConst.MAX_BYTES.toLong()</ID>
-    <ID>MaxLineLength:PulseClientHandler.kt$PulseClientHandler$val actualMin = if (minreq &gt; 0 &amp;&amp; minreq != PAConst.INVALID_INDEX) minreq else PAConst.MINREQ_BYTES.toLong()</ID>
-    <ID>MaxLineLength:PulseClientHandler.kt$PulseClientHandler$val actualPre = if (prebuf &gt; 0 &amp;&amp; prebuf != PAConst.INVALID_INDEX) prebuf else PAConst.PREBUF_BYTES.toLong()</ID>
-    <ID>MaxLineLength:PulseClientHandler.kt$PulseClientHandler$val actualTl = if (tlength &gt; 0 &amp;&amp; tlength != PAConst.INVALID_INDEX) tlength else PAConst.TL_BYTES.toLong()</ID>
     <ID>SwallowedException:PulseClientHandler.kt$PulseClientHandler$e: EOFException</ID>
     <ID>TooGenericExceptionCaught:AudioPlayer.kt$AudioPlayer$e: Exception</ID>
     <ID>TooGenericExceptionCaught:PulseAudioService.kt$PulseAudioService$e: Exception</ID>

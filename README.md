@@ -104,9 +104,11 @@ protocol version 16) in Kotlin and accepts connections using the standard
   PCM is evicted if the local output stalls, while PulseAudio write credit refills
   from wall-clock stream time, so a stuck, muted, or disabled TV output never
   backpressures the tunnel or stalls MPD's other endpoints.
-- Only one connection is served at a time. A connected client plays even while MPD
-  is stopped; audio focus is requested for its stream and released when the stream
-  ends.
+- Only one connection is served at a time. While listening with no client, the
+  status card reads `Client: None` in neutral text; when a client connects it shows
+  the client name and stream format in green. A connected client plays even while
+  MPD is stopped; audio focus is requested for its stream and released when the
+  stream ends.
 - Because PulseMPD connects to the configured MPD server by default and accepts
   only one PulseAudio client, the easiest way to connect another client directly
   to the Pulse server is to disable MPD's Pulse output from another MPD endpoint
@@ -116,8 +118,8 @@ protocol version 16) in Kotlin and accepts connections using the standard
 
 The **Buffer (ms)** field sets the PulseAudio queue size (default 2000 ms). Raise
 it if playback hiccups; lower it to reduce latency. The queue drops the oldest audio if
-it fills. Above the **PulseAudio** / **HTTP** selection, a compact row has an
-**MPD output** switch (a compact, muted switch), the **Remote service** checkbox
+it fills. Above the **PulseAudio** / **HTTP** selection, a compact row has a muted
+**MPD output** switch, the **Remote service** checkbox
 (text first, checkbox after), and the **Start at boot** checkbox, all evenly spaced
 and centered across the row. In portrait, **MPD output** takes the first centered line
 and **Remote service** and **Start at boot** share the next centered line, wrapping

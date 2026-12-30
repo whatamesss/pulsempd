@@ -26,6 +26,9 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import kotlin.concurrent.thread
 
+private const val AUTH_COOKIE_BYTES = 256
+private const val CLIENT_MAXLENGTH = 282_240L
+
 @RunWith(RobolectricTestRunner::class)
 @Suppress("LargeClass")
 class PulseClientHandlerTest {
@@ -43,7 +46,7 @@ class PulseClientHandlerTest {
                 tag = 1,
                 body = {
                     it.writeU32(30)
-                    it.writeArbitrary(ByteArray(PAConst.COOKIE_LENGTH))
+                    it.writeArbitrary(ByteArray(AUTH_COOKIE_BYTES))
                 }
             )
 
@@ -282,7 +285,7 @@ class PulseClientHandlerTest {
             assertEquals(0L, createReply.readU32())
             assertEquals(0L, createReply.readU32())
             assertEquals(requestedTl, createReply.readU32())
-            assertEquals(PAConst.MAX_BYTES.toLong(), createReply.readU32())
+            assertEquals(CLIENT_MAXLENGTH, createReply.readU32())
             assertEquals(requestedTl, createReply.readU32())
             assertEquals(8_192L, createReply.readU32())
             assertEquals(4_096L, createReply.readU32())
@@ -362,7 +365,7 @@ class PulseClientHandlerTest {
             assertEquals(0L, reply.readU32())
             assertEquals(0L, reply.readU32())
             assertEquals(24_576L, reply.readU32())          // requested_bytes
-            assertEquals(PAConst.MAX_BYTES.toLong(), reply.readU32())
+            assertEquals(CLIENT_MAXLENGTH, reply.readU32())
             assertEquals(24_576L, reply.readU32())          // negotiated tlength
             assertEquals(8_192L, reply.readU32())           // prebuf
             assertEquals(4_096L, reply.readU32())           // minreq
@@ -1008,7 +1011,7 @@ class PulseClientHandlerTest {
         w.writeChannelMap(byteArrayOf(1, 2))
         w.writeU32(PAConst.INVALID_INDEX)
         w.writeString("AndroidSink")
-        w.writeU32(PAConst.MAX_BYTES.toLong())
+        w.writeU32(CLIENT_MAXLENGTH)
         w.writeBoolean(corked)
         w.writeU32(tlength)
         w.writeU32(8_192L)
@@ -1031,7 +1034,7 @@ class PulseClientHandlerTest {
         w.writeChannelMap(byteArrayOf(3))
         w.writeU32(PAConst.INVALID_INDEX)
         w.writeString("AndroidSource")
-        w.writeU32(PAConst.MAX_BYTES.toLong())
+        w.writeU32(CLIENT_MAXLENGTH)
         w.writeBoolean(false)
         w.writeU32(4_096L)
         repeat(7) { w.writeBoolean(false) }
@@ -1103,7 +1106,7 @@ class PulseClientHandlerTest {
                 tag = 100,
                 body = {
                     it.writeU32(16)
-                    it.writeArbitrary(ByteArray(PAConst.COOKIE_LENGTH))
+                    it.writeArbitrary(ByteArray(AUTH_COOKIE_BYTES))
                 }
             )
             val reply = TagStructReader(readCommandFrame().payload)

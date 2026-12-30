@@ -12,9 +12,8 @@
     </style>
 
     <!-- Brushed-aluminum button: Material 3 pill shape and typography with a
-         beveled metal face instead of a flat fill. -->
+         custom drawn metal face instead of a flat fill. -->
     <style name="Widget.PulseMPD.AluminumButton" parent="Widget.Material3.Button">
-        <item name="android:background">@drawable/btn_aluminum</item>
         <item name="backgroundTint">@null</item>
         <item name="android:backgroundTint">@null</item>
         <item name="android:textColor">@color/btn_text</item>

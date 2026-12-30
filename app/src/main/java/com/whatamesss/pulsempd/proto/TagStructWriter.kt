@@ -22,11 +22,6 @@ class TagStructWriter {
         out.write(b)
     }
 
-    fun writeU8(v: Int) {
-        out.write(PATag.U8.toInt())
-        out.write(v and 0xFF)
-    }
-
     fun writeBoolean(v: Boolean) {
         out.write(if (v) PATag.BOOLEAN_TRUE.toInt() else PATag.BOOLEAN_FALSE.toInt())
     }

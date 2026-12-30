@@ -14,7 +14,6 @@ class TagStructReaderWriterTest {
     fun roundTripPrimitiveAndCompositeFields() {
         val writer = TagStructWriter()
         writer.writeU32(0xFFFFFFFFL)
-        writer.writeU8(255)
         writer.writeBoolean(true)
         writer.writeBoolean(false)
         writer.writeString("hello")
@@ -26,7 +25,6 @@ class TagStructReaderWriterTest {
 
         val reader = TagStructReader(writer.toByteArray())
         assertEquals(0xFFFFFFFFL, reader.readU32())
-        assertEquals(255, reader.readU8())
         assertTrue(reader.readBoolean())
         assertFalse(reader.readBoolean())
         assertEquals("hello", reader.readString())
