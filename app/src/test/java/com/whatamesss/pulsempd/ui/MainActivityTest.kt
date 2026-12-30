@@ -735,7 +735,7 @@ class MainActivityTest {
             "MPD output off",
             activity.view<TextView>(R.id.tvNowPlaying).text.toString()
         )
-        assertEquals(0.45f, activity.view<View>(R.id.layoutNowPlaying).alpha)
+        assertEquals(0.32f, activity.view<View>(R.id.layoutNowPlaying).alpha)
     }
 
     @Test
@@ -779,14 +779,14 @@ class MainActivityTest {
                 idleMain()
             }
             assertTrue(text.text.toString().startsWith("Playing"))
-            assertEquals(0.45f, row.alpha)
+            assertEquals(0.32f, row.alpha)
 
             invokeOnStateChanged(
                 activity,
                 ServerState.ClientConnected("10.0.0.88", "127.0.0.1", 4713, "16:44.1k")
             )
             idleMain()
-            assertEquals(0.45f, row.alpha)
+            assertEquals(0.32f, row.alpha)
 
             invokeOnStateChanged(
                 activity,
@@ -804,7 +804,7 @@ class MainActivityTest {
 
             invokeOnStateChanged(activity, ServerState.Running(4713, "127.0.0.1"))
             idleMain()
-            assertEquals(0.45f, row.alpha)
+            assertEquals(0.32f, row.alpha)
         }
     }
 

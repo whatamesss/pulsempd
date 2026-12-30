@@ -531,9 +531,9 @@ class MainActivity : AppCompatActivity() {
         setControlState(binding.etMpd, editable)
         setControlState(binding.etBuffer, editable)
         syncMpdOutputSwitch()
-        binding.layoutPort.alpha = if (pulse && editable) 1f else 0.45f
-        binding.tvBufferLabel.alpha = if (editable) 1f else 0.45f
-        binding.tvMpdLabel.alpha = if (editable) 1f else 0.45f
+        binding.layoutPort.alpha = if (pulse && editable) 1f else DIMMED_ALPHA
+        binding.tvBufferLabel.alpha = if (editable) 1f else DIMMED_ALPHA
+        binding.tvMpdLabel.alpha = if (editable) 1f else DIMMED_ALPHA
 
         applyControlFocusLinks(http, pulse)
         refocusDisabledSetting(active, http)

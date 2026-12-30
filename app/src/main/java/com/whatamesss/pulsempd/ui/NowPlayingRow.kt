@@ -132,6 +132,5 @@ class NowPlayingRow(
 
     private companion object {
         const val REFRESH_MS = 5_000L
-        const val DIMMED_ALPHA = 0.45f
     }
 }

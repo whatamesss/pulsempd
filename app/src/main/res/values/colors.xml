@@ -3,8 +3,8 @@
     <color name="background">#F5F5F5</color>
     <color name="card_background">#FFFFFF</color>
     <color name="text_primary">#1A1A1A</color>
-    <color name="text_secondary">#757575</color>
-    <color name="playback_caption">#CCCCCC</color>
+    <color name="text_secondary">#8E8E8E</color>
+    <color name="playback_caption">#D8D8D8</color>
     <color name="accent">#1565C0</color>
     <!-- Material3 seeds -->
     <color name="colorPrimary">#1565C0</color>
@@ -18,7 +18,7 @@
     <color name="source_error">#B26A00</color>
     <color name="status_ok">#2E7D32</color>
     <!-- Disconnected USB indicator: clearly grey on a light page. -->
-    <color name="usb_inactive">#9E9E9E</color>
+    <color name="usb_inactive">#B5B5B5</color>
     <color name="control_focus_fill">#1F1565C0</color>
     <color name="switch_thumb_on">#1565C0</color>
     <color name="switch_thumb_off">#9E9E9E</color>

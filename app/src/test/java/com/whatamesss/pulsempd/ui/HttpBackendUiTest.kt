@@ -116,11 +116,11 @@ class HttpBackendUiTest {
         assertTrue(host.isEnabled && host.isFocusable)
         assertFalse(port.isEnabled)
         assertFalse(port.isFocusable)
-        assertEquals(0.45f, portRow.alpha)
+        assertEquals(0.32f, portRow.alpha)
         assertFalse(mpdOutput.isChecked)
         assertFalse(mpdOutput.isEnabled)
         assertFalse(mpdOutput.isFocusable)
-        assertEquals(0.45f, mpdOutput.alpha)
+        assertEquals(0.32f, mpdOutput.alpha)
         assertEquals("HTTP STREAM STATUS", activity.view<TextView>(R.id.tvStatusLabel).text.toString())
         assertEquals("REMOTE ADDRESS", activity.view<TextView>(R.id.tvAddressLabel).text.toString())
         assertEquals("playback stopped", activity.view<TextView>(R.id.tvStatus).text.toString())
@@ -268,7 +268,7 @@ class HttpBackendUiTest {
 
         assertEquals(View.VISIBLE, activity.view<View>(R.id.layoutNowPlaying).visibility)
         assertEquals("MPD output off", activity.view<TextView>(R.id.tvNowPlaying).text.toString())
-        assertEquals(0.45f, activity.view<View>(R.id.layoutNowPlaying).alpha)
+        assertEquals(0.32f, activity.view<View>(R.id.layoutNowPlaying).alpha)
     }
 
     @Test
@@ -447,9 +447,9 @@ class HttpBackendUiTest {
 
         invokeOnStateChanged(activity, ServerState.Running(4713, "127.0.0.1"))
         idleMain()
-        assertEquals(0.45f, bufferLabel.alpha)
-        assertEquals(0.45f, buffer.alpha)
-        assertEquals(0.45f, mpdLabel.alpha)
+        assertEquals(0.32f, bufferLabel.alpha)
+        assertEquals(0.32f, buffer.alpha)
+        assertEquals(0.32f, mpdLabel.alpha)
 
         invokeOnStateChanged(activity, ServerState.Idle)
         idleMain()

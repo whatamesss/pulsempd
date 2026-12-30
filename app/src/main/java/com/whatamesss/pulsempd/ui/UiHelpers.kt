@@ -100,6 +100,8 @@ internal fun titleColor(context: Context, state: ServerState): Int =
         context.getColor(R.color.text_primary)
     }
 
+internal const val DIMMED_ALPHA = 0.32f
+
 internal fun setControlState(view: View, enabled: Boolean) {
     view.isEnabled = enabled
     view.isFocusable = enabled
@@ -107,5 +109,5 @@ internal fun setControlState(view: View, enabled: Boolean) {
     // soft keyboard would never open again after a server run. Restore it
     // explicitly when the field becomes editable again.
     if (view is EditText) view.isFocusableInTouchMode = enabled
-    view.alpha = if (enabled) 1f else 0.45f
+    view.alpha = if (enabled) 1f else DIMMED_ALPHA
 }
