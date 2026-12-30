@@ -8,6 +8,9 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 
 @RunWith(RobolectricTestRunner::class)
 class MpdOutputControllerTest {
@@ -321,6 +324,60 @@ class MpdOutputControllerTest {
 
             Thread.sleep(400)
             assertEquals(1, mpd.commands.count { it == "enableoutput 1" })
+        }
+    }
+
+    @Test
+    fun staleMonitorDoesNotDisableOutputAfterQuickReenable() {
+        FakeMpdServer().use { mpd ->
+            saveConfig(mpd)
+            var notified = false
+            val controller = MpdOutputController(
+                context,
+                onRemoteDisabled = { notified = true },
+                monitorIntervalMs = 300,
+            )
+            val outputsSeen = AtomicInteger(0)
+            val firstMonitorIn = CountDownLatch(1)
+            val enableWaiting = CountDownLatch(1)
+            val releaseMonitor = CountDownLatch(1)
+            val releaseEnable = CountDownLatch(1)
+            mpd.outputsHook = {
+                when (outputsSeen.incrementAndGet()) {
+                    2 -> {
+                        firstMonitorIn.countDown()
+                        releaseMonitor.await()
+                    }
+                    4 -> {
+                        enableWaiting.countDown()
+                        releaseEnable.await()
+                    }
+                }
+            }
+            try {
+                controller.enable()
+                mpd.awaitCommand("enableoutput 1")
+                mpd.setOutputEnabled(1, false)
+                assertTrue("monitor did not query outputs", firstMonitorIn.await(5, TimeUnit.SECONDS))
+
+                controller.disableKnownOutput()
+                controller.enable()
+                assertTrue("reenable did not reach outputs", enableWaiting.await(5, TimeUnit.SECONDS))
+
+                releaseMonitor.countDown()
+                Thread.sleep(200)
+                releaseEnable.countDown()
+
+                awaitCondition("output was not re-enabled") {
+                    mpd.commands.count { it == "enableoutput 1" } >= 2
+                }
+                assertTrue(MpdOutputPreferences.isEnabled(context))
+                assertFalse(notified)
+            } finally {
+                releaseMonitor.countDown()
+                releaseEnable.countDown()
+                controller.disableBlocking()
+            }
         }
     }
 

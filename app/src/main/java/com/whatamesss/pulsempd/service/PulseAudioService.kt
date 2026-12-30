@@ -115,6 +115,8 @@ class PulseAudioService : LifecycleService() {
     // Allow a single client at a time so two devices cannot fight over playback.
     private val activeClient = AtomicReference<Socket?>(null)
     private val focusResumeToken = AtomicLong(0L)
+    private val mpdLifecycleLock = Any()
+    private var mpdLifecycleVersion = 0L
     @Volatile
     private var focusResumeJob: Job? = null
     private val mpdOutput by lazy {
@@ -328,6 +330,7 @@ class PulseAudioService : LifecycleService() {
             enterForeground(lastNotificationText)
             return
         }
+        synchronized(mpdLifecycleLock) { mpdLifecycleVersion++ }
         clearHttpCommandState()
         activeBackend = BackendPreferences.load(this)
         activePort = port
@@ -719,20 +722,24 @@ class PulseAudioService : LifecycleService() {
      * output only when this PulseAudio server is already listening.
      */
     fun setMpdOutputEnabled(enabled: Boolean) {
-        if (!enabled) {
-            mpdOutput.disableKnownOutput()
-            closeDisabledClientLater()
-            return
-        }
-        if (activeBackend != AudioBackend.PULSEAUDIO) return
-        val listening = state is ServerState.Running ||
-            state is ServerState.ClientConnected
-        if (listening && MpdPreferences.load(this).isConfigured) {
-            mpdOutput.enable()
+        synchronized(mpdLifecycleLock) {
+            mpdLifecycleVersion++
+            if (!enabled) {
+                mpdOutput.disableKnownOutput()
+                closeDisabledClientLater()
+                return
+            }
+            if (activeBackend != AudioBackend.PULSEAUDIO) return
+            val listening = state is ServerState.Running ||
+                state is ServerState.ClientConnected
+            if (listening && MpdPreferences.load(this).isConfigured) {
+                mpdOutput.enable()
+            }
         }
     }
 
     private fun onMpdOutputRemotelyDisabled() {
+        synchronized(mpdLifecycleLock) { mpdLifecycleVersion++ }
         closeDisabledClientLater()
         mpdOutputChangedListener?.invoke()
     }
@@ -765,22 +772,50 @@ class PulseAudioService : LifecycleService() {
         if (activeBackend != AudioBackend.PULSEAUDIO) return
         val config = MpdPreferences.load(this)
         if (!config.isConfigured) return
+        val lifecycleVersion = synchronized(mpdLifecycleLock) { mpdLifecycleVersion }
+        val preferenceVersion = MpdOutputPreferences.revision()
         lifecycleScope.launch(Dispatchers.IO) {
-            val normalizedIp = runCatching {
-                java.net.InetAddress.getByName(clientIp).hostAddress
-            }.getOrDefault(clientIp)
-            val hosts = NetworkNames.resolvedAddresses(config.host)
-            if (clientIp !in hosts && normalizedIp !in hosts) return@launch
+            if (!isConfiguredMpdHost(clientIp, config)) return@launch
             val enabled = MpdClient.isOutputEnabled(config).getOrNull() ?: return@launch
             if (!enabled) return@launch
-            if (activeBackend != AudioBackend.PULSEAUDIO) return@launch
-            val changed = !MpdOutputPreferences.isEnabled(this@PulseAudioService)
-            if (changed) {
-                MpdOutputPreferences.setEnabled(this@PulseAudioService, true)
+            if (applyExternalMpdEnable(config, lifecycleVersion, preferenceVersion)) {
+                mpdOutputChangedListener?.invoke()
             }
-            mpdOutput.enable()
-            if (changed) mpdOutputChangedListener?.invoke()
         }
+    }
+
+    private fun isConfiguredMpdHost(
+        clientIp: String,
+        config: MpdPreferences.Config,
+    ): Boolean {
+        val normalizedIp = runCatching {
+            java.net.InetAddress.getByName(clientIp).hostAddress
+        }.getOrDefault(clientIp)
+        val hosts = NetworkNames.resolvedAddresses(config.host)
+        return clientIp in hosts || normalizedIp in hosts
+    }
+
+    private fun applyExternalMpdEnable(
+        config: MpdPreferences.Config,
+        lifecycleVersion: Long,
+        preferenceVersion: Long,
+    ): Boolean = synchronized(mpdLifecycleLock) {
+        if (activeBackend != AudioBackend.PULSEAUDIO) return false
+        if (mpdLifecycleVersion != lifecycleVersion) return false
+        if (MpdOutputPreferences.revision() != preferenceVersion) return false
+        if (MpdPreferences.load(this) != config) return false
+        if (serverSocket?.isClosed != false || serverJob?.isActive != true) return false
+        val changed = !MpdOutputPreferences.isEnabled(this)
+        if (changed && !MpdOutputPreferences.setEnabledIfUnchanged(
+                this,
+                preferenceVersion,
+                true,
+            )
+        ) {
+            return false
+        }
+        mpdOutput.enable()
+        changed
     }
 
     /**
@@ -814,6 +849,7 @@ class PulseAudioService : LifecycleService() {
         awaitMpdDisable: Boolean = false,
         stopService: Boolean = true,
     ) {
+        synchronized(mpdLifecycleLock) { mpdLifecycleVersion++ }
         cancelFocusResume()
         usbAudioManager.setActive(false)
         val job = serverJob

@@ -55,6 +55,9 @@ class MpdOutputController(
     private var disableJob: Job? = null
     private var monitorJob: Job? = null
 
+    @Volatile
+    private var monitorToken = 0L
+
     @Synchronized
     fun enable(onEnabled: (() -> Unit)? = null) {
         if (!MpdOutputPreferences.isEnabled(context)) return
@@ -315,20 +318,21 @@ class MpdOutputController(
     private fun startMonitor(config: MpdPreferences.Config) {
         if (!active || focusSuppressed) return
         stopMonitorLocked()
+        val token = monitorToken
         monitorJob = scope.launch {
             while (isActive) {
                 delay(monitorIntervalMs)
-                if (!active || focusSuppressed || !MpdOutputPreferences.isEnabled(context)) {
-                    return@launch
-                }
+                if (!isMonitorCurrent(token)) return@launch
                 val enabled = MpdClient.isOutputEnabled(config).getOrNull() ?: continue
+                if (!isMonitorCurrent(token)) return@launch
                 if (!enabled) {
                     // Re-check before acting: an external endpoint may have
                     // re-enabled the output while the first query was in flight.
                     val stillDisabled =
                         MpdClient.isOutputEnabled(config).getOrNull() == false
+                    if (!isMonitorCurrent(token)) return@launch
                     if (stillDisabled) {
-                        handleRemoteDisabled()
+                        handleRemoteDisabled(token)
                         return@launch
                     }
                 }
@@ -336,14 +340,27 @@ class MpdOutputController(
         }
     }
 
+    private fun isMonitorCurrent(token: Long): Boolean =
+        token == monitorToken &&
+            active &&
+            !focusSuppressed &&
+            MpdOutputPreferences.isEnabled(context)
+
     @Synchronized
     private fun stopMonitorLocked() {
+        monitorToken++
         monitorJob?.cancel()
         monitorJob = null
     }
 
-    private fun handleRemoteDisabled() {
+    /**
+     * Blocking MPD queries cannot be interrupted by coroutine cancellation, so
+     * a canceled monitor can still finish its query. The token ensures only the
+     * monitor started by the current enable may change the switch.
+     */
+    private fun handleRemoteDisabled(token: Long) {
         val notify = synchronized(this) {
+            if (token != monitorToken) return
             if (!active || focusSuppressed || !MpdOutputPreferences.isEnabled(context)) {
                 return
             }
@@ -353,7 +370,7 @@ class MpdOutputController(
             retryJob?.cancel()
             retryJob = null
             MpdOutputState.markDisabled(context)
-            monitorJob = null
+            stopMonitorLocked()
             true
         }
         if (notify) {
@@ -370,10 +387,25 @@ class MpdOutputController(
         // A retry that was already in flight when the server stopped or focus
         // was lost must not re-enable the output afterwards.
         if (enabled && !canEnable) return@withLock Result.success(Unit)
-        MpdClient.setOutputEnabled(config, enabled).onSuccess {
+        val result = MpdClient.setOutputEnabled(config, enabled)
+        if (result.isFailure) return@withLock result
+        if (!enabled) {
             // Persisted so a later process can clean up after a hard kill.
-            if (enabled) MpdOutputState.markEnabled(context, config) else MpdOutputState.markDisabled(context)
+            MpdOutputState.markDisabled(context)
+            return@withLock Result.success(Unit)
         }
+        MpdOutputState.markEnabled(context, config)
+        if (canEnable && MpdOutputPreferences.isEnabled(context)) {
+            return@withLock Result.success(Unit)
+        }
+        // The network call cannot be interrupted by cancellation. If the
+        // switch or server was turned off while it was in flight, undo it
+        // here instead of leaving an orphaned enabled output behind.
+        Log.w(TAG, "MPD output '${config.outputName}' was disabled while enabling; reverting")
+        MpdClient.setOutputEnabled(config, false)
+            .onSuccess { MpdOutputState.markDisabled(context) }
+            .onFailure { Log.w(TAG, "MPD revert disable failed for '${config.outputName}'", it) }
+        Result.failure(IllegalStateException("MPD output enable was superseded"))
     }
 
     /**

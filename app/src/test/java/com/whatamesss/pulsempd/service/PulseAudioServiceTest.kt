@@ -32,7 +32,9 @@ import com.whatamesss.pulsempd.mpd.MpdOutputPreferences
 import com.whatamesss.pulsempd.mpd.MpdPreferences
 import java.net.ServerSocket
 import java.net.Socket
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 
 @RunWith(RobolectricTestRunner::class)
 @Suppress("LargeClass")
@@ -245,6 +247,107 @@ class PulseAudioServiceTest {
                 }
             } finally {
                 MpdOutputPreferences.setEnabled(context, true)
+                service.stopServer()
+            }
+        }
+    }
+
+    @Test
+    fun staleExternalEnableSyncDoesNotUndoLocalDisable() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        FakeMpdServer().use { mpd ->
+            MpdPreferences.save(
+                context,
+                MpdPreferences.Config("127.0.0.1", mpd.port, "Android")
+            )
+            MpdOutputPreferences.setEnabled(context, true)
+            val service = Robolectric.buildService(PulseAudioService::class.java).create().get()
+            var notified = false
+            service.mpdOutputChangedListener = { notified = true }
+            val syncIn = CountDownLatch(1)
+            val releaseSync = CountDownLatch(1)
+            try {
+                service.startServer(0)
+                val port = awaitServerSocket(service).localPort
+                mpd.awaitCommand("enableoutput 1")
+                val outputsSeen = AtomicInteger(0)
+                mpd.outputsHook = {
+                    if (outputsSeen.incrementAndGet() == 1) {
+                        syncIn.countDown()
+                        releaseSync.await()
+                    }
+                }
+
+                Socket("127.0.0.1", port).use {
+                    awaitState<ServerState.ClientConnected>(service)
+                    assertTrue("sync query did not start", syncIn.await(5, TimeUnit.SECONDS))
+
+                    MpdOutputPreferences.setEnabled(context, false)
+                    service.setMpdOutputEnabled(false)
+                    mpd.awaitCommand("disableoutput 1")
+
+                    releaseSync.countDown()
+                    Thread.sleep(400)
+
+                    assertFalse(MpdOutputPreferences.isEnabled(context))
+                    assertFalse(notified)
+                    assertEquals(
+                        1,
+                        mpd.commands.count { it == "enableoutput 1" }
+                    )
+                }
+            } finally {
+                releaseSync.countDown()
+                MpdOutputPreferences.setEnabled(context, true)
+                service.stopServer()
+            }
+        }
+    }
+
+    @Test
+    fun staleExternalEnableSyncDoesNotReenableAfterServerStop() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        FakeMpdServer().use { mpd ->
+            MpdPreferences.save(
+                context,
+                MpdPreferences.Config("127.0.0.1", mpd.port, "Android")
+            )
+            MpdOutputPreferences.setEnabled(context, true)
+            val service = Robolectric.buildService(PulseAudioService::class.java).create().get()
+            val syncIn = CountDownLatch(1)
+            val releaseSync = CountDownLatch(1)
+            try {
+                service.startServer(0)
+                val port = awaitServerSocket(service).localPort
+                mpd.awaitCommand("enableoutput 1")
+                val outputsSeen = AtomicInteger(0)
+                mpd.outputsHook = {
+                    if (outputsSeen.incrementAndGet() == 1) {
+                        syncIn.countDown()
+                        releaseSync.await()
+                    }
+                }
+
+                val client = Socket("127.0.0.1", port)
+                try {
+                    awaitState<ServerState.ClientConnected>(service)
+                    assertTrue("sync query did not start", syncIn.await(5, TimeUnit.SECONDS))
+
+                    service.stopServer()
+                    mpd.awaitCommand("disableoutput 1")
+
+                    releaseSync.countDown()
+                    Thread.sleep(400)
+
+                    assertEquals(
+                        1,
+                        mpd.commands.count { it == "enableoutput 1" }
+                    )
+                } finally {
+                    runCatching { client.close() }
+                }
+            } finally {
+                releaseSync.countDown()
                 service.stopServer()
             }
         }

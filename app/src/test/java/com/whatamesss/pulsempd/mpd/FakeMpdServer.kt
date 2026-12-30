@@ -23,6 +23,10 @@ class FakeMpdServer(private val failFirstOutputs: Boolean = false) : AutoCloseab
     @Volatile
     var audio: String? = "44100:24:2"
 
+    /** Called after the `outputs` reply is built, before it is sent. */
+    @Volatile
+    var outputsHook: (() -> Unit)? = null
+
     private val enabledOutputs = ConcurrentHashMap<Int, Boolean>().apply {
         put(0, true)
         put(1, false)
@@ -36,7 +40,12 @@ class FakeMpdServer(private val failFirstOutputs: Boolean = false) : AutoCloseab
         while (!server.isClosed) {
             val socket = runCatching { server.accept() }.getOrNull() ?: break
             connections++
-            socket.use { serve(it, failFirstOutputs && connections == 1) }
+            val failOutputs = failFirstOutputs && connections == 1
+            thread(isDaemon = true) {
+                runCatching {
+                    socket.use { serve(it, failOutputs) }
+                }
+            }
         }
     }
 
@@ -64,6 +73,7 @@ class FakeMpdServer(private val failFirstOutputs: Boolean = false) : AutoCloseab
                 return
             }
             val reply = replyFor(line) ?: continue
+            if (line == "outputs") outputsHook?.invoke()
             writer.write(reply)
             writer.flush()
         }
