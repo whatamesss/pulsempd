@@ -12,14 +12,16 @@ adaptive screen and a background foreground service.
   now playing/status, and an optional USB DAC label with model name.
 - USB label is green while direct USB is connected or playing and grey while
   Android audio is in use.
-- Compact row above the backend choice has an **MPD output** switch followed by a
-  **Remote svc** checkbox (text before checkbox) and the **Start at boot** checkbox.
-  The header **BT** indicator before **USB** is dim when off/unavailable, bright when
-  ready, or green when connected to a Bluetooth speaker/headset.
-- Checkboxes and the MPD output switch show a focus outline/fill when selected.
+- Compact row above the backend choice has an **MPD output** switch on the left,
+  with the **Remote service** checkbox (text before checkbox) and **Start at boot**
+  checkbox right-aligned. The header **BT** indicator before **USB** is dim when
+  off/unavailable, bright when ready, or green when connected to a Bluetooth
+  speaker/headset; it opens no settings.
+- Checkboxes and the MPD output switch show a focus outline/fill when selected, and
+  D-pad up returns to **Start/Stop** as the top selection.
 - Settings are editable while stopped and locked while the selected backend is
-  active (the remote-service checkbox stays available); D-pad/focus order is
-  remote-friendly.
+  active; **Remote service**, **Start at boot**, and **MPD output** stay available
+  while active. D-pad/focus order is remote-friendly.
 
 ## Zero-config defaults
 

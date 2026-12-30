@@ -13,7 +13,7 @@ Turbo Mode, package states, and accessibility binding recovery) are in
 
 ## Screenshot
 
-<img src="docs/screenshots/pulsempd.png" width="720" alt="The main screen on Android TV: PULSEAUDIO STATUS showing Client: mpd 16:44.1k and LOCAL ADDRESS, NOW PLAYING line, MPD Control Play/Stop, Prev/Next, MPD output and Remote svc controls with Start at boot, backend selector with Local port beside PulseAudio and the HTTP host beside HTTP, MPD server:output, and the audio buffer row">
+<img src="docs/screenshots/pulsempd.png" width="720" alt="The main screen on Android TV: PULSEAUDIO STATUS showing Client: mpd 16:44.1k and LOCAL ADDRESS, NOW PLAYING line, MPD Control Play/Stop, Prev/Next, MPD output and Remote service controls with Start at boot, backend selector with Local port beside PulseAudio and the HTTP host beside HTTP, MPD server:output, and the audio buffer row">
 
 Compared with upstream:
 
@@ -95,20 +95,23 @@ protocol version 16) in Kotlin and accepts connections using the standard
 The **Buffer (ms)** field sets the PulseAudio queue size (default 2000 ms). Raise
 it if playback hiccups; lower it to reduce latency. The queue drops the oldest audio if
 it fills. Above the **PulseAudio** / **HTTP** selection, a compact row has an
-**MPD output** switch followed by a **Remote svc** checkbox (text first, checkbox
-after) and the **Start at boot** checkbox. The **BT** indicator sits in the header
-before **USB**; it is dim when Bluetooth is off/unavailable, bright when ready, and
-green when connected to a Bluetooth speaker or headset. Turning **Remote svc** off
-disarms the accessibility key filter and removes its service entry where permitted;
-turning it on restores it. Clicking the Bluetooth status opens Bluetooth settings
-when the device provides one. Checkboxes and the MPD output switch show a focus
-outline/fill when selected with the D-pad.
+**MPD output** switch on the left, with the **Remote service** checkbox (text first,
+checkbox after) and **Start at boot** checkbox right-aligned beside it. The **BT**
+indicator sits in the header before **USB**; it is dim when Bluetooth is
+off/unavailable, bright when ready, and green when connected to a Bluetooth speaker
+or headset, and it has no click action. Turning **Remote service** off disarms the
+accessibility key filter and removes its service entry where permitted; turning it on
+restores it. Checkboxes and the MPD output switch show a focus outline/fill when
+selected with the D-pad, and D-pad up from the top setting row returns to
+**Start/Stop**.
 The **Local port** field sits on the **PulseAudio** radio line, and the HTTP host sits
 beside the **HTTP** radio. Settings, including the backend radios, HTTP host, Local
-port, MPD server:output, buffer, and toggles, are editable with touch or the remote D-pad while the selected
-backend is stopped and are disabled and skipped by the D-pad while it is active;
-restart the server to apply a new buffer size. Text fields return to normal touch
-editing, including the soft keyboard, as soon as the backend stops again.
+port, MPD server:output, and buffer are editable with touch or the remote D-pad while
+the selected backend is stopped and are disabled and skipped by the D-pad while it is
+active; **Remote service**, **Start at boot**, and **MPD output** stay usable while
+active, and the Radio buttons/fields restart the server to apply a new buffer size.
+Text fields return to normal touch editing, including the soft keyboard, as soon as
+the backend stops again.
 
 Choose the backend:
 
@@ -343,9 +346,9 @@ command after uninstalling and reinstalling. Some devices clear the grant on reb
 if background control stops after a reboot, re-run the grant before launching PulseMPD,
 or enable the service manually as below.
 
-The main screen's **Remote svc** checkbox turns this filter on or off. It disarms and
-removes the optional accessibility key filter where permitted, and remains usable while
-a backend is active; when the secure-settings grant is missing, checking it opens
+The main screen's **Remote service** checkbox turns this filter on or off. It disarms
+and removes the optional accessibility key filter where permitted, and remains usable
+while a backend is active; when the secure-settings grant is missing, checking it opens
 Android Accessibility settings to enable the service manually.
 
 Without the grant, launching the app cannot enable the service by itself, but you can

@@ -49,9 +49,6 @@
         android:gravity="end|center_vertical"
         android:paddingStart="6dp"
         android:paddingEnd="6dp"
-        android:clickable="true"
-        android:focusable="true"
-        android:background="?attr/selectableItemBackground"
         android:maxLines="1"
         android:text="BT"
         android:textSize="12sp"
@@ -60,7 +57,6 @@
         android:textColor="@color/text_secondary"
         android:layout_marginStart="12dp"
         android:layout_marginEnd="10dp"
-        android:nextFocusDown="@id/swMpdOutput"
         app:layout_constraintStart_toEndOf="@id/tvTitle"
         app:layout_constraintEnd_toStartOf="@id/tvUsb"
         app:layout_constraintHorizontal_chainStyle="packed"
@@ -311,9 +307,14 @@
                     android:text="MPD output"
                     android:textSize="13sp"
                     android:textColor="@color/text_primary"
-                    android:nextFocusUp="@id/tvBluetoothStatus"
+                    android:nextFocusUp="@id/btnToggle"
                     android:nextFocusDown="@id/rbPulseAudio"
                     android:nextFocusRight="@id/cbRemoteControl" />
+
+                <Space
+                    android:layout_width="0dp"
+                    android:layout_height="1dp"
+                    android:layout_weight="1" />
 
                 <com.google.android.material.checkbox.MaterialCheckBox
                     android:id="@+id/cbRemoteControl"
@@ -326,11 +327,12 @@
                     android:layoutDirection="rtl"
                     android:textDirection="ltr"
                     android:background="@drawable/control_focus_background"
-                    android:text="Remote svc"
+                    android:text="Remote service"
                     android:textSize="13sp"
                     android:textColor="@color/text_primary"
                     android:nextFocusLeft="@id/swMpdOutput"
                     android:nextFocusRight="@id/cbStartAtBoot"
+                    android:nextFocusUp="@id/btnToggle"
                     android:nextFocusDown="@id/rbPulseAudio" />
 
                 <com.google.android.material.checkbox.MaterialCheckBox
@@ -349,6 +351,7 @@
                     android:textColor="@color/text_primary"
                     android:nextFocusLeft="@id/cbRemoteControl"
                     android:nextFocusRight="@id/etBuffer"
+                    android:nextFocusUp="@id/btnToggle"
                     android:nextFocusDown="@id/rbPulseAudio" />
 
             </LinearLayout>

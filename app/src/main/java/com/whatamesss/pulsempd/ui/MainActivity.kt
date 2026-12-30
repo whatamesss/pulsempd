@@ -294,9 +294,7 @@ class MainActivity : AppCompatActivity() {
             }
             syncRemoteControlRow()
         }
-        binding.tvBluetoothStatus.setOnClickListener {
-            openAndroidSettings(Settings.ACTION_BLUETOOTH_SETTINGS)
-        }
+
     }
 
     private fun openAndroidSettings(action: String) {
@@ -533,7 +531,6 @@ class MainActivity : AppCompatActivity() {
         setControlState(binding.etPort, editable && pulse)
         setControlState(binding.etMpd, editable)
         setControlState(binding.etBuffer, editable)
-        setControlState(binding.cbStartAtBoot, editable)
         syncMpdOutputSwitch()
         binding.layoutPort.alpha = if (pulse && editable) 1f else 0.45f
         binding.tvBufferLabel.alpha = if (editable) 1f else 0.45f
@@ -905,7 +902,6 @@ class MainActivity : AppCompatActivity() {
         binding.etPort,
         binding.etMpd,
         binding.etBuffer,
-        binding.cbStartAtBoot,
         binding.swMpdOutput -> true
         else -> false
     }

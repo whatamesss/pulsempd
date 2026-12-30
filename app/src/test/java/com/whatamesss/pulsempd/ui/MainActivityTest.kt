@@ -527,9 +527,9 @@ class MainActivityTest {
         assertTrue(mpdOutput.isEnabled && mpdOutput.isFocusable)
         assertTrue(remoteControl.isEnabled && remoteControl.isFocusable)
         assertTrue(startAtBoot.isEnabled && startAtBoot.isFocusable)
-        assertTrue(bluetoothStatus.isEnabled && bluetoothStatus.isClickable)
-        assertTrue(bluetoothStatus.isFocusable)
-        assertEquals("Remote svc", remoteControl.text.toString())
+        assertFalse(bluetoothStatus.isClickable)
+        assertFalse(bluetoothStatus.isFocusable)
+        assertEquals("Remote service", remoteControl.text.toString())
         assertEquals(View.LAYOUT_DIRECTION_RTL, remoteControl.layoutDirection)
         assertEquals("Start at boot", startAtBoot.text.toString())
         assertEquals(View.LAYOUT_DIRECTION_RTL, startAtBoot.layoutDirection)
@@ -542,7 +542,7 @@ class MainActivityTest {
         assertEquals(R.id.tvUsb, bluetoothParams.endToStart)
         assertEquals(R.id.tvBluetoothStatus, usbParams.startToEnd)
         assertEquals(R.id.swMpdOutput, toggle.nextFocusDownId)
-        assertEquals(R.id.tvBluetoothStatus, mpdOutput.nextFocusUpId)
+        assertEquals(R.id.btnToggle, mpdOutput.nextFocusUpId)
         assertEquals(R.id.cbRemoteControl, mpdOutput.nextFocusRightId)
         assertEquals(R.id.rbPulseAudio, mpdOutput.nextFocusDownId)
         assertEquals(R.id.swMpdOutput, remoteControl.nextFocusLeftId)
@@ -553,7 +553,7 @@ class MainActivityTest {
         assertEquals(R.id.etBuffer, startAtBoot.nextFocusRightId)
         assertEquals(R.id.btnToggle, startAtBoot.nextFocusUpId)
         assertEquals(R.id.rbPulseAudio, startAtBoot.nextFocusDownId)
-        assertEquals(R.id.swMpdOutput, bluetoothStatus.nextFocusDownId)
+        assertEquals(View.NO_ID, bluetoothStatus.nextFocusDownId)
         assertTrue(remoteControl.background is android.graphics.drawable.StateListDrawable)
         assertTrue(startAtBoot.background is android.graphics.drawable.StateListDrawable)
         assertTrue(mpdOutput.background is android.graphics.drawable.StateListDrawable)
@@ -582,22 +582,24 @@ class MainActivityTest {
         assertEquals(R.id.cbStartAtBoot, buffer.nextFocusLeftId)
         assertEquals(View.NO_ID, buffer.nextFocusRightId)
         assertEquals(R.id.btnToggle, buffer.nextFocusDownId)
-        assertEquals(R.id.tvBluetoothStatus, mpdOutput.nextFocusUpId)
+        assertFalse(bluetoothStatus.isFocusable)
+        assertEquals(R.id.btnToggle, mpdOutput.nextFocusUpId)
         assertEquals(R.id.cbRemoteControl, mpdOutput.nextFocusRightId)
         assertEquals(R.id.rbPulseAudio, mpdOutput.nextFocusDownId)
         assertEquals(R.id.swMpdOutput, remoteControl.nextFocusLeftId)
         assertEquals(R.id.cbStartAtBoot, remoteControl.nextFocusRightId)
+        assertEquals(R.id.btnToggle, remoteControl.nextFocusUpId)
         assertEquals(R.id.rbPulseAudio, remoteControl.nextFocusDownId)
         assertEquals(R.id.cbRemoteControl, startAtBoot.nextFocusLeftId)
         assertEquals(R.id.etBuffer, startAtBoot.nextFocusRightId)
+        assertEquals(R.id.btnToggle, startAtBoot.nextFocusUpId)
         assertEquals(R.id.rbPulseAudio, startAtBoot.nextFocusDownId)
-        assertEquals(R.id.swMpdOutput, bluetoothStatus.nextFocusDownId)
         assertEquals(R.id.swMpdOutput, pulseAudio.nextFocusUpId)
         assertEquals(R.id.cbStartAtBoot, port.nextFocusUpId)
 
         invokeOnStateChanged(activity, ServerState.Running(4713, "127.0.0.1"))
         idleMain()
-        assertFalse(startAtBoot.isEnabled)
+        assertTrue(startAtBoot.isEnabled)
         assertTrue(mpdOutput.isEnabled)
         assertTrue(remoteControl.isEnabled)
 
@@ -630,25 +632,42 @@ class MainActivityTest {
     }
 
     @Test
-    fun runningServerDisablesTogglesAndMovesFocusBackToStartStop() {
+    fun runningServerDisablesSettingsAndMovesFocusBackToStartStop() {
         val activity = Robolectric.buildActivity(MainActivity::class.java).setup().get()
-        val startAtBoot = activity.view<CompoundButton>(R.id.cbStartAtBoot)
+        val mpd = activity.view<EditText>(R.id.etMpd)
         val toggle = activity.view<Button>(R.id.btnToggle)
 
-        startAtBoot.requestFocus()
+        mpd.requestFocus()
         idleMain()
-        assertTrue(startAtBoot.isFocused)
+        assertTrue(mpd.isFocused)
 
         invokeOnStateChanged(activity, ServerState.Running(4713, "127.0.0.1"))
         idleMain()
 
-        assertFalse(startAtBoot.isEnabled)
-        assertFalse(startAtBoot.isFocused)
+        assertFalse(mpd.isEnabled)
+        assertFalse(mpd.isFocused)
         assertTrue(toggle.isFocused)
 
         invokeOnStateChanged(activity, ServerState.Idle)
         idleMain()
+        assertTrue(mpd.isEnabled)
+    }
+
+    @Test
+    fun startAtBootCheckboxStaysUsableWhileServerIsActive() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val activity = Robolectric.buildActivity(MainActivity::class.java).setup().get()
+        val startAtBoot = activity.view<CompoundButton>(R.id.cbStartAtBoot)
+        invokeOnStateChanged(activity, ServerState.Running(4713, "127.0.0.1"))
+        idleMain()
         assertTrue(startAtBoot.isEnabled)
+        assertTrue(startAtBoot.isFocusable)
+        assertFalse(startAtBoot.isChecked)
+
+        startAtBoot.isChecked = true
+        idleMain()
+
+        assertTrue(StartupPreferences.isEnabled(context))
     }
 
     @Test
@@ -1039,19 +1058,6 @@ class MainActivityTest {
         assertTrue(remoteSwitch.isEnabled)
         assertTrue(AccessibilitySession.isRemoteControlEnabled(context))
         assertTrue(enabledAccessibilityServices(context).contains(SELF))
-    }
-
-    @Test
-    fun bluetoothStatusOpensAndroidSettingsPage() {
-        val activity = Robolectric.buildActivity(MainActivity::class.java).setup().get()
-        val shadow = shadowOf(activity)
-        shadow.nextStartedActivity
-
-        activity.view<TextView>(R.id.tvBluetoothStatus).performClick()
-        assertEquals(
-            Settings.ACTION_BLUETOOTH_SETTINGS,
-            shadow.nextStartedActivity.action
-        )
     }
 
     @Test

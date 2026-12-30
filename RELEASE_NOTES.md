@@ -7,16 +7,17 @@ Always-dark UI with a clearer compact control row and option highlights.
 - **Always dark** — the Dark mode toggle and preference are removed; PulseMPD
   stays in its dark theme.
 - **Compact control row** — above **PulseAudio** / **HTTP**, an **MPD output**
-  switch is followed by a **Remote svc** checkbox (text first, checkbox after)
-  and the **Start at boot** checkbox. **Remote svc** stays usable while a backend
-  is active; turning it off disarms and removes the optional accessibility key
-  filter where permitted.
-- **Header BT indicator** — a permission-free **BT** indicator sits before
-  **USB** in the header; it is dim when Bluetooth is off/unavailable, bright when
-  ready, green when connected to a Bluetooth speaker/headset, and opens Bluetooth
-  settings when available.
+  switch sits on the left, with the **Remote service** checkbox (text first,
+  checkbox after) and **Start at boot** checkbox right-aligned beside it.
+  **Remote service** and **Start at boot** stay usable while a backend is active;
+  turning **Remote service** off disarms and removes the optional accessibility
+  key filter where permitted.
+- **Header BT indicator** — a permission-free, non-clickable **BT** indicator
+  sits before **USB** in the header; it is dim when Bluetooth is off/unavailable,
+  bright when ready, and green when connected to a Bluetooth speaker/headset.
 - **Obvious focus highlights** — checkboxes and the MPD output switch get a
-  focus outline/fill so D-pad selection is visible across displays.
+  focus outline/fill so D-pad selection is visible across displays, and D-pad up
+  returns to **Start/Stop** as the top selection.
 - **MPD output switch** — first in the compact row above the backend choice.
   On keeps the normal automatic MPD output enable; off, startup sends
   `disableoutput` to the saved MPD host (including the last known host after
@@ -76,7 +77,7 @@ Always-dark UI with a clearer compact control row and option highlights.
   stopped; the server requests audio focus for the client stream instead of dropping
   its audio until MPD plays.
 - **MPD output switch** — the old **MPD output** checkbox is now a switch in the
-  compact row above the backend choice, first before **Remote svc**.
+  compact row above the backend choice, first before **Remote service**.
 - **HTTP stream status** — shows the stream format and sample rate gleaned from MPD,
   including MPD's `f`-marked floating-point format (for example `32:32k`). If the HTTP
   stream player stops while MPD continues playing, the source is kept and the status

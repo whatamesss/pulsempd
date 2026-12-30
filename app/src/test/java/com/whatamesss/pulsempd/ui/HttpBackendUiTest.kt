@@ -318,10 +318,11 @@ class HttpBackendUiTest {
         assertEquals("Stop HTTP stream", toggle.text.toString())
         assertTrue(toggle.isFocused)
 
-        listOf(pulse, http, host, port, mpd, buffer, boot).forEach { view ->
+        listOf(pulse, http, host, port, mpd, buffer).forEach { view ->
             assertFalse("${view.id} should be disabled", view.isEnabled)
             assertFalse("${view.id} should not be focusable", view.isFocusable)
         }
+        assertTrue(boot.isEnabled && boot.isFocusable)
         val found = toggle.focusSearch(View.FOCUS_DOWN) ?: toggle.focusSearch(View.FOCUS_UP)
         assertFalse(found === host || found === port || found === mpd || found === buffer)
 
@@ -486,13 +487,14 @@ class HttpBackendUiTest {
         val bufferRow = activity.view<LinearLayout>(R.id.layoutBufferRow)
 
         assertTrue(remoteRow.getChildAt(0) === activity.view<View>(R.id.swMpdOutput))
-        assertTrue(remoteRow.getChildAt(1) === activity.view<View>(R.id.cbRemoteControl))
-        assertTrue(remoteRow.getChildAt(2) === activity.view<View>(R.id.cbStartAtBoot))
-        assertEquals(3, remoteRow.childCount)
+        assertEquals(1f, (remoteRow.getChildAt(1).layoutParams as LinearLayout.LayoutParams).weight)
+        assertTrue(remoteRow.getChildAt(2) === activity.view<View>(R.id.cbRemoteControl))
+        assertTrue(remoteRow.getChildAt(3) === activity.view<View>(R.id.cbStartAtBoot))
+        assertEquals(4, remoteRow.childCount)
         assertEquals(LinearLayout.HORIZONTAL, bufferRow.orientation)
         assertEquals("Buffer (ms)", (bufferRow.getChildAt(0) as TextView).text.toString())
         assertTrue(bufferRow.getChildAt(1) === activity.view<View>(R.id.etBuffer))
-        assertEquals("Remote svc", activity.view<TextView>(R.id.cbRemoteControl).text.toString())
+        assertEquals("Remote service", activity.view<TextView>(R.id.cbRemoteControl).text.toString())
         assertEquals("Start at boot", activity.view<TextView>(R.id.cbStartAtBoot).text.toString())
         assertEquals("MPD output", activity.view<TextView>(R.id.swMpdOutput).text.toString())
     }
@@ -508,9 +510,10 @@ class HttpBackendUiTest {
         assertEquals(2, row.childCount)
         val remoteRow = activity.view<LinearLayout>(R.id.layoutRemote)
         assertTrue(remoteRow.getChildAt(0) === activity.view<View>(R.id.swMpdOutput))
-        assertTrue(remoteRow.getChildAt(1) === activity.view<View>(R.id.cbRemoteControl))
-        assertTrue(remoteRow.getChildAt(2) === activity.view<View>(R.id.cbStartAtBoot))
-        assertEquals(3, remoteRow.childCount)
+        assertEquals(1f, (remoteRow.getChildAt(1).layoutParams as LinearLayout.LayoutParams).weight)
+        assertTrue(remoteRow.getChildAt(2) === activity.view<View>(R.id.cbRemoteControl))
+        assertTrue(remoteRow.getChildAt(3) === activity.view<View>(R.id.cbStartAtBoot))
+        assertEquals(4, remoteRow.childCount)
         assertEquals(
             activity.view<TextView>(R.id.tvPortLabel).textSize,
             activity.view<TextView>(R.id.tvBufferLabel).textSize,
