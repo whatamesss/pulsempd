@@ -67,12 +67,20 @@ class LandscapeLayoutTest {
         val nowPlaying = activity.findViewById<View>(R.id.layoutNowPlaying)
         val controls = activity.findViewById<View>(R.id.layoutControls)
         val transport = activity.findViewById<View>(R.id.layoutTransport)
+        val settings = activity.findViewById<View>(R.id.layoutSettings)
+        val play = activity.findViewById<View>(R.id.btnPlayback)
+        val prev = activity.findViewById<View>(R.id.btnPrev)
         val toggle = activity.findViewById<View>(R.id.btnToggle)
         val padding = activity.resources.getDimensionPixelSize(R.dimen.activity_padding_vertical)
 
-        // TV layout keeps the original 240dp transport column and compact
-        // Start/Stop height, but pins Start/Stop to the bottom edge.
-        assertEquals(dp(activity, 240), transport.width)
+        // The transport column takes a larger share of the landscape width and
+        // moves the settings fields to its right, while Start/Stop stays pinned
+        // to the bottom edge with compact button heights.
+        assertTrue(transport.width >= root.width * 0.35f)
+        assertTrue(transport.width > settings.width * 0.6f)
+        assertTrue(settings.left > dp(activity, 240))
+        assertTrue(play.width >= transport.width)
+        assertTrue(prev.width > dp(activity, 150))
         assertEquals(dp(activity, 52), toggle.height)
         assertEquals(root.height - padding, toggle.bottom)
         assertTrue(toggle.top > controls.bottom)

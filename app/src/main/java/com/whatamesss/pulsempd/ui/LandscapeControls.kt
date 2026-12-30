@@ -18,9 +18,11 @@ internal fun hasExtraLandscapeHeight(config: Configuration, metrics: DisplayMetr
 }
 
 /**
- * Expands the landscape transport controls only on displays with extra vertical
- * room (for example key2's 3:2 screen). TV-sized 16:9 displays keep the compact
- * 240dp transport column while Start/Stop stays pinned to the bottom.
+ * Landscape gives the transport buttons two-fifths of the width and the
+ * settings column the remaining three-fifths. Displays with extra vertical
+ * room (for example key2's 3:2 screen) also expand the transport controls
+ * vertically, while TV-sized 16:9 displays keep compact heights with
+ * Start/Stop pinned to the bottom.
  */
 internal fun expandLandscapeControlsIfNeeded(
     binding: ActivityMainBinding,
@@ -34,15 +36,7 @@ internal fun expandLandscapeControlsIfNeeded(
     controlsLp.bottomToTop = R.id.btnToggle
     binding.layoutControls.layoutParams = controlsLp
 
-    val transportLp = binding.layoutTransport.layoutParams as ConstraintLayout.LayoutParams
-    transportLp.width = 0
-    transportLp.endToStart = R.id.layoutSettings
-    transportLp.horizontalWeight = 2f
-    binding.layoutTransport.layoutParams = transportLp
-
     val settingsLp = binding.layoutSettings.layoutParams as ConstraintLayout.LayoutParams
-    settingsLp.width = 0
-    settingsLp.horizontalWeight = 3f
     settingsLp.verticalBias = 0f
     binding.layoutSettings.layoutParams = settingsLp
 

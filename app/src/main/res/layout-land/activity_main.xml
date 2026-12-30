@@ -209,12 +209,14 @@
 
         <LinearLayout
             android:id="@+id/layoutTransport"
-            android:layout_width="240dp"
+            android:layout_width="0dp"
             android:layout_height="0dp"
             android:orientation="vertical"
             app:layout_constraintTop_toTopOf="parent"
             app:layout_constraintBottom_toBottomOf="parent"
-            app:layout_constraintStart_toStartOf="parent">
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintEnd_toStartOf="@id/layoutSettings"
+            app:layout_constraintHorizontal_weight="2">
 
             <com.whatamesss.pulsempd.ui.AluminumButton
                 android:id="@+id/btnPlayback"
@@ -286,7 +288,8 @@
             app:layout_constraintTop_toTopOf="parent"
             app:layout_constraintBottom_toBottomOf="parent"
             app:layout_constraintStart_toEndOf="@id/layoutTransport"
-            app:layout_constraintEnd_toEndOf="parent">
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintHorizontal_weight="3">
 
             <com.whatamesss.pulsempd.ui.WrappingRowLayout
                 android:id="@+id/layoutRemote"
