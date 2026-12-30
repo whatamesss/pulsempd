@@ -1075,7 +1075,7 @@ class MainActivityTest {
         val activity = controller.get()
         val status = activity.view<TextView>(R.id.tvBluetoothStatus)
         val bright = activity.getColor(R.color.text_primary)
-        val dim = activity.getColor(R.color.text_secondary)
+        val dim = activity.getColor(R.color.usb_inactive)
         val green = activity.getColor(R.color.status_ok)
 
         assertEquals("BT", status.text.toString())
@@ -1101,7 +1101,7 @@ class MainActivityTest {
 
         assertEquals("BT", status.text.toString())
         assertEquals(dim, status.currentTextColor)
-        assertEquals(0.55f, status.alpha, 0.001f)
+        assertEquals(1f, status.alpha, 0.001f)
     }
 
     @Test

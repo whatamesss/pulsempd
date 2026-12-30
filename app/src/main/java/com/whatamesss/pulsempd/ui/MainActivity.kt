@@ -326,11 +326,10 @@ class MainActivity : AppCompatActivity() {
                 when {
                     speakerConnected -> R.color.status_ok
                     enabled -> R.color.text_primary
-                    else -> R.color.text_secondary
+                    else -> R.color.usb_inactive
                 }
             )
         )
-        binding.tvBluetoothStatus.alpha = if (enabled) 1f else 0.55f
     }
 
     private fun hasBluetoothAudioOutput(): Boolean {
