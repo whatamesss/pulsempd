@@ -11,6 +11,7 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.ServiceInfo
 import android.media.AudioManager
+import android.net.wifi.WifiManager
 import android.os.Binder
 import android.os.Build
 import android.os.IBinder
@@ -126,6 +127,7 @@ class PulseAudioService : LifecycleService() {
     private lateinit var mediaSession: MpdMediaSession
     private val mediaButtonReceiver = RemoteButtonReceiver()
     private var wakeLock: PowerManager.WakeLock? = null
+    private var wifiLocks: List<WifiManager.WifiLock> = emptyList()
     private var lastNotificationText = "Starting…"
 
     /**
@@ -908,12 +910,13 @@ class PulseAudioService : LifecycleService() {
     }
 
     /**
-     * Keep the CPU awake while the server is listening.
+     * Keep the CPU awake and Wi-Fi out of power save while the server is
+     * listening or streaming.
      *
      * A foreground service stops Android from freezing the process, but the
-     * device can still drop into Doze and stop servicing the socket. This is a
-     * partial wake lock, so it does not touch the screen, Wi-Fi, or radios.
-     * It is released as soon as the server stops.
+     * device can still drop into Doze, stop servicing the socket, or let Wi-Fi
+     * power save add latency to the audio stream. All locks are released as
+     * soon as the server stops.
      */
     @SuppressLint("WakelockTimeout")
     private fun acquireLocks() {
@@ -927,11 +930,48 @@ class PulseAudioService : LifecycleService() {
                     }
             }.onFailure { Log.w(TAG, "Wake lock unavailable", it) }
         }
+
+        acquireWifiLocks()
+    }
+
+    /**
+     * Keep Wi-Fi out of power save while the server is listening or streaming.
+     *
+     * Android 10+ low-latency locks are only honored while the app is in the
+     * foreground and the screen is on, so also hold a high-performance lock
+     * for background/screen-off playback. The system picks the active mode.
+     */
+    private fun acquireWifiLocks() {
+        if (wifiLocks.isNotEmpty()) return
+        val wifi = applicationContext.getSystemService(WifiManager::class.java) ?: return
+        val modes = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            listOf(
+                WifiManager.WIFI_MODE_FULL_LOW_LATENCY,
+                @Suppress("DEPRECATION")
+                WifiManager.WIFI_MODE_FULL_HIGH_PERF,
+            )
+        } else {
+            @Suppress("DEPRECATION")
+            listOf(WifiManager.WIFI_MODE_FULL_HIGH_PERF)
+        }
+        wifiLocks = modes.mapNotNull { mode ->
+            runCatching {
+                wifi.createWifiLock(mode, "PulseMPD:server").apply {
+                    setReferenceCounted(false)
+                    acquire()
+                }
+            }.onFailure { Log.w(TAG, "Wi-Fi lock unavailable", it) }.getOrNull()
+        }
     }
 
     private fun releaseLocks() {
         wakeLock?.let { if (it.isHeld) it.release() }
         wakeLock = null
+        wifiLocks.forEach { lock ->
+            runCatching { if (lock.isHeld) lock.release() }
+                .onFailure { Log.w(TAG, "Wi-Fi lock release failed", it) }
+        }
+        wifiLocks = emptyList()
     }
 
     private fun onPlaybackFormat(summary: String) {

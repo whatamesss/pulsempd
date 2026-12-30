@@ -150,9 +150,11 @@ client can connect.
 
 ## Background behavior
 
-The active backend runs in a foreground service with an ongoing notification and a
-partial wake lock, so playback continues while the app is not on screen or the display
-is off. It does not hold Wi-Fi. If Android kills the process, the sticky service restarts and resumes the saved backend
+The active backend runs in a foreground service with an ongoing notification, a
+partial wake lock, and a Wi-Fi lock while active, so playback continues while the app
+is not on screen or the display is off and Wi-Fi power saving does not add latency to
+network audio. The Wi-Fi lock is released when the server stops and does not enable
+Wi-Fi if it is off. If Android kills the process, the sticky service restarts and resumes the saved backend
 (PulseAudio server or HTTP stream) within the same boot; the backend choice is also
 kept for Start at boot and after an app update. A full reboot discards the wanted
 server, so opening the app stays stopped unless **Start at boot** is enabled, and a
