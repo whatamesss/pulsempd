@@ -265,6 +265,68 @@
             app:layout_constraintStart_toEndOf="@id/layoutTransport"
             app:layout_constraintEnd_toEndOf="parent">
 
+            <LinearLayout
+                android:id="@+id/layoutRemote"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal"
+                android:gravity="center_vertical">
+
+                <com.google.android.material.materialswitch.MaterialSwitch
+                    android:id="@+id/swRemoteControl"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:minWidth="0dp"
+                    android:minHeight="44dp"
+                    android:paddingStart="0dp"
+                    android:paddingEnd="0dp"
+                    android:text="Remote service"
+                    android:textSize="13sp"
+                    android:textColor="@color/text_primary"
+                    android:nextFocusDown="@id/rbPulseAudio"
+                    android:nextFocusRight="@id/tvRemoteStatus" />
+
+                <TextView
+                    android:id="@+id/tvRemoteStatus"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:minHeight="44dp"
+                    android:gravity="center_vertical"
+                    android:paddingStart="4dp"
+                    android:paddingEnd="4dp"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:background="?attr/selectableItemBackground"
+                    android:maxLines="1"
+                    android:ellipsize="end"
+                    android:text="Inactive"
+                    android:textSize="13sp"
+                    android:textColor="@color/text_secondary"
+                    android:nextFocusLeft="@id/swRemoteControl"
+                    android:nextFocusRight="@id/tvBluetoothStatus"
+                    android:nextFocusDown="@id/rbPulseAudio" />
+
+                <TextView
+                    android:id="@+id/tvBluetoothStatus"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:minHeight="44dp"
+                    android:gravity="center_vertical"
+                    android:paddingStart="4dp"
+                    android:paddingEnd="4dp"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:background="?attr/selectableItemBackground"
+                    android:maxLines="1"
+                    android:text="BT: N/A"
+                    android:textSize="13sp"
+                    android:textColor="@color/text_secondary"
+                    android:nextFocusDown="@id/rbPulseAudio"
+                    android:nextFocusLeft="@id/tvRemoteStatus" />
+
+            </LinearLayout>
+
             <!-- Backend selection: stacked radios; the HTTP host field sits
                  beside its radio and is greyed while PulseAudio is selected. -->
             <LinearLayout
@@ -288,6 +350,7 @@
                         android:text="PulseAudio"
                         android:textSize="18sp"
                         android:textColor="@color/text_primary"
+                        android:nextFocusUp="@id/swRemoteControl"
                         android:nextFocusDown="@id/rbHttp"
                         android:nextFocusRight="@id/etPort" />
 
@@ -324,7 +387,7 @@
                             android:hint="4713"
                             android:gravity="end"
                             android:importantForAutofill="no"
-                            android:nextFocusUp="@id/btnToggle"
+                            android:nextFocusUp="@id/tvBluetoothStatus"
                             android:nextFocusLeft="@id/rbPulseAudio"
                             android:nextFocusDown="@id/etMpd" />
 
@@ -430,7 +493,7 @@
                     android:textSize="13sp"
                     android:textColor="@color/text_primary"
                     android:nextFocusUp="@id/etMpd"
-                    android:nextFocusDown="@id/cbRemoteControl"
+                    android:nextFocusDown="@id/btnToggle"
                     android:nextFocusRight="@id/cbStartAtBoot" />
 
                 <com.google.android.material.checkbox.MaterialCheckBox
@@ -443,7 +506,7 @@
                     android:textSize="13sp"
                     android:textColor="@color/text_primary"
                     android:nextFocusUp="@id/etMpd"
-                    android:nextFocusDown="@id/cbRemoteControl"
+                    android:nextFocusDown="@id/btnToggle"
                     android:nextFocusLeft="@id/swDarkMode"
                     android:nextFocusRight="@id/cbMpdOutput" />
 
@@ -457,7 +520,7 @@
                     android:textSize="13sp"
                     android:textColor="@color/text_primary"
                     android:nextFocusUp="@id/etMpd"
-                    android:nextFocusDown="@id/cbRemoteControl"
+                    android:nextFocusDown="@id/btnToggle"
                     android:nextFocusLeft="@id/cbStartAtBoot"
                     android:nextFocusRight="@id/etBuffer" />
 
@@ -491,71 +554,8 @@
                     android:gravity="end"
                     android:importantForAutofill="no"
                     android:nextFocusUp="@id/etMpd"
-                    android:nextFocusDown="@id/cbRemoteControl"
-                    android:nextFocusLeft="@id/cbMpdOutput" />
-
-            </LinearLayout>
-
-            <LinearLayout
-                android:id="@+id/layoutRemote"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:orientation="horizontal"
-                android:gravity="center_vertical">
-
-                <com.google.android.material.checkbox.MaterialCheckBox
-                    android:id="@+id/cbRemoteControl"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:minWidth="0dp"
-                    android:minHeight="44dp"
-                    android:text="Remote control"
-                    android:textSize="13sp"
-                    android:textColor="@color/text_primary"
-                    android:nextFocusUp="@id/swDarkMode"
                     android:nextFocusDown="@id/btnToggle"
-                    android:nextFocusRight="@id/tvRemoteStatus" />
-
-                <TextView
-                    android:id="@+id/tvRemoteStatus"
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:minHeight="44dp"
-                    android:gravity="center_vertical"
-                    android:paddingStart="4dp"
-                    android:paddingEnd="4dp"
-                    android:clickable="true"
-                    android:focusable="true"
-                    android:background="?attr/selectableItemBackground"
-                    android:maxLines="1"
-                    android:ellipsize="end"
-                    android:text="Not connected"
-                    android:textSize="13sp"
-                    android:textColor="@color/text_secondary"
-                    android:nextFocusLeft="@id/cbRemoteControl"
-                    android:nextFocusRight="@id/tvBluetoothStatus"
-                    android:nextFocusUp="@id/cbMpdOutput"
-                    android:nextFocusDown="@id/btnToggle" />
-
-                <TextView
-                    android:id="@+id/tvBluetoothStatus"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:minHeight="44dp"
-                    android:gravity="center_vertical"
-                    android:paddingStart="4dp"
-                    android:paddingEnd="4dp"
-                    android:clickable="true"
-                    android:focusable="true"
-                    android:background="?attr/selectableItemBackground"
-                    android:maxLines="1"
-                    android:text="BT: N/A"
-                    android:textSize="13sp"
-                    android:textColor="@color/text_secondary"
-                    android:nextFocusLeft="@id/tvRemoteStatus"
-                    android:nextFocusUp="@id/cbMpdOutput"
-                    android:nextFocusDown="@id/btnToggle" />
+                    android:nextFocusLeft="@id/cbMpdOutput" />
 
             </LinearLayout>
 

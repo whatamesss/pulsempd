@@ -174,13 +174,13 @@ internal object AccessibilitySession {
     fun isServiceEnabled(context: Context): Boolean =
         AccessibilitySettings.isSelfEnabled(context.applicationContext)
 
-    fun isRemoteControlConnected(context: Context): Boolean =
+    fun canWriteSecureSettings(context: Context): Boolean =
+        AccessibilitySettings.canWriteSecureSettings(context.applicationContext)
+
+    fun isRemoteControlActive(context: Context): Boolean =
         isRemoteControlEnabled(context) &&
             isArmed(context) &&
             connected.get() != null
-
-    fun canWriteSecureSettings(context: Context): Boolean =
-        AccessibilitySettings.canWriteSecureSettings(context.applicationContext)
 
     fun setStatusListener(listener: (() -> Unit)?) {
         statusListener = listener

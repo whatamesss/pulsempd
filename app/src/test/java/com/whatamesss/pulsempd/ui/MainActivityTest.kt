@@ -65,6 +65,10 @@ class MainActivityTest {
     @Before
     fun useLightMode() {
         val context = ApplicationProvider.getApplicationContext<Context>()
+        context.getSharedPreferences("pulsempd_accessibility", Context.MODE_PRIVATE)
+            .edit()
+            .clear()
+            .commit()
         AppearancePreferences.setDark(context, false)
         BackendPreferences.save(context, AudioBackend.PULSEAUDIO)
         MpdPreferences.save(context, MpdPreferences.Config("", MpdPreferences.DEFAULT_PORT, ""))
@@ -461,7 +465,7 @@ class MainActivityTest {
         val darkMode = activity.view<View>(R.id.swDarkMode)
         val startAtBoot = activity.view<View>(R.id.cbStartAtBoot)
         val mpdOutput = activity.view<View>(R.id.cbMpdOutput)
-        val remoteControl = activity.view<View>(R.id.cbRemoteControl)
+        val remoteSwitch = activity.view<View>(R.id.swRemoteControl)
 
         assertTrue(pulseAudio.isEnabled && pulseAudio.isFocusable)
         assertTrue(http.isEnabled && http.isFocusable)
@@ -473,11 +477,12 @@ class MainActivityTest {
         assertTrue(darkMode.isEnabled)
         assertTrue(startAtBoot.isEnabled)
         assertTrue(mpdOutput.isEnabled)
-        assertTrue(remoteControl.isEnabled)
+        assertTrue(remoteSwitch.isEnabled)
         assertTrue(darkMode.isFocusable)
         assertTrue(startAtBoot.isFocusable)
         assertTrue(mpdOutput.isFocusable)
-        assertTrue(remoteControl.isFocusable)
+        assertTrue(remoteSwitch.isFocusable)
+        assertEquals(R.id.swRemoteControl, toggle.nextFocusDownId)
         assertEquals(R.id.rbHttp, pulseAudio.nextFocusDownId)
         assertEquals(R.id.etPort, pulseAudio.nextFocusRightId)
         assertEquals(R.id.etPort, http.nextFocusDownId)
@@ -486,7 +491,7 @@ class MainActivityTest {
         assertEquals(R.id.etBuffer, mpd.nextFocusDownId)
         assertEquals(R.id.cbMpdOutput, buffer.nextFocusLeftId)
         assertEquals(View.NO_ID, buffer.nextFocusRightId)
-        assertEquals(R.id.tvBluetoothStatus, buffer.nextFocusUpId)
+        assertEquals(R.id.etMpd, buffer.nextFocusUpId)
         assertEquals(R.id.etMpd, darkMode.nextFocusUpId)
         assertEquals(R.id.etMpd, startAtBoot.nextFocusUpId)
         assertEquals(R.id.etMpd, mpdOutput.nextFocusUpId)
@@ -496,11 +501,9 @@ class MainActivityTest {
         assertEquals(R.id.cbMpdOutput, startAtBoot.nextFocusRightId)
         assertEquals(R.id.cbStartAtBoot, mpdOutput.nextFocusLeftId)
         assertEquals(R.id.etBuffer, mpdOutput.nextFocusRightId)
-        assertEquals(R.id.cbRemoteControl, darkMode.nextFocusDownId)
-        assertEquals(R.id.cbRemoteControl, startAtBoot.nextFocusDownId)
-        assertEquals(R.id.cbRemoteControl, mpdOutput.nextFocusDownId)
-        assertEquals(R.id.swDarkMode, remoteControl.nextFocusUpId)
-        assertEquals(R.id.etBuffer, remoteControl.nextFocusDownId)
+        assertEquals(R.id.btnToggle, darkMode.nextFocusDownId)
+        assertEquals(R.id.btnToggle, startAtBoot.nextFocusDownId)
+        assertEquals(R.id.btnToggle, mpdOutput.nextFocusDownId)
         assertEquals(R.id.btnToggle, buffer.nextFocusDownId)
         assertEquals(R.id.btnNext, toggle.nextFocusUpId)
         assertEquals(R.id.btnToggle, next.nextFocusDownId)
@@ -509,21 +512,36 @@ class MainActivityTest {
     @Test
     fun remoteControlAndStatusRowIsReachableWithTheDpad() {
         val activity = Robolectric.buildActivity(MainActivity::class.java).setup().get()
-        val remoteControl = activity.view<View>(R.id.cbRemoteControl)
+        val toggle = activity.view<View>(R.id.btnToggle)
+        val remoteSwitch = activity.view<View>(R.id.swRemoteControl)
+        val pulseAudio = activity.view<View>(R.id.rbPulseAudio)
+        val port = activity.view<View>(R.id.etPort)
         val remoteStatus = activity.view<View>(R.id.tvRemoteStatus)
         val bluetoothStatus = activity.view<View>(R.id.tvBluetoothStatus)
+        val settings = activity.view<View>(R.id.layoutSettings)
+        val settingsGroup = settings as android.view.ViewGroup
 
+        assertTrue(remoteSwitch.isEnabled && remoteSwitch.isFocusable)
         assertTrue(remoteStatus.isEnabled && remoteStatus.isClickable && remoteStatus.isFocusable)
         assertTrue(bluetoothStatus.isEnabled && bluetoothStatus.isClickable)
         assertTrue(bluetoothStatus.isFocusable)
-        assertEquals(R.id.tvRemoteStatus, remoteControl.nextFocusRightId)
-        assertEquals(R.id.cbRemoteControl, remoteStatus.nextFocusLeftId)
+        assertTrue(
+            settingsGroup.indexOfChild(activity.findViewById(R.id.layoutRemote)) <
+                settingsGroup.indexOfChild(activity.findViewById(R.id.layoutBackend))
+        )
+        assertEquals(R.id.swRemoteControl, toggle.nextFocusDownId)
+        assertEquals(R.id.btnToggle, remoteSwitch.nextFocusUpId)
+        assertEquals(R.id.tvRemoteStatus, remoteSwitch.nextFocusRightId)
+        assertEquals(R.id.rbPulseAudio, remoteSwitch.nextFocusDownId)
+        assertEquals(R.id.swRemoteControl, remoteStatus.nextFocusLeftId)
         assertEquals(R.id.tvBluetoothStatus, remoteStatus.nextFocusRightId)
-        assertEquals(R.id.cbMpdOutput, remoteStatus.nextFocusUpId)
-        assertEquals(R.id.etBuffer, remoteStatus.nextFocusDownId)
+        assertEquals(R.id.btnToggle, remoteStatus.nextFocusUpId)
+        assertEquals(R.id.rbPulseAudio, remoteStatus.nextFocusDownId)
         assertEquals(R.id.tvRemoteStatus, bluetoothStatus.nextFocusLeftId)
-        assertEquals(R.id.cbMpdOutput, bluetoothStatus.nextFocusUpId)
-        assertEquals(R.id.etBuffer, bluetoothStatus.nextFocusDownId)
+        assertEquals(R.id.btnToggle, bluetoothStatus.nextFocusUpId)
+        assertEquals(R.id.rbPulseAudio, bluetoothStatus.nextFocusDownId)
+        assertEquals(R.id.swRemoteControl, pulseAudio.nextFocusUpId)
+        assertEquals(R.id.tvBluetoothStatus, port.nextFocusUpId)
     }
 
     @Test
@@ -533,44 +551,49 @@ class MainActivityTest {
         val darkMode = activity.view<View>(R.id.swDarkMode)
         val startAtBoot = activity.view<View>(R.id.cbStartAtBoot)
         val mpdOutput = activity.view<View>(R.id.cbMpdOutput)
-        val remoteControl = activity.view<View>(R.id.cbRemoteControl)
+        val remoteSwitch = activity.view<View>(R.id.swRemoteControl)
+        val pulseAudio = activity.view<View>(R.id.rbPulseAudio)
+        val port = activity.view<View>(R.id.etPort)
+        val remoteStatus = activity.view<View>(R.id.tvRemoteStatus)
+        val bluetoothStatus = activity.view<View>(R.id.tvBluetoothStatus)
 
         assertTrue(darkMode.isEnabled)
         assertTrue(startAtBoot.isEnabled)
         assertTrue(mpdOutput.isEnabled)
-        assertTrue(remoteControl.isEnabled)
+        assertTrue(remoteSwitch.isEnabled)
+        assertTrue(remoteStatus.isEnabled)
         assertTrue(darkMode.isFocusable)
         assertTrue(startAtBoot.isFocusable)
         assertTrue(mpdOutput.isFocusable)
-        assertTrue(remoteControl.isFocusable)
+        assertTrue(remoteSwitch.isFocusable)
+        assertTrue(remoteStatus.isFocusable)
         val buffer = activity.view<View>(R.id.etBuffer)
-        val remoteStatus = activity.view<View>(R.id.tvRemoteStatus)
-        val bluetoothStatus = activity.view<View>(R.id.tvBluetoothStatus)
         assertEquals(R.id.cbMpdOutput, buffer.nextFocusLeftId)
         assertEquals(View.NO_ID, buffer.nextFocusRightId)
-        assertEquals(R.id.cbRemoteControl, buffer.nextFocusDownId)
-        assertEquals(R.id.swDarkMode, remoteControl.nextFocusUpId)
-        assertEquals(R.id.btnToggle, remoteControl.nextFocusDownId)
-        assertEquals(R.id.tvRemoteStatus, remoteControl.nextFocusRightId)
+        assertEquals(R.id.btnToggle, buffer.nextFocusDownId)
+        assertEquals(R.id.tvRemoteStatus, remoteSwitch.nextFocusRightId)
+        assertEquals(R.id.rbPulseAudio, remoteSwitch.nextFocusDownId)
         assertEquals(R.id.tvBluetoothStatus, remoteStatus.nextFocusRightId)
-        assertEquals(R.id.cbMpdOutput, remoteStatus.nextFocusUpId)
-        assertEquals(R.id.btnToggle, remoteStatus.nextFocusDownId)
-        assertEquals(R.id.cbMpdOutput, bluetoothStatus.nextFocusUpId)
-        assertEquals(R.id.btnToggle, bluetoothStatus.nextFocusDownId)
+        assertEquals(R.id.rbPulseAudio, remoteStatus.nextFocusDownId)
+        assertEquals(R.id.tvRemoteStatus, bluetoothStatus.nextFocusLeftId)
+        assertEquals(R.id.rbPulseAudio, bluetoothStatus.nextFocusDownId)
+        assertEquals(R.id.swRemoteControl, pulseAudio.nextFocusUpId)
+        assertEquals(R.id.tvBluetoothStatus, port.nextFocusUpId)
 
         invokeOnStateChanged(activity, ServerState.Running(4713, "127.0.0.1"))
         idleMain()
         assertFalse(darkMode.isEnabled)
         assertFalse(startAtBoot.isEnabled)
         assertTrue(mpdOutput.isEnabled)
-        assertFalse(remoteControl.isEnabled)
+        assertFalse(remoteSwitch.isEnabled)
+        assertTrue(remoteStatus.isEnabled)
 
         invokeOnStateChanged(activity, ServerState.Idle)
         idleMain()
         assertTrue(darkMode.isEnabled)
         assertTrue(startAtBoot.isEnabled)
         assertTrue(mpdOutput.isEnabled)
-        assertTrue(remoteControl.isEnabled)
+        assertTrue(remoteSwitch.isEnabled)
     }
 
     @Test
@@ -946,7 +969,7 @@ class MainActivityTest {
     }
 
     @Test
-    fun remoteControlCheckboxLoadsAndDisarmsWhenUnchecked() {
+    fun remoteControlSwitchLoadsAndDisarmsWhenUnchecked() {
         val context = ApplicationProvider.getApplicationContext<Context>() as android.app.Application
         shadowOf(context).grantPermissions(android.Manifest.permission.WRITE_SECURE_SETTINGS)
         Settings.Secure.putString(
@@ -957,23 +980,23 @@ class MainActivityTest {
         Settings.Global.putInt(context.contentResolver, Settings.Global.BOOT_COUNT, 10)
         AccessibilitySession.resetForTests()
         val activity = Robolectric.buildActivity(MainActivity::class.java).setup().get()
-        val checkBox = activity.view<CompoundButton>(R.id.cbRemoteControl)
-        assertTrue(checkBox.isChecked)
+        val remoteSwitch = activity.view<CompoundButton>(R.id.swRemoteControl)
+        assertTrue(remoteSwitch.isChecked)
         assertTrue(enabledAccessibilityServices(context).contains(SELF))
 
-        checkBox.isChecked = false
+        remoteSwitch.isChecked = false
         idleMain()
 
         assertFalse(AccessibilitySession.isRemoteControlEnabled(context))
         assertFalse(enabledAccessibilityServices(context).contains(SELF))
-        assertFalse(checkBox.isChecked)
+        assertFalse(remoteSwitch.isChecked)
 
-        checkBox.isChecked = true
+        remoteSwitch.isChecked = true
         idleMain()
 
         assertTrue(AccessibilitySession.isRemoteControlEnabled(context))
         assertTrue(enabledAccessibilityServices(context).contains(SELF))
-        assertTrue(checkBox.isChecked)
+        assertTrue(remoteSwitch.isChecked)
     }
 
     @Test
@@ -996,7 +1019,7 @@ class MainActivityTest {
     }
 
     @Test
-    fun remoteControlStatusUsesPrimaryColorWhenConnectedAndDimsOtherwise() {
+    fun remoteServiceStatusUsesPrimaryWhenActiveAndDimsWhenInactive() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val activity = Robolectric.buildActivity(MainActivity::class.java).setup().get()
         val status = activity.view<TextView>(R.id.tvRemoteStatus)
@@ -1004,24 +1027,26 @@ class MainActivityTest {
         val dim = context.getColor(R.color.text_secondary)
         val green = context.getColor(R.color.status_ok)
 
-        assertEquals("Not connected", status.text.toString())
+        assertEquals("Inactive", status.text.toString())
         assertEquals(dim, status.currentTextColor)
+        assertEquals(0.55f, status.alpha, 0.001f)
         assertNotEquals(green, status.currentTextColor)
 
-        AccessibilitySession.arm(context)
         val remote = mockk<RemoteKeyAccessibilityService>(relaxed = true)
         AccessibilitySession.onServiceConnected(remote, context)
         idleMain()
 
-        assertEquals("Connected", status.text.toString())
+        assertEquals("Active", status.text.toString())
         assertEquals(primary, status.currentTextColor)
+        assertEquals(1f, status.alpha, 0.001f)
         assertNotEquals(green, status.currentTextColor)
 
         AccessibilitySession.onServiceDestroyed(remote, context)
         idleMain()
 
-        assertEquals("Not connected", status.text.toString())
+        assertEquals("Inactive", status.text.toString())
         assertEquals(dim, status.currentTextColor)
+        assertEquals(0.55f, status.alpha, 0.001f)
     }
 
     @Test
@@ -1040,6 +1065,7 @@ class MainActivityTest {
 
         assertEquals("BT: On", status.text.toString())
         assertEquals(primary, status.currentTextColor)
+        assertEquals(1f, status.alpha, 0.001f)
 
         controller.pause()
         shadowOf(adapter).setState(BluetoothAdapter.STATE_OFF)
@@ -1048,6 +1074,7 @@ class MainActivityTest {
 
         assertEquals("BT: Off", status.text.toString())
         assertEquals(dim, status.currentTextColor)
+        assertEquals(0.55f, status.alpha, 0.001f)
     }
 
     @Test

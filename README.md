@@ -95,12 +95,13 @@ protocol version 16) in Kotlin and accepts connections using the standard
 The **Buffer (ms)** field sets the PulseAudio queue size (default 2000 ms). Raise
 it if playback hiccups; lower it to reduce latency. The queue drops the oldest audio if
 it fills. It sits on the right of the compact row after the **Dark** switch,
-**Start at boot** box, and **MPD output** checkbox. The row below has a
-**Remote control** checkbox, a **Connected** / **Not connected** accessibility status
-(primary colour when connected, dim otherwise), and a compact **BT: On/Off** indicator.
-Clicking
-the accessibility status opens Android Accessibility settings; clicking the Bluetooth
-status opens Bluetooth settings.
+**Start at boot** box, and **MPD output** checkbox. Above the **PulseAudio** / **HTTP**
+selection, a compact row has a **Remote service** switch, its **Active** / **Inactive**
+status (primary colour when active, dim when inactive), and **BT: On** / **BT: Off**
+(dim when off). Turning the switch off disarms the accessibility key filter and removes
+its service entry where permitted; turning it on restores it. Clicking the remote
+status opens Android Accessibility settings; clicking the Bluetooth status opens
+Bluetooth settings.
 The **Local port** field sits on the **PulseAudio** radio line, and the HTTP host sits
 beside the **HTTP** radio. Settings, including the backend radios, HTTP host, Local
 port, MPD server:output, buffer, and toggles, are editable with touch or the remote D-pad while the selected
@@ -342,11 +343,11 @@ command after uninstalling and reinstalling. Some devices clear the grant on reb
 if background control stops after a reboot, re-run the grant before launching PulseMPD,
 or enable the service manually as below.
 
-The main screen's **Remote control** checkbox enables or disables this filter, and its
-status reads **Connected** when the system has actually bound the service or dim
-**Not connected** otherwise; clicking the status opens Android Accessibility settings.
-This also covers the Hisense stuck-binding case where the system lists the service but
-has not connected it.
+The main screen's **Remote service** switch turns this filter on or off. Its status
+reads **Active** when the key filter is armed and the system has actually bound the
+service, or dim **Inactive** otherwise; clicking the status opens Android Accessibility
+settings. This also covers the Hisense stuck-binding case where the system lists the
+service but has not bound it.
 
 Without the grant, launching the app cannot enable the service by itself, but you can
 enable **PulseMPD remote control** manually in **Settings → Accessibility** (on Google

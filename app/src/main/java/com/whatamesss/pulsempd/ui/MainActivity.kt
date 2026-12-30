@@ -274,7 +274,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun setupRemoteControlRow() {
         syncRemoteControlRow()
-        binding.cbRemoteControl.setOnCheckedChangeListener { _, enabled ->
+        binding.swRemoteControl.setOnCheckedChangeListener { _, enabled ->
             if (updatingRemoteControl) return@setOnCheckedChangeListener
             AccessibilitySession.setRemoteControlEnabled(this, enabled)
             if (!enabled) {
@@ -309,20 +309,20 @@ class MainActivity : AppCompatActivity() {
 
     private fun syncRemoteControlRow() {
         val enabled = AccessibilitySession.isRemoteControlEnabled(this)
-        val checked = enabled && AccessibilitySession.isServiceEnabled(this)
-        if (binding.cbRemoteControl.isChecked != checked) {
+        if (binding.swRemoteControl.isChecked != enabled) {
             updatingRemoteControl = true
-            binding.cbRemoteControl.isChecked = checked
+            binding.swRemoteControl.isChecked = enabled
             updatingRemoteControl = false
         }
-        val connected = AccessibilitySession.isRemoteControlConnected(this)
-        binding.tvRemoteStatus.text = if (connected) "Connected" else "Not connected"
+        val active = AccessibilitySession.isRemoteControlActive(this)
+        binding.tvRemoteStatus.text = if (active) "Active" else "Inactive"
         binding.tvRemoteStatus.setTextColor(
             ContextCompat.getColor(
                 this,
-                if (connected) R.color.colorPrimary else R.color.text_secondary
+                if (active) R.color.colorPrimary else R.color.text_secondary
             )
         )
+        binding.tvRemoteStatus.alpha = if (active) 1f else 0.55f
     }
 
     private fun updateBluetoothStatus() {
@@ -339,6 +339,7 @@ class MainActivity : AppCompatActivity() {
                 if (enabled) R.color.colorPrimary else R.color.text_secondary
             )
         )
+        binding.tvBluetoothStatus.alpha = if (enabled) 1f else 0.55f
     }
 
     private fun syncMpdOutputCheckbox() {
@@ -526,7 +527,7 @@ class MainActivity : AppCompatActivity() {
         setControlState(binding.etBuffer, editable)
         setControlState(binding.swDarkMode, editable)
         setControlState(binding.cbStartAtBoot, editable)
-        setControlState(binding.cbRemoteControl, editable)
+        setControlState(binding.swRemoteControl, editable)
         syncMpdOutputCheckbox()
         binding.layoutPort.alpha = if (pulse && editable) 1f else 0.45f
         binding.tvBufferLabel.alpha = if (editable) 1f else 0.45f
@@ -880,7 +881,7 @@ class MainActivity : AppCompatActivity() {
         binding.swDarkMode,
         binding.cbStartAtBoot,
         binding.cbMpdOutput,
-        binding.cbRemoteControl -> true
+        binding.swRemoteControl -> true
         else -> false
     }
 
