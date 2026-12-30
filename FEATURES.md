@@ -12,11 +12,11 @@ adaptive screen and a background foreground service.
   now playing/status, and an optional USB DAC label with model name.
 - USB label is green while direct USB is connected or playing and grey while
   Android audio is in use.
-- Compact status row above the backend choice has a remote-service switch, shows
-  whether the accessibility service is active (primary when active, dim when
-  inactive), and shows **BT** dim when off/unavailable, bright when ready, or green
-  when connected to a Bluetooth speaker/headset; both labels open their Android
-  settings page when clicked.
+- Compact status row above the backend choice has an **MPD output** switch followed
+  by a remote-service checkbox, shows whether the accessibility service is active
+  (primary when active, dim when inactive), and shows **BT** dim when off/unavailable,
+  bright when ready, or green when connected to a Bluetooth speaker/headset; both
+  labels open their Android settings page when clicked.
 - Settings are editable while stopped and locked while the selected backend is
   active (the remote-service switch stays available); D-pad/focus order is
   remote-friendly.
@@ -35,11 +35,11 @@ adaptive screen and a background foreground service.
 - **PulseAudio:** native PulseAudio protocol server for
   `module-tunnel-sink`; Start/Stop opens/closes the listener and automatically
   enables/disables the configured MPD output.
-- **MPD output** checkbox controls automatic MPD output switching; unchecked,
-  startup disables MPD output so another client can claim the single slot. The
-  checkbox state persists across launches and unchecks itself when the output is
-  disabled remotely while the server is running. In HTTP mode it is unchecked,
-  disabled, and greyed out, and the configured MPD output is disconnected.
+- **MPD output** switch controls automatic MPD output switching; off, startup
+  disables MPD output so another client can claim the single slot. The switch state
+  persists across launches and switches itself off when the output is disabled
+  remotely while the server is running. In HTTP mode it is off, disabled, and greyed
+  out, and the configured MPD output is disconnected.
 - **HTTP:** plays MPD’s `httpd` stream with Android `MediaPlayer` and platform
   codecs; reports unreachable hosts, timeouts, and stopped streams.
 - One PulseAudio client at a time; an external client can play even while MPD

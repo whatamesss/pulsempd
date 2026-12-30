@@ -86,7 +86,7 @@ class PulseAudioService : LifecycleService() {
 
     /** Invoked when direct-USB readiness or active playback changes. */
     var usbStateListener: (() -> Unit)? = null
-    /** Invoked when the MPD output checkbox/preference is changed remotely. */
+    /** Invoked when the MPD output switch/preference is changed remotely. */
     var mpdOutputChangedListener: (() -> Unit)? = null
 
     /**
@@ -759,7 +759,7 @@ class PulseAudioService : LifecycleService() {
     /**
      * A client connection from the configured MPD host means that output was
      * enabled again outside this app (for example from Cantata). Mirror that
-     * state into the MPD output checkbox and restart the disable monitor.
+     * state into the MPD output switch and restart the disable monitor.
      */
     private fun syncMpdOutputStateFromClient(clientIp: String) {
         if (activeBackend != AudioBackend.PULSEAUDIO) return

@@ -58,6 +58,7 @@ private const val REMOTE_PRESS_HOLD_MS = 800L
 private const val REMOTE_PRESS_FLASH_MS = 140L
 private const val HTTP_FIELD_HINT = "host:port"
 private const val HTTP_FAILURE_HINT = "set host:port"
+private const val KEY_FOCUSED_VIEW_ID = "focused_view_id"
 
 @Suppress("TooManyFunctions", "LargeClass")
 class MainActivity : AppCompatActivity() {
@@ -72,6 +73,7 @@ class MainActivity : AppCompatActivity() {
     private var backend: AudioBackend = AudioBackend.PULSEAUDIO
     private var updatingMpdOutput = false
     private var updatingRemoteControl = false
+    private var pendingFocusId: Int? = null
     private var httpSourceFailed = false
     private var updatingHttpField = false
     private var updatingBackendRadios = false
@@ -100,7 +102,7 @@ class MainActivity : AppCompatActivity() {
             }
             b.service.mpdOutputChangedListener = {
                 runOnUiThread {
-                    syncMpdOutputCheckbox()
+                    syncMpdOutputSwitch()
                     renderToggleLabel()
                 }
             }
@@ -166,7 +168,7 @@ class MainActivity : AppCompatActivity() {
             binding.root,
             binding.btnToggle,
             resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE,
-            savedInstanceState,
+            restoredFocusTarget(savedInstanceState),
         )
 
         // Load saved port and populate the field
@@ -252,11 +254,19 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun restoredFocusTarget(savedInstanceState: Bundle?): View? =
+        savedInstanceState
+            ?.getInt(KEY_FOCUSED_VIEW_ID, View.NO_ID)
+            ?.takeIf { it != View.NO_ID }
+            ?.let { binding.root.findViewById<View>(it) }
+            ?.takeIf { it.isEnabled && it.isFocusable }
+
     private fun setupPreferenceControls(savedInstanceState: Bundle?) {
         resetMpdOutputForCleanStart(savedInstanceState)
         binding.swDarkMode.isChecked = AppearancePreferences.isDark(this)
         binding.swDarkMode.setOnCheckedChangeListener { _, dark ->
             AppearancePreferences.setDark(this, dark)
+            pendingFocusId = R.id.swDarkMode
             AppCompatDelegate.setDefaultNightMode(
                 if (dark) {
                     AppCompatDelegate.MODE_NIGHT_YES
@@ -271,12 +281,12 @@ class MainActivity : AppCompatActivity() {
             StartupPreferences.setEnabled(this, enabled)
         }
 
-        binding.cbMpdOutput.isChecked =
+        binding.swMpdOutput.isChecked =
             backend == AudioBackend.PULSEAUDIO && MpdOutputPreferences.isEnabled(this)
-        binding.cbMpdOutput.setOnCheckedChangeListener { _, enabled ->
+        binding.swMpdOutput.setOnCheckedChangeListener { _, enabled ->
             if (updatingMpdOutput) return@setOnCheckedChangeListener
             if (backend != AudioBackend.PULSEAUDIO) {
-                syncMpdOutputCheckbox()
+                syncMpdOutputSwitch()
                 return@setOnCheckedChangeListener
             }
             MpdOutputPreferences.setEnabled(this, enabled)
@@ -288,7 +298,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun setupRemoteControlRow() {
         syncRemoteControlRow()
-        binding.swRemoteControl.setOnCheckedChangeListener { _, enabled ->
+        binding.cbRemoteControl.setOnCheckedChangeListener { _, enabled ->
             if (updatingRemoteControl) return@setOnCheckedChangeListener
             AccessibilitySession.setRemoteControlEnabled(this, enabled)
             if (!enabled) {
@@ -323,9 +333,9 @@ class MainActivity : AppCompatActivity() {
 
     private fun syncRemoteControlRow() {
         val enabled = AccessibilitySession.isRemoteControlEnabled(this)
-        if (binding.swRemoteControl.isChecked != enabled) {
+        if (binding.cbRemoteControl.isChecked != enabled) {
             updatingRemoteControl = true
-            binding.swRemoteControl.isChecked = enabled
+            binding.cbRemoteControl.isChecked = enabled
             updatingRemoteControl = false
         }
         val active = AccessibilitySession.isRemoteControlActive(this)
@@ -371,15 +381,15 @@ class MainActivity : AppCompatActivity() {
         }.getOrDefault(false)
     }
 
-    private fun syncMpdOutputCheckbox() {
+    private fun syncMpdOutputSwitch() {
         val pulse = backend == AudioBackend.PULSEAUDIO
         val checked = pulse && MpdOutputPreferences.isEnabled(this)
-        if (binding.cbMpdOutput.isChecked != checked) {
+        if (binding.swMpdOutput.isChecked != checked) {
             updatingMpdOutput = true
-            binding.cbMpdOutput.isChecked = checked
+            binding.swMpdOutput.isChecked = checked
             updatingMpdOutput = false
         }
-        setControlState(binding.cbMpdOutput, pulse)
+        setControlState(binding.swMpdOutput, pulse)
     }
 
     private fun disconnectMpdOutput() {
@@ -556,18 +566,26 @@ class MainActivity : AppCompatActivity() {
         setControlState(binding.etBuffer, editable)
         setControlState(binding.swDarkMode, editable)
         setControlState(binding.cbStartAtBoot, editable)
-        syncMpdOutputCheckbox()
+        syncMpdOutputSwitch()
         binding.layoutPort.alpha = if (pulse && editable) 1f else 0.45f
         binding.tvBufferLabel.alpha = if (editable) 1f else 0.45f
         binding.tvMpdLabel.alpha = if (editable) 1f else 0.45f
 
+        applyControlFocusLinks(http, pulse)
+        refocusDisabledSetting(active, http)
+    }
+
+    private fun applyControlFocusLinks(http: Boolean, pulse: Boolean) {
         binding.rbPulseAudio.nextFocusRightId = if (pulse) R.id.etPort else View.NO_ID
         binding.rbHttp.nextFocusDownId = if (http) R.id.etMpd else R.id.etPort
         binding.rbHttp.nextFocusRightId = if (http) R.id.etHttpHost else View.NO_ID
         binding.etHttpHost.nextFocusUpId = R.id.rbPulseAudio
         binding.etMpd.nextFocusUpId = if (http) R.id.etHttpHost else R.id.etPort
-
-        refocusDisabledSetting(active, http)
+        val firstSettingFocus = if (pulse) R.id.swMpdOutput else R.id.cbRemoteControl
+        binding.btnToggle.nextFocusDownId = firstSettingFocus
+        binding.rbPulseAudio.nextFocusUpId = firstSettingFocus
+        binding.cbRemoteControl.nextFocusLeftId =
+            if (pulse) R.id.swMpdOutput else View.NO_ID
     }
 
     private fun refocusDisabledSetting(active: Boolean, http: Boolean) {
@@ -579,6 +597,15 @@ class MainActivity : AppCompatActivity() {
             http -> binding.rbHttp.requestFocus()
             else -> binding.rbPulseAudio.requestFocus()
         }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        val focused = currentFocus ?: binding.root.findFocus()
+        outState.putInt(
+            KEY_FOCUSED_VIEW_ID,
+            pendingFocusId ?: focused?.id ?: View.NO_ID
+        )
     }
 
     override fun onPause() {
@@ -608,7 +635,7 @@ class MainActivity : AppCompatActivity() {
         AccessibilitySession.arm(this)
         service?.uiVisible = true
         RemoteKeyDispatcher.setUiVisible(true)
-        syncMpdOutputCheckbox()
+        syncMpdOutputSwitch()
         syncRemoteControlRow()
         updateBluetoothStatus()
         nowPlaying.update(serverState)
@@ -915,7 +942,7 @@ class MainActivity : AppCompatActivity() {
         binding.etBuffer,
         binding.swDarkMode,
         binding.cbStartAtBoot,
-        binding.cbMpdOutput -> true
+        binding.swMpdOutput -> true
         else -> false
     }
 

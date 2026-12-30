@@ -273,7 +273,7 @@
             android:textSize="18sp"
             android:focusedByDefault="true"
             android:nextFocusUp="@id/btnNext"
-            android:nextFocusDown="@id/swRemoteControl"
+            android:nextFocusDown="@id/swMpdOutput"
             style="@style/Widget.PulseMPD.AluminumButton" />
 
         <LinearLayout
@@ -291,25 +291,41 @@
                 android:gravity="center_vertical">
 
                 <com.google.android.material.materialswitch.MaterialSwitch
-                    android:id="@+id/swRemoteControl"
+                    android:id="@+id/swMpdOutput"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:minWidth="0dp"
                     android:minHeight="44dp"
                     android:paddingStart="0dp"
                     android:paddingEnd="0dp"
-                    android:text="Remote service"
+                    android:text="MPD output"
                     android:textSize="11sp"
                     android:textColor="@color/text_primary"
                     android:nextFocusUp="@id/btnToggle"
                     android:nextFocusDown="@id/rbPulseAudio"
-                    android:nextFocusRight="@id/tvRemoteStatus" />
+                    android:nextFocusRight="@id/cbRemoteControl" />
+
+                <com.google.android.material.checkbox.MaterialCheckBox
+                    android:id="@+id/cbRemoteControl"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:minWidth="0dp"
+                    android:minHeight="44dp"
+                    android:paddingStart="0dp"
+                    android:paddingEnd="4dp"
+                    android:layout_marginStart="4dp"
+                    android:text="Remote"
+                    android:textSize="11sp"
+                    android:textColor="@color/text_primary"
+                    android:nextFocusLeft="@id/swMpdOutput"
+                    android:nextFocusRight="@id/tvRemoteStatus"
+                    android:nextFocusUp="@id/btnToggle"
+                    android:nextFocusDown="@id/rbPulseAudio" />
 
                 <TextView
                     android:id="@+id/tvRemoteStatus"
-                    android:layout_width="0dp"
+                    android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_weight="1"
                     android:minHeight="44dp"
                     android:gravity="center_vertical"
                     android:paddingStart="4dp"
@@ -318,14 +334,18 @@
                     android:focusable="true"
                     android:background="?attr/selectableItemBackground"
                     android:maxLines="1"
-                    android:ellipsize="end"
                     android:text="Inactive"
                     android:textSize="11sp"
                     android:textColor="@color/text_secondary"
-                    android:nextFocusLeft="@id/swRemoteControl"
+                    android:nextFocusLeft="@id/cbRemoteControl"
                     android:nextFocusRight="@id/tvBluetoothStatus"
                     android:nextFocusUp="@id/btnToggle"
                     android:nextFocusDown="@id/rbPulseAudio" />
+
+                <Space
+                    android:layout_width="0dp"
+                    android:layout_height="1dp"
+                    android:layout_weight="1" />
 
                 <TextView
                     android:id="@+id/tvBluetoothStatus"
@@ -371,7 +391,7 @@
                         android:text="PulseAudio"
                         android:textSize="18sp"
                         android:textColor="@color/text_primary"
-                        android:nextFocusUp="@id/swRemoteControl"
+                        android:nextFocusUp="@id/swMpdOutput"
                         android:nextFocusDown="@id/rbHttp"
                         android:nextFocusRight="@id/etPort" />
 
@@ -540,22 +560,6 @@
                         android:nextFocusUp="@id/etMpd"
                         android:nextFocusDown="@id/btnToggle"
                         android:nextFocusLeft="@id/swDarkMode"
-                        android:nextFocusRight="@id/cbMpdOutput" />
-
-                    <com.google.android.material.checkbox.MaterialCheckBox
-                        android:id="@+id/cbMpdOutput"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:minWidth="0dp"
-                        android:minHeight="44dp"
-                        android:paddingStart="0dp"
-                        android:paddingEnd="0dp"
-                        android:text="MPD output"
-                        android:textSize="11sp"
-                        android:textColor="@color/text_primary"
-                        android:nextFocusUp="@id/etMpd"
-                        android:nextFocusDown="@id/btnToggle"
-                        android:nextFocusLeft="@id/cbStartAtBoot"
                         android:nextFocusRight="@id/etBuffer" />
 
                 </LinearLayout>
@@ -598,7 +602,7 @@
                         android:importantForAutofill="no"
                         android:nextFocusUp="@id/etMpd"
                         android:nextFocusDown="@id/btnToggle"
-                        android:nextFocusLeft="@id/cbMpdOutput" />
+                        android:nextFocusLeft="@id/cbStartAtBoot" />
 
                 </LinearLayout>
 

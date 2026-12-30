@@ -106,7 +106,7 @@ class HttpBackendUiTest {
         val host = activity.view<EditText>(R.id.etHttpHost)
         val port = activity.view<EditText>(R.id.etPort)
         val portRow = activity.view<View>(R.id.layoutPort)
-        val mpdOutput = activity.view<android.widget.CompoundButton>(R.id.cbMpdOutput)
+        val mpdOutput = activity.view<android.widget.CompoundButton>(R.id.swMpdOutput)
 
         http.performClick()
         idleMain()
@@ -161,7 +161,7 @@ class HttpBackendUiTest {
             idleMain()
 
             mpd.awaitCommand("disableoutput 1")
-            assertFalse(activity.view<android.widget.CompoundButton>(R.id.cbMpdOutput).isChecked)
+            assertFalse(activity.view<android.widget.CompoundButton>(R.id.swMpdOutput).isChecked)
         }
     }
 
@@ -489,13 +489,18 @@ class HttpBackendUiTest {
         assertEquals(LinearLayout.HORIZONTAL, toggles.orientation)
         assertTrue(toggles.getChildAt(0) === activity.view<View>(R.id.swDarkMode))
         assertTrue(toggles.getChildAt(1) === activity.view<View>(R.id.cbStartAtBoot))
-        assertTrue(toggles.getChildAt(2) === activity.view<View>(R.id.cbMpdOutput))
+        assertEquals(2, toggles.childCount)
+        val remoteRow = activity.view<LinearLayout>(R.id.layoutRemote)
+        assertTrue(remoteRow.getChildAt(0) === activity.view<View>(R.id.swMpdOutput))
+        assertTrue(remoteRow.getChildAt(1) === activity.view<View>(R.id.cbRemoteControl))
+        assertTrue(remoteRow.getChildAt(2) === activity.view<View>(R.id.tvRemoteStatus))
+        assertTrue(remoteRow.getChildAt(4) === activity.view<View>(R.id.tvBluetoothStatus))
         assertEquals(LinearLayout.HORIZONTAL, bufferRow.orientation)
         assertEquals("Buffer (ms)", (bufferRow.getChildAt(0) as TextView).text.toString())
         assertTrue(bufferRow.getChildAt(1) === activity.view<View>(R.id.etBuffer))
         assertEquals("Dark", activity.view<TextView>(R.id.swDarkMode).text.toString())
         assertEquals("Start at boot", activity.view<TextView>(R.id.cbStartAtBoot).text.toString())
-        assertEquals("MPD output", activity.view<TextView>(R.id.cbMpdOutput).text.toString())
+        assertEquals("MPD output", activity.view<TextView>(R.id.swMpdOutput).text.toString())
     }
 
     @Test
@@ -506,9 +511,9 @@ class HttpBackendUiTest {
 
         assertTrue(row.getChildAt(0) === activity.view<View>(R.id.swDarkMode))
         assertTrue(row.getChildAt(1) === activity.view<View>(R.id.cbStartAtBoot))
-        assertTrue(row.getChildAt(2) === activity.view<View>(R.id.cbMpdOutput))
-        assertEquals("Buffer (ms)", (row.getChildAt(3) as TextView).text.toString())
-        assertTrue(row.getChildAt(4) === activity.view<View>(R.id.etBuffer))
+        assertEquals("Buffer (ms)", (row.getChildAt(2) as TextView).text.toString())
+        assertTrue(row.getChildAt(3) === activity.view<View>(R.id.etBuffer))
+        assertEquals(4, row.childCount)
         assertEquals(
             activity.view<TextView>(R.id.tvPortLabel).textSize,
             activity.view<TextView>(R.id.tvBufferLabel).textSize,

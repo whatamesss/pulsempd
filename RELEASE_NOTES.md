@@ -49,19 +49,21 @@ Direct USB DAC output with system-native Android audio routing.
 - **External PulseAudio clients** — a connected client can play even while MPD is
   stopped; the server requests audio focus for the client stream instead of dropping
   its audio until MPD plays.
-- **MPD output checkbox** — sits after **Start at boot**. Checked keeps the normal
-  automatic MPD output enable; unchecked, startup sends `disableoutput` to the saved
-  MPD host (including the last known host after clearing the field or entering
-  `null`) so another PulseAudio client can connect. The choice persists while the
-  server session is alive; a clean app start or reboot restores the checked default.
-  If the output is disabled remotely while the server is running the checkbox unchecks
-  and saves that choice for the current session. In HTTP mode it is unchecked, disabled,
+- **MPD output switch** — first in the compact row above the backend choice, beside
+  the **Remote** checkbox.
+  On keeps the normal automatic MPD output enable; off, startup sends `disableoutput`
+  to the saved MPD host (including the last known host after clearing the field or
+  entering `null`) so another PulseAudio client can connect. The choice persists while
+  the server session is alive; a clean app start or reboot restores the on default.
+  If the output is disabled remotely while the server is running the switch turns off
+  and saves that choice for the current session. In HTTP mode it is off, disabled,
   and greyed out; selecting HTTP or starting the HTTP backend sends `disableoutput`
   to the configured MPD output.
-- **Remote service and Bluetooth status row** — a compact row above the
-  **PulseAudio** / **HTTP** choice has a **Remote service** switch with **Active** /
-  **Inactive** status (primary colour when active, dim otherwise), plus a
-  permission-free **BT** indicator that is dim when Bluetooth is off/unavailable,
+- **Remote and Bluetooth status row** — a compact row above the
+  **PulseAudio** / **HTTP** choice has an **MPD output** switch followed by a
+  **Remote** checkbox with **Active** / **Inactive** status (primary colour when
+  active, dim otherwise), plus a permission-free **BT** indicator that is dim when
+  Bluetooth is off/unavailable,
   bright when ready, and green when connected to a Bluetooth speaker or headset.
   Turning the switch off disarms and removes the optional accessibility key filter
   where permitted; the switch stays usable while a backend is active. Clicking the

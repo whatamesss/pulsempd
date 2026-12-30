@@ -35,7 +35,7 @@ Compared with upstream:
   disconnected, rejects the stream, or advertises no usable output rate.
 - **One client at a time** — extra PulseAudio connections are refused.
 - **MPD control** — starting/stopping the server enables/disables a configured MPD
-  output, the **MPD output** checkbox can turn that automatic enable off so other
+  output, the **MPD output** switch can turn that automatic enable off so other
   clients can claim the single PulseAudio slot, and the main screen shows what MPD is
   playing.
 - **Remote and touch controls** — the TV remote's transport buttons and the on-screen
@@ -94,12 +94,12 @@ protocol version 16) in Kotlin and accepts connections using the standard
 
 The **Buffer (ms)** field sets the PulseAudio queue size (default 2000 ms). Raise
 it if playback hiccups; lower it to reduce latency. The queue drops the oldest audio if
-it fills. It sits on the right of the compact row after the **Dark** switch,
-**Start at boot** box, and **MPD output** checkbox. Above the **PulseAudio** / **HTTP**
-selection, a compact row has a **Remote service** switch, its **Active** / **Inactive**
-status (primary colour when active, dim when inactive), and a **BT** indicator that is
-dim when Bluetooth is off/unavailable, bright when ready, and green when connected to
-a Bluetooth speaker or headset. Turning the switch off disarms the accessibility key
+it fills. It sits on the right of the compact row after the **Dark** switch and
+**Start at boot** box. Above the **PulseAudio** / **HTTP** selection, a compact row has
+an **MPD output** switch, a **Remote** checkbox, its **Active** / **Inactive** status
+(primary colour when active, dim when inactive), and a **BT** indicator that is dim
+when Bluetooth is off/unavailable, bright when ready, and green when connected to a
+Bluetooth speaker or headset. Turning **Remote** off disarms the accessibility key
 filter and removes its service entry where permitted; turning it on restores it.
 Clicking the remote status opens Android Accessibility settings; clicking the
 Bluetooth status opens Bluetooth settings when the device provides one.
@@ -138,7 +138,7 @@ Prev/Next release the HTTP connection before sending the MPD skip command and
 open a fresh stream connection after it, purging buffered audio and renegotiating
 the stream sample rate.
 The configured MPD Pulse output is disconnected: selecting HTTP mode or starting the
-HTTP stream sends `disableoutput` to it, and the **MPD output** checkbox is unchecked,
+HTTP stream sends `disableoutput` to it, and the **MPD output** switch is unchecked,
 disabled, and greyed out in HTTP mode. On screen the status card shows
 `HTTP STREAM STATUS` as `playing` plus the stream format and sample rate gleaned from
 MPD (for example `playing 16:44.1k` or `playing 32:32k`), and the active stream URL
@@ -148,12 +148,12 @@ under **REMOTE ADDRESS** while playing. When stopped in HTTP mode, the status re
 The **Dark** switch uses a black background with grey text and controls, and remembers
 its choice. The **Start at boot** checkbox starts the server automatically after a full
 reboot; some TV firmware blocks auto-start for sideloaded apps, in which case enable
-PulseMPD in the TV's auto-start/startup manager as well. **MPD output** is checked by
-default on a clean app start or reboot and keeps the normal automatic MPD output enable
-behavior; unchecked, it leaves the MPD server/output settings and transport controls
-alone but makes every startup send `disableoutput` to the saved MPD host (including the
-last known host after the MPD field is cleared or set to `null`) so another PulseAudio
-client can connect.
+PulseMPD in the TV's auto-start/startup manager as well. **MPD output** is switched on
+by default on a clean app start or reboot and keeps the normal automatic MPD output
+enable behavior; switched off, it leaves the MPD server/output settings and transport
+controls alone but makes every startup send `disableoutput` to the saved MPD host
+(including the last known host after the MPD field is cleared or set to `null`) so
+another PulseAudio client can connect.
 
 ## Background behavior
 
@@ -181,11 +181,11 @@ disconnected and another PulseAudio client can claim the single client slot. The
 is disabled whenever the server stops (including error, service destruction, shutdown,
 or a force-stop recovered on the next start/update), so MPD never keeps writing to a dead
 tunnel. In HTTP mode PulseMPD consumes the stream instead of enabling that Pulse output.
-The checkbox choice persists while the server session is alive; a clean app start or
-reboot restores the checked default. If the configured output is disabled remotely while
-the PulseAudio server is running, PulseMPD unchecks the checkbox and saves that choice
+The switch choice persists while the server session is alive; a clean app start or
+reboot restores the on default. If the configured output is disabled remotely while
+the PulseAudio server is running, PulseMPD switches it off and saves that choice
 for the current session; temporary focus-loss suppression does not change it. In HTTP
-mode the checkbox is unchecked, disabled, and greyed out; selecting HTTP or starting the
+mode the switch is off, disabled, and greyed out; selecting HTTP or starting the
 HTTP backend sends `disableoutput` to the configured MPD output.
 
 On Android TV, also allow PulseMPD under **Settings → Apps → Special app access →
@@ -203,7 +203,7 @@ the server must keep running.
    `mpd.home.arpa:8000`).
 4. For PulseAudio mode, set **Local port** if needed (default `4713`).
 5. Select **Start Pulse server** (or **Start Pulse server and enable MPD output** when
-   MPD is configured and **MPD output** is checked) or **Play HTTP stream**.
+   MPD is configured and **MPD output** is switched on) or **Play HTTP stream**.
 6. With a supported USB DAC attached in PulseAudio mode, approve the system USB
    permission prompt once. Playback uses the DAC directly while it is connected and
    falls back to Android audio automatically otherwise.

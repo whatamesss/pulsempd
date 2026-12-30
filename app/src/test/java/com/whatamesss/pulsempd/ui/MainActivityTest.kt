@@ -8,6 +8,7 @@ import android.content.ServiceConnection
 import android.content.pm.PackageManager
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
+import android.os.Bundle
 import android.os.Looper
 import android.os.PowerManager
 import android.provider.Settings
@@ -311,6 +312,25 @@ class MainActivityTest {
     }
 
     @Test
+    fun recreationRestoresFocusedToggleInsteadOfLocalPort() {
+        val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
+        val activity = controller.get()
+        activity.view<View>(R.id.swDarkMode).requestFocus()
+        idleMain()
+        assertTrue(activity.view<View>(R.id.swDarkMode).isFocused)
+        val state = Bundle()
+        controller.saveInstanceState(state)
+        assertEquals(R.id.swDarkMode, state.getInt("focused_view_id"))
+        controller.pause().stop().destroy()
+
+        val restored = Robolectric.buildActivity(MainActivity::class.java).setup(state).get()
+        idleMain()
+
+        assertTrue(restored.view<View>(R.id.swDarkMode).isFocused)
+        assertFalse(restored.view<EditText>(R.id.etPort).isFocused)
+    }
+
+    @Test
     fun startAtBootCheckboxLoadsAndSavesPreference() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         StartupPreferences.setEnabled(context, true)
@@ -333,7 +353,7 @@ class MainActivityTest {
         MpdOutputPreferences.setEnabled(context, true)
 
         val activity = Robolectric.buildActivity(MainActivity::class.java).setup().get()
-        val checkBox = activity.view<CompoundButton>(R.id.cbMpdOutput)
+        val checkBox = activity.view<CompoundButton>(R.id.swMpdOutput)
         assertTrue(checkBox.isChecked)
 
         checkBox.isChecked = false
@@ -363,7 +383,7 @@ class MainActivityTest {
         MpdOutputPreferences.setEnabled(context, true)
         val firstController = Robolectric.buildActivity(MainActivity::class.java).setup()
         val first = firstController.get()
-        val checkBox = first.view<CompoundButton>(R.id.cbMpdOutput)
+        val checkBox = first.view<CompoundButton>(R.id.swMpdOutput)
         assertTrue(checkBox.isChecked)
 
         checkBox.isChecked = false
@@ -372,7 +392,7 @@ class MainActivityTest {
         firstController.pause().stop().destroy()
 
         val second = Robolectric.buildActivity(MainActivity::class.java).setup().get()
-        assertTrue(second.view<CompoundButton>(R.id.cbMpdOutput).isChecked)
+        assertTrue(second.view<CompoundButton>(R.id.swMpdOutput).isChecked)
         assertTrue(MpdOutputPreferences.isEnabled(context))
     }
 
@@ -383,7 +403,7 @@ class MainActivityTest {
         ServerRunState.markStarted(context, 4713)
         val firstController = Robolectric.buildActivity(MainActivity::class.java).setup()
         val first = firstController.get()
-        val checkBox = first.view<CompoundButton>(R.id.cbMpdOutput)
+        val checkBox = first.view<CompoundButton>(R.id.swMpdOutput)
         assertTrue(checkBox.isChecked)
 
         checkBox.isChecked = false
@@ -391,7 +411,7 @@ class MainActivityTest {
         firstController.pause().stop().destroy()
 
         val second = Robolectric.buildActivity(MainActivity::class.java).setup().get()
-        assertFalse(second.view<CompoundButton>(R.id.cbMpdOutput).isChecked)
+        assertFalse(second.view<CompoundButton>(R.id.swMpdOutput).isChecked)
         assertFalse(MpdOutputPreferences.isEnabled(context))
     }
 
@@ -404,7 +424,7 @@ class MainActivityTest {
         val connection = getPrivateField(activity, "connection") as ServiceConnection
         connection.onServiceConnected(ComponentName("p", "c"), service.LocalBinder())
         idleMain()
-        val checkBox = activity.view<CompoundButton>(R.id.cbMpdOutput)
+        val checkBox = activity.view<CompoundButton>(R.id.swMpdOutput)
         assertTrue(checkBox.isChecked)
 
         MpdOutputPreferences.setEnabled(context, false)
@@ -468,8 +488,8 @@ class MainActivityTest {
         val buffer = activity.view<View>(R.id.etBuffer)
         val darkMode = activity.view<View>(R.id.swDarkMode)
         val startAtBoot = activity.view<View>(R.id.cbStartAtBoot)
-        val mpdOutput = activity.view<View>(R.id.cbMpdOutput)
-        val remoteSwitch = activity.view<View>(R.id.swRemoteControl)
+        val mpdOutput = activity.view<View>(R.id.swMpdOutput)
+        val remoteSwitch = activity.view<View>(R.id.cbRemoteControl)
 
         assertTrue(pulseAudio.isEnabled && pulseAudio.isFocusable)
         assertTrue(http.isEnabled && http.isFocusable)
@@ -486,28 +506,24 @@ class MainActivityTest {
         assertTrue(startAtBoot.isFocusable)
         assertTrue(mpdOutput.isFocusable)
         assertTrue(remoteSwitch.isFocusable)
-        assertEquals(R.id.swRemoteControl, toggle.nextFocusDownId)
+        assertEquals(R.id.swMpdOutput, toggle.nextFocusDownId)
         assertEquals(R.id.rbHttp, pulseAudio.nextFocusDownId)
         assertEquals(R.id.etPort, pulseAudio.nextFocusRightId)
         assertEquals(R.id.etPort, http.nextFocusDownId)
         assertEquals(R.id.etMpd, httpHost.nextFocusDownId)
         assertEquals(R.id.etMpd, port.nextFocusDownId)
         assertEquals(R.id.etBuffer, mpd.nextFocusDownId)
-        assertEquals(R.id.cbMpdOutput, buffer.nextFocusLeftId)
+        assertEquals(R.id.cbStartAtBoot, buffer.nextFocusLeftId)
         assertEquals(View.NO_ID, buffer.nextFocusRightId)
         assertEquals(R.id.etMpd, buffer.nextFocusUpId)
         assertEquals(R.id.etMpd, darkMode.nextFocusUpId)
         assertEquals(R.id.etMpd, startAtBoot.nextFocusUpId)
-        assertEquals(R.id.etMpd, mpdOutput.nextFocusUpId)
         assertEquals(View.NO_ID, darkMode.nextFocusLeftId)
         assertEquals(R.id.cbStartAtBoot, darkMode.nextFocusRightId)
         assertEquals(R.id.swDarkMode, startAtBoot.nextFocusLeftId)
-        assertEquals(R.id.cbMpdOutput, startAtBoot.nextFocusRightId)
-        assertEquals(R.id.cbStartAtBoot, mpdOutput.nextFocusLeftId)
-        assertEquals(R.id.etBuffer, mpdOutput.nextFocusRightId)
+        assertEquals(R.id.etBuffer, startAtBoot.nextFocusRightId)
         assertEquals(R.id.btnToggle, darkMode.nextFocusDownId)
         assertEquals(R.id.btnToggle, startAtBoot.nextFocusDownId)
-        assertEquals(R.id.btnToggle, mpdOutput.nextFocusDownId)
         assertEquals(R.id.btnToggle, buffer.nextFocusDownId)
         assertEquals(R.id.btnNext, toggle.nextFocusUpId)
         assertEquals(R.id.btnToggle, next.nextFocusDownId)
@@ -517,7 +533,8 @@ class MainActivityTest {
     fun remoteControlAndStatusRowIsReachableWithTheDpad() {
         val activity = Robolectric.buildActivity(MainActivity::class.java).setup().get()
         val toggle = activity.view<View>(R.id.btnToggle)
-        val remoteSwitch = activity.view<View>(R.id.swRemoteControl)
+        val remoteSwitch = activity.view<View>(R.id.cbRemoteControl)
+        val mpdOutput = activity.view<View>(R.id.swMpdOutput)
         val pulseAudio = activity.view<View>(R.id.rbPulseAudio)
         val port = activity.view<View>(R.id.etPort)
         val remoteStatus = activity.view<View>(R.id.tvRemoteStatus)
@@ -526,6 +543,7 @@ class MainActivityTest {
         val settingsGroup = settings as android.view.ViewGroup
 
         assertTrue(remoteSwitch.isEnabled && remoteSwitch.isFocusable)
+        assertTrue(mpdOutput.isEnabled && mpdOutput.isFocusable)
         assertTrue(remoteStatus.isEnabled && remoteStatus.isClickable && remoteStatus.isFocusable)
         assertTrue(bluetoothStatus.isEnabled && bluetoothStatus.isClickable)
         assertTrue(bluetoothStatus.isFocusable)
@@ -533,18 +551,22 @@ class MainActivityTest {
             settingsGroup.indexOfChild(activity.findViewById(R.id.layoutRemote)) <
                 settingsGroup.indexOfChild(activity.findViewById(R.id.layoutBackend))
         )
-        assertEquals(R.id.swRemoteControl, toggle.nextFocusDownId)
-        assertEquals(R.id.btnToggle, remoteSwitch.nextFocusUpId)
+        assertEquals(R.id.swMpdOutput, toggle.nextFocusDownId)
+        assertEquals(R.id.btnToggle, mpdOutput.nextFocusUpId)
+        assertEquals(R.id.cbRemoteControl, mpdOutput.nextFocusRightId)
+        assertEquals(R.id.rbPulseAudio, mpdOutput.nextFocusDownId)
+        assertEquals(R.id.swMpdOutput, remoteSwitch.nextFocusLeftId)
         assertEquals(R.id.tvRemoteStatus, remoteSwitch.nextFocusRightId)
+        assertEquals(R.id.btnToggle, remoteSwitch.nextFocusUpId)
         assertEquals(R.id.rbPulseAudio, remoteSwitch.nextFocusDownId)
-        assertEquals(R.id.swRemoteControl, remoteStatus.nextFocusLeftId)
+        assertEquals(R.id.cbRemoteControl, remoteStatus.nextFocusLeftId)
         assertEquals(R.id.tvBluetoothStatus, remoteStatus.nextFocusRightId)
         assertEquals(R.id.btnToggle, remoteStatus.nextFocusUpId)
         assertEquals(R.id.rbPulseAudio, remoteStatus.nextFocusDownId)
         assertEquals(R.id.tvRemoteStatus, bluetoothStatus.nextFocusLeftId)
         assertEquals(R.id.btnToggle, bluetoothStatus.nextFocusUpId)
         assertEquals(R.id.rbPulseAudio, bluetoothStatus.nextFocusDownId)
-        assertEquals(R.id.swRemoteControl, pulseAudio.nextFocusUpId)
+        assertEquals(R.id.swMpdOutput, pulseAudio.nextFocusUpId)
         assertEquals(R.id.tvBluetoothStatus, port.nextFocusUpId)
     }
 
@@ -554,8 +576,8 @@ class MainActivityTest {
         val activity = Robolectric.buildActivity(MainActivity::class.java).setup().get()
         val darkMode = activity.view<View>(R.id.swDarkMode)
         val startAtBoot = activity.view<View>(R.id.cbStartAtBoot)
-        val mpdOutput = activity.view<View>(R.id.cbMpdOutput)
-        val remoteSwitch = activity.view<View>(R.id.swRemoteControl)
+        val mpdOutput = activity.view<View>(R.id.swMpdOutput)
+        val remoteSwitch = activity.view<View>(R.id.cbRemoteControl)
         val pulseAudio = activity.view<View>(R.id.rbPulseAudio)
         val port = activity.view<View>(R.id.etPort)
         val remoteStatus = activity.view<View>(R.id.tvRemoteStatus)
@@ -572,16 +594,20 @@ class MainActivityTest {
         assertTrue(remoteSwitch.isFocusable)
         assertTrue(remoteStatus.isFocusable)
         val buffer = activity.view<View>(R.id.etBuffer)
-        assertEquals(R.id.cbMpdOutput, buffer.nextFocusLeftId)
+        assertEquals(R.id.cbStartAtBoot, buffer.nextFocusLeftId)
         assertEquals(View.NO_ID, buffer.nextFocusRightId)
         assertEquals(R.id.btnToggle, buffer.nextFocusDownId)
+        assertEquals(R.id.cbRemoteControl, mpdOutput.nextFocusRightId)
+        assertEquals(R.id.rbPulseAudio, mpdOutput.nextFocusDownId)
+        assertEquals(R.id.swMpdOutput, remoteSwitch.nextFocusLeftId)
         assertEquals(R.id.tvRemoteStatus, remoteSwitch.nextFocusRightId)
         assertEquals(R.id.rbPulseAudio, remoteSwitch.nextFocusDownId)
+        assertEquals(R.id.cbRemoteControl, remoteStatus.nextFocusLeftId)
         assertEquals(R.id.tvBluetoothStatus, remoteStatus.nextFocusRightId)
         assertEquals(R.id.rbPulseAudio, remoteStatus.nextFocusDownId)
         assertEquals(R.id.tvRemoteStatus, bluetoothStatus.nextFocusLeftId)
         assertEquals(R.id.rbPulseAudio, bluetoothStatus.nextFocusDownId)
-        assertEquals(R.id.swRemoteControl, pulseAudio.nextFocusUpId)
+        assertEquals(R.id.swMpdOutput, pulseAudio.nextFocusUpId)
         assertEquals(R.id.tvBluetoothStatus, port.nextFocusUpId)
 
         invokeOnStateChanged(activity, ServerState.Running(4713, "127.0.0.1"))
@@ -984,7 +1010,7 @@ class MainActivityTest {
         Settings.Global.putInt(context.contentResolver, Settings.Global.BOOT_COUNT, 10)
         AccessibilitySession.resetForTests()
         val activity = Robolectric.buildActivity(MainActivity::class.java).setup().get()
-        val remoteSwitch = activity.view<CompoundButton>(R.id.swRemoteControl)
+        val remoteSwitch = activity.view<CompoundButton>(R.id.cbRemoteControl)
         assertTrue(remoteSwitch.isChecked)
         assertTrue(enabledAccessibilityServices(context).contains(SELF))
 
@@ -1015,7 +1041,7 @@ class MainActivityTest {
         Settings.Global.putInt(context.contentResolver, Settings.Global.BOOT_COUNT, 11)
         AccessibilitySession.resetForTests()
         val activity = Robolectric.buildActivity(MainActivity::class.java).setup().get()
-        val remoteSwitch = activity.view<CompoundButton>(R.id.swRemoteControl)
+        val remoteSwitch = activity.view<CompoundButton>(R.id.cbRemoteControl)
         invokeOnStateChanged(activity, ServerState.Running(4713, "127.0.0.1"))
         idleMain()
         assertTrue(remoteSwitch.isEnabled)

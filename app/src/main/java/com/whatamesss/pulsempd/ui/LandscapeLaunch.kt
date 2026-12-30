@@ -1,6 +1,5 @@
 package com.whatamesss.pulsempd.ui
 
-import android.os.Bundle
 import android.view.View
 import android.widget.ScrollView
 import androidx.core.view.doOnLayout
@@ -14,9 +13,10 @@ fun restoreLaunchFocus(
     root: ScrollView,
     focusTarget: View,
     landscape: Boolean,
-    savedInstanceState: Bundle?,
+    restoredFocusTarget: View? = null,
 ) {
-    alignLaunchScroll(root, focusTarget, landscape, requestFocus = savedInstanceState == null)
+    val target = restoredFocusTarget ?: focusTarget
+    alignLaunchScroll(root, target, landscape, requestFocus = true)
 }
 
 /**
