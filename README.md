@@ -18,13 +18,16 @@ Turbo Mode, package states, and accessibility binding recovery) are in
 </p>
 
 <p align="center">
-  <img src="docs/screenshots/key2-portrait.png" width="300" alt="PulseMPD 1.1.5 portrait layout on key2: MPD output on its own line, with Remote service and Start at boot below, followed by backend settings, MPD server:output, and Buffer">
+  <img src="docs/screenshots/key2-portrait.png" width="280" alt="Raw portrait viewport on key2 showing the top of the PulseMPD screen as it appears without scrolling">
+  <img src="docs/screenshots/key2-portrait-full.png" width="280" alt="Full scroll-captured portrait layout on key2: MPD output on its own centered line, with Remote service and Start at boot below, followed by backend settings, MPD server:output, and Buffer">
 </p>
 
 The first image is an annotated overview captured on the Hisense TV while playing
 over the USB DAC (raw capture: [hisense-playing.png](docs/screenshots/hisense-playing.png)).
-The second shows the portrait layout on the key2, where **MPD output** takes the
-first centered line and **Remote service** and **Start at boot** sit below it.
+The pair below shows the key2 portrait layout: left is the raw viewport as it
+appears on screen, right is the full scroll-captured layout where **MPD output**
+takes the first centered line and **Remote service** and **Start at boot** sit
+below it.
 
 Compared with upstream:
 
