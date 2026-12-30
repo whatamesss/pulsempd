@@ -6,6 +6,7 @@ import android.content.Intent
 import android.util.Log
 import androidx.core.content.ContextCompat
 import com.whatamesss.pulsempd.mpd.MpdOutputController
+import com.whatamesss.pulsempd.mpd.MpdOutputPreferences
 import com.whatamesss.pulsempd.mpd.MpdOutputState
 import com.whatamesss.pulsempd.ui.PortPreferences
 import com.whatamesss.pulsempd.ui.StartupPreferences
@@ -26,6 +27,9 @@ class BootReceiver : BroadcastReceiver() {
         // also removes a stale accessibility entry left by an unclean
         // shutdown, preserving any other enabled accessibility services.
         AccessibilitySession.onBoot(context)
+        if (intent.action == Intent.ACTION_BOOT_COMPLETED) {
+            MpdOutputPreferences.resetForNewSession(context)
+        }
         val shouldStart = when (intent.action) {
             Intent.ACTION_BOOT_COMPLETED -> StartupPreferences.isEnabled(context)
             Intent.ACTION_MY_PACKAGE_REPLACED ->

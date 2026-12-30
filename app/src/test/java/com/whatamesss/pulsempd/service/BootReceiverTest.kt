@@ -17,6 +17,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import com.whatamesss.pulsempd.mpd.FakeMpdServer
+import com.whatamesss.pulsempd.mpd.MpdOutputPreferences
 import com.whatamesss.pulsempd.mpd.MpdOutputState
 import com.whatamesss.pulsempd.mpd.MpdPreferences
 import com.whatamesss.pulsempd.ui.PortPreferences
@@ -77,6 +78,25 @@ class BootReceiverTest {
         Settings.Global.putInt(app.contentResolver, Settings.Global.BOOT_COUNT, 6)
 
         assertFalse(ServerRunState.isWanted(app))
+    }
+
+    @Test
+    fun bootResetsMpdOutputToDefault() {
+        StartupPreferences.setEnabled(app, true)
+        MpdOutputPreferences.setEnabled(app, false)
+
+        BootReceiver().onReceive(app, Intent(Intent.ACTION_BOOT_COMPLETED))
+
+        assertTrue(MpdOutputPreferences.isEnabled(app))
+    }
+
+    @Test
+    fun updateKeepsMpdOutputChoice() {
+        MpdOutputPreferences.setEnabled(app, false)
+
+        BootReceiver().onReceive(app, Intent(Intent.ACTION_MY_PACKAGE_REPLACED))
+
+        assertFalse(MpdOutputPreferences.isEnabled(app))
     }
 
     @Test

@@ -52,9 +52,10 @@ Direct USB DAC output with system-native Android audio routing.
 - **MPD output checkbox** — sits after **Start at boot**. Checked keeps the normal
   automatic MPD output enable; unchecked, startup sends `disableoutput` to the saved
   MPD host (including the last known host after clearing the field or entering
-  `null`) so another PulseAudio client can connect. The choice persists across
-  launches, and if the output is disabled remotely while the server is running the
-  checkbox unchecks and saves that choice. In HTTP mode it is unchecked, disabled,
+  `null`) so another PulseAudio client can connect. The choice persists while the
+  server session is alive; a clean app start or reboot restores the checked default.
+  If the output is disabled remotely while the server is running the checkbox unchecks
+  and saves that choice for the current session. In HTTP mode it is unchecked, disabled,
   and greyed out; selecting HTTP or starting the HTTP backend sends `disableoutput`
   to the configured MPD output.
 - **HTTP stream status** — shows the stream format and sample rate gleaned from MPD,

@@ -41,6 +41,7 @@ import com.whatamesss.pulsempd.service.AudioBackend
 import com.whatamesss.pulsempd.service.BackendPreferences
 import com.whatamesss.pulsempd.service.PulseAudioService
 import com.whatamesss.pulsempd.service.RemoteKeyDispatcher
+import com.whatamesss.pulsempd.service.ServerRunState
 import com.whatamesss.pulsempd.service.ServerState
 
 @RunWith(RobolectricTestRunner::class)
@@ -53,6 +54,7 @@ class MainActivityTest {
         AccessibilitySession.resetForTests()
         HttpSourceProbe.resetForTests()
         HostNames.clearCacheForTests()
+        ServerRunState.markStopped(ApplicationProvider.getApplicationContext())
     }
 
     @Before
@@ -343,9 +345,29 @@ class MainActivityTest {
     }
 
     @Test
-    fun mpdOutputSwitchPersistsAcrossActivityRestart() {
+    fun mpdOutputSwitchResetsToDefaultOnCleanAppStart() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         MpdOutputPreferences.setEnabled(context, true)
+        val firstController = Robolectric.buildActivity(MainActivity::class.java).setup()
+        val first = firstController.get()
+        val checkBox = first.view<CompoundButton>(R.id.cbMpdOutput)
+        assertTrue(checkBox.isChecked)
+
+        checkBox.isChecked = false
+        idleMain()
+        assertFalse(MpdOutputPreferences.isEnabled(context))
+        firstController.pause().stop().destroy()
+
+        val second = Robolectric.buildActivity(MainActivity::class.java).setup().get()
+        assertTrue(second.view<CompoundButton>(R.id.cbMpdOutput).isChecked)
+        assertTrue(MpdOutputPreferences.isEnabled(context))
+    }
+
+    @Test
+    fun mpdOutputSwitchPersistsAcrossActivityRestartWhileServerWanted() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        MpdOutputPreferences.setEnabled(context, true)
+        ServerRunState.markStarted(context, 4713)
         val firstController = Robolectric.buildActivity(MainActivity::class.java).setup()
         val first = firstController.get()
         val checkBox = first.view<CompoundButton>(R.id.cbMpdOutput)
@@ -357,6 +379,7 @@ class MainActivityTest {
 
         val second = Robolectric.buildActivity(MainActivity::class.java).setup().get()
         assertFalse(second.view<CompoundButton>(R.id.cbMpdOutput).isChecked)
+        assertFalse(MpdOutputPreferences.isEnabled(context))
     }
 
     @Test

@@ -42,6 +42,7 @@ import com.whatamesss.pulsempd.service.AudioBackend
 import com.whatamesss.pulsempd.service.BackendPreferences
 import com.whatamesss.pulsempd.service.PulseAudioService
 import com.whatamesss.pulsempd.service.RemoteKeyDispatcher
+import com.whatamesss.pulsempd.service.ServerRunState
 import com.whatamesss.pulsempd.service.ServerState
 
 private const val REQUEST_PERMISSIONS = 100
@@ -161,7 +162,7 @@ class MainActivity : AppCompatActivity() {
 
         bindBufferField(this, binding.etBuffer)
 
-        setupPreferenceControls()
+        setupPreferenceControls(savedInstanceState)
         setupBackendControls()
         applyControlStates()
 
@@ -228,7 +229,14 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun setupPreferenceControls() {
+    private fun resetMpdOutputForCleanStart(savedInstanceState: Bundle?) {
+        if (savedInstanceState == null && !ServerRunState.isWanted(this)) {
+            MpdOutputPreferences.resetForNewSession(this)
+        }
+    }
+
+    private fun setupPreferenceControls(savedInstanceState: Bundle?) {
+        resetMpdOutputForCleanStart(savedInstanceState)
         binding.swDarkMode.isChecked = AppearancePreferences.isDark(this)
         binding.swDarkMode.setOnCheckedChangeListener { _, dark ->
             AppearancePreferences.setDark(this, dark)

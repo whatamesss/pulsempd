@@ -25,4 +25,10 @@ object MpdOutputPreferences {
             .putBoolean(KEY_MPD_OUTPUT_ENABLED, enabled)
             .commit()
     }
+
+    /**
+     * A clean app start or device boot begins a new session with MPD output
+     * enabled, even if it was turned off in the previous session.
+     */
+    fun resetForNewSession(context: Context) = setEnabled(context, true)
 }

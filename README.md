@@ -142,10 +142,11 @@ The **Dark** switch uses a black background with grey text and controls, and rem
 its choice. The **Start at boot** checkbox starts the server automatically after a full
 reboot; some TV firmware blocks auto-start for sideloaded apps, in which case enable
 PulseMPD in the TV's auto-start/startup manager as well. **MPD output** is checked by
-default and keeps the normal automatic MPD output enable behavior; unchecked, it leaves
-the MPD server/output settings and transport controls alone but makes every startup send
-`disableoutput` to the saved MPD host (including the last known host after the MPD
-field is cleared or set to `null`) so another PulseAudio client can connect.
+default on a clean app start or reboot and keeps the normal automatic MPD output enable
+behavior; unchecked, it leaves the MPD server/output settings and transport controls
+alone but makes every startup send `disableoutput` to the saved MPD host (including the
+last known host after the MPD field is cleared or set to `null`) so another PulseAudio
+client can connect.
 
 ## Background behavior
 
@@ -171,10 +172,11 @@ disconnected and another PulseAudio client can claim the single client slot. The
 is disabled whenever the server stops (including error, service destruction, shutdown,
 or a force-stop recovered on the next start/update), so MPD never keeps writing to a dead
 tunnel. In HTTP mode PulseMPD consumes the stream instead of enabling that Pulse output.
-The checkbox choice persists across launches. If the configured output is disabled
-remotely while the PulseAudio server is running, PulseMPD unchecks the checkbox and
-saves that choice; temporary focus-loss suppression does not change it. In HTTP mode
-the checkbox is unchecked, disabled, and greyed out; selecting HTTP or starting the
+The checkbox choice persists while the server session is alive; a clean app start or
+reboot restores the checked default. If the configured output is disabled remotely while
+the PulseAudio server is running, PulseMPD unchecks the checkbox and saves that choice
+for the current session; temporary focus-loss suppression does not change it. In HTTP
+mode the checkbox is unchecked, disabled, and greyed out; selecting HTTP or starting the
 HTTP backend sends `disableoutput` to the configured MPD output.
 
 On Android TV, also allow PulseMPD under **Settings → Apps → Special app access →
