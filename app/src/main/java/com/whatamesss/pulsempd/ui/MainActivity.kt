@@ -360,7 +360,13 @@ class MainActivity : AppCompatActivity() {
             binding.swMpdOutput.isChecked = checked
             updatingMpdOutput = false
         }
-        setControlState(binding.swMpdOutput, pulse)
+        // A connected client already owns the single PulseAudio slot. Enabling
+        // MPD output then cannot connect, and MPD's failed attempt would bounce
+        // the active tunnel stream. Keep the switch usable only when it is
+        // already on so the output can still be turned off.
+        val tunnelConnected = serverState is ServerState.ClientConnected
+        val canToggle = pulse && (checked || !tunnelConnected)
+        setControlState(binding.swMpdOutput, canToggle)
     }
 
     private fun disconnectMpdOutput() {
@@ -550,11 +556,13 @@ class MainActivity : AppCompatActivity() {
         binding.rbHttp.nextFocusRightId = if (http) R.id.etHttpHost else View.NO_ID
         binding.etHttpHost.nextFocusUpId = R.id.rbPulseAudio
         binding.etMpd.nextFocusUpId = if (http) R.id.etHttpHost else R.id.etPort
-        val firstSettingFocus = if (pulse) R.id.swMpdOutput else R.id.cbRemoteControl
+        val mpdOutputFocusable = pulse && binding.swMpdOutput.isEnabled
+        val firstSettingFocus =
+            if (mpdOutputFocusable) R.id.swMpdOutput else R.id.cbRemoteControl
         binding.btnToggle.nextFocusDownId = firstSettingFocus
         binding.rbPulseAudio.nextFocusUpId = firstSettingFocus
         binding.cbRemoteControl.nextFocusLeftId =
-            if (pulse) R.id.swMpdOutput else View.NO_ID
+            if (mpdOutputFocusable) R.id.swMpdOutput else View.NO_ID
     }
 
     private fun refocusDisabledSetting(active: Boolean, http: Boolean) {

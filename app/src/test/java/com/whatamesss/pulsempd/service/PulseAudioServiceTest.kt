@@ -222,6 +222,35 @@ class PulseAudioServiceTest {
     }
 
     @Test
+    fun disablingMpdOutputDoesNotCloseUnrelatedTunnelClient() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        FakeMpdServer().use { mpd ->
+            MpdPreferences.save(
+                context,
+                MpdPreferences.Config("127.0.0.2", mpd.port, "Android")
+            )
+            MpdOutputPreferences.setEnabled(context, true)
+            val service = Robolectric.buildService(PulseAudioService::class.java).create().get()
+            try {
+                service.startServer(0)
+                val port = awaitServerSocket(service).localPort
+                Socket("127.0.0.1", port).use {
+                    awaitState<ServerState.ClientConnected>(service)
+                    mpd.setOutputEnabled(1, false)
+                    val method = PulseAudioService::class.java
+                        .getDeclaredMethod("onMpdOutputRemotelyDisabled")
+                    method.isAccessible = true
+                    method.invoke(service)
+                    Thread.sleep(1_000)
+                    assertTrue(service.state is ServerState.ClientConnected)
+                }
+            } finally {
+                service.stopServer()
+            }
+        }
+    }
+
+    @Test
     fun externalMpdEnableRestoresPreferenceAndNotifiesUi() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         FakeMpdServer().use { mpd ->

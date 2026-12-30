@@ -756,6 +756,11 @@ class PulseAudioService : LifecycleService() {
             delay(DISCONNECT_AFTER_DISABLE_MS)
             val config = MpdPreferences.load(this@PulseAudioService)
             if (!config.isConfigured) return@launch
+            val clientIp = client.inetAddress?.hostAddress ?: return@launch
+            // A tunnel client from another host (for example a PulseAudio
+            // tunnel sink on a PC) is not MPD's own output stream. Never close
+            // it just because the MPD output is off.
+            if (!isConfiguredMpdHost(clientIp, config)) return@launch
             val enabled = MpdClient.isOutputEnabled(config).getOrNull() ?: return@launch
             if (!enabled && activeClient.get() === client) {
                 runCatching { client.close() }

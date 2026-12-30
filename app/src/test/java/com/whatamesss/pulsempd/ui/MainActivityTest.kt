@@ -407,6 +407,66 @@ class MainActivityTest {
     }
 
     @Test
+    fun mpdOutputSwitchCannotEnableWhileTunnelClientIsConnected() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val activity = Robolectric.buildActivity(MainActivity::class.java).setup().get()
+        val checkBox = activity.view<CompoundButton>(R.id.swMpdOutput)
+        checkBox.isChecked = false
+        idleMain()
+        assertFalse(MpdOutputPreferences.isEnabled(context))
+
+        invokeOnStateChanged(
+            activity,
+            ServerState.ClientConnected("10.10.10.10", "127.0.0.1", 4713, "32:48k")
+        )
+        idleMain()
+
+        assertFalse(checkBox.isChecked)
+        assertFalse(checkBox.isEnabled)
+        assertFalse(checkBox.isFocusable)
+        assertEquals(
+            R.id.cbRemoteControl,
+            activity.view<View>(R.id.btnToggle).nextFocusDownId
+        )
+        assertEquals(
+            R.id.cbRemoteControl,
+            activity.view<View>(R.id.rbPulseAudio).nextFocusUpId
+        )
+        assertEquals(
+            View.NO_ID,
+            activity.view<View>(R.id.cbRemoteControl).nextFocusLeftId
+        )
+
+        invokeOnStateChanged(activity, ServerState.Running(4713, "127.0.0.1"))
+        idleMain()
+        assertTrue(checkBox.isEnabled)
+        assertTrue(checkBox.isFocusable)
+        assertEquals(
+            R.id.swMpdOutput,
+            activity.view<View>(R.id.btnToggle).nextFocusDownId
+        )
+    }
+
+    @Test
+    fun mpdOutputSwitchStaysEnabledToTurnOffWhileClientIsConnected() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        MpdOutputPreferences.setEnabled(context, true)
+        val activity = Robolectric.buildActivity(MainActivity::class.java).setup().get()
+        val checkBox = activity.view<CompoundButton>(R.id.swMpdOutput)
+        assertTrue(checkBox.isChecked)
+
+        invokeOnStateChanged(
+            activity,
+            ServerState.ClientConnected("10.10.10.10", "127.0.0.1", 4713, "32:48k")
+        )
+        idleMain()
+
+        assertTrue(checkBox.isChecked)
+        assertTrue(checkBox.isEnabled)
+        assertTrue(checkBox.isFocusable)
+    }
+
+    @Test
     fun mpdOutputCheckboxUnchecksWhenServiceReportsRemoteDisable() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         MpdOutputPreferences.setEnabled(context, true)
