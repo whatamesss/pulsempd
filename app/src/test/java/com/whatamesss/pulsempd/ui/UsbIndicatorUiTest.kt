@@ -20,6 +20,10 @@ import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import android.view.ViewGroup
+import androidx.constraintlayout.widget.ConstraintLayout
+import org.junit.Assert.assertTrue
 
 @RunWith(RobolectricTestRunner::class)
 class UsbIndicatorUiTest {
@@ -82,6 +86,39 @@ class UsbIndicatorUiTest {
         shadowOf(Looper.getMainLooper()).idle()
         assertEquals(grey, usb.currentTextColor)
         assertEquals(primary, title.currentTextColor)
+    }
+
+    @Test
+    fun versionSitsBesideTitleInSmallerDimmedGreyType() {
+        assertVersionLabel(Robolectric.buildActivity(MainActivity::class.java).setup().get())
+    }
+
+    @Test
+    @Config(qualifiers = "w960dp-h540dp-land")
+    fun landscapeVersionSitsBesideTitleInSmallerDimmedGreyType() {
+        assertVersionLabel(Robolectric.buildActivity(MainActivity::class.java).setup().get())
+    }
+
+    private fun assertVersionLabel(activity: MainActivity) {
+        val title = activity.findViewById<TextView>(R.id.tvTitle)
+        val version = activity.findViewById<TextView>(R.id.tvVersion)
+        val bluetooth = activity.findViewById<TextView>(R.id.tvBluetoothStatus)
+        val usb = activity.findViewById<TextView>(R.id.tvUsb)
+
+        assertEquals("PulseMPD", title.text.toString())
+        assertEquals("v1.1.5", version.text.toString())
+        assertEquals(activity.getColor(R.color.usb_inactive), version.currentTextColor)
+        assertTrue(version.textSize < bluetooth.textSize)
+        assertTrue(version.textSize < usb.textSize)
+
+        val titleParams = title.layoutParams as ConstraintLayout.LayoutParams
+        val versionParams = version.layoutParams as ConstraintLayout.LayoutParams
+        val bluetoothParams = bluetooth.layoutParams as ConstraintLayout.LayoutParams
+        assertEquals(ViewGroup.LayoutParams.WRAP_CONTENT, versionParams.width)
+        assertEquals(R.id.tvTitle, versionParams.startToEnd)
+        assertEquals(R.id.tvTitle, versionParams.baselineToBaseline)
+        assertEquals(R.id.tvVersion, bluetoothParams.startToEnd)
+        assertEquals(ViewGroup.LayoutParams.WRAP_CONTENT, titleParams.width)
     }
 
     private fun invokeOnStateChanged(activity: MainActivity, state: ServerState) {

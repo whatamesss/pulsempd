@@ -33,6 +33,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import com.whatamesss.pulsempd.BuildConfig
 import com.whatamesss.pulsempd.R
 import com.whatamesss.pulsempd.audio.AudioBuffer
 import com.whatamesss.pulsempd.databinding.ActivityMainBinding
@@ -133,6 +134,7 @@ class MainActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         binding = ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
+        bindVersionLabel()
         expandLandscapeControlsIfNeeded(
             binding,
             resources.configuration,
@@ -171,8 +173,7 @@ class MainActivity : AppCompatActivity() {
         )
 
         // Load saved port and populate the field
-        val savedPort = PortPreferences.load(this)
-        binding.etPort.setText(savedPort.toString())
+        binding.etPort.setText(PortPreferences.load(this).toString())
 
         MpdConfigUi.bind(binding, lifecycleScope)
         binding.etMpd.doAfterTextChanged { renderToggleLabel() }
@@ -200,6 +201,10 @@ class MainActivity : AppCompatActivity() {
         }
 
         bindToService()
+    }
+
+    private fun bindVersionLabel() {
+        binding.tvVersion.text = getString(R.string.version_label, BuildConfig.VERSION_NAME)
     }
 
     private fun bindToService() {

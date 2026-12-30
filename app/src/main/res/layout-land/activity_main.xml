@@ -28,6 +28,16 @@
         app:layout_constraintStart_toStartOf="parent" />
 
     <TextView
+        android:id="@+id/tvVersion"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="6dp"
+        android:textSize="11sp"
+        android:textColor="@color/usb_inactive"
+        app:layout_constraintStart_toEndOf="@id/tvTitle"
+        app:layout_constraintBaseline_toBaselineOf="@id/tvTitle" />
+
+    <TextView
         android:id="@+id/tvSubtitle"
         android:layout_width="0dp"
         android:layout_height="wrap_content"
@@ -57,7 +67,7 @@
         android:textColor="@color/text_secondary"
         android:layout_marginStart="12dp"
         android:layout_marginEnd="10dp"
-        app:layout_constraintStart_toEndOf="@id/tvTitle"
+        app:layout_constraintStart_toEndOf="@id/tvVersion"
         app:layout_constraintEnd_toStartOf="@id/tvUsb"
         app:layout_constraintHorizontal_chainStyle="packed"
         app:layout_constraintHorizontal_bias="1.0"
