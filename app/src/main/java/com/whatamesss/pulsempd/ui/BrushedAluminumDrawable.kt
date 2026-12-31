@@ -211,10 +211,10 @@ class BrushedAluminumDrawable(context: Context) : Drawable() {
         const val GRAIN_SEED = 0x5A17C0DE
         const val FOCUS_RING_DP = 2f
         val GRAIN_COLORS = intArrayOf(
-            Color.argb(16, 255, 255, 255),
-            Color.argb(14, 0, 0, 0),
-            Color.argb(34, 255, 255, 255),
-            Color.argb(30, 0, 0, 0),
+            Color.argb(28, 255, 255, 255),
+            Color.argb(38, 0, 0, 0),
+            Color.argb(60, 255, 255, 255),
+            Color.argb(94, 0, 0, 0),
         )
     }
 }
