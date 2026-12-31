@@ -7,14 +7,15 @@ import org.junit.Test
 class PulseOutputFieldTest {
 
     @Test
-    fun formatsOutputNameAndPort() {
-        assertEquals("hisense:4713", PulseOutputField.format(" hisense ", 4713))
+    fun formatsOutputNameWithoutDefaultPort() {
+        assertEquals("hisense", PulseOutputField.format(" hisense ", 4713))
         assertEquals("hisense:5000", PulseOutputField.format("hisense", 5000))
-        assertEquals(":4713", PulseOutputField.format("", 4713))
+        assertEquals("", PulseOutputField.format("", 4713))
+        assertEquals("", PulseOutputField.format("", 5000))
     }
 
     @Test
-    fun parsesCombinedFieldWithOptionalPort() {
+    fun parsesOutputNameWithOptionalAlternatePort() {
         assertEquals(
             PulseOutputField.Value("hisense", 5000),
             PulseOutputField.parse(" hisense:5000 ")
@@ -50,11 +51,15 @@ class PulseOutputFieldTest {
     }
 
     @Test
-    fun roundTrips() {
-        val value = PulseOutputField.Value("hisense", 4714)
+    fun roundTripsDefaultAndAlternatePort() {
+        val default = PulseOutputField.Value("hisense", PAConst.DEFAULT_PORT)
+        assertEquals("hisense", PulseOutputField.format(default.outputName, default.port))
+        assertEquals(default, PulseOutputField.parse("hisense"))
+
+        val custom = PulseOutputField.Value("hisense", 4714)
         assertEquals(
-            value,
-            PulseOutputField.parse(PulseOutputField.format(value.outputName, value.port))
+            custom,
+            PulseOutputField.parse(PulseOutputField.format(custom.outputName, custom.port))
         )
     }
 }

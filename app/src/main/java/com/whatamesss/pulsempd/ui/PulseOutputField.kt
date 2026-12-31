@@ -3,15 +3,18 @@ package com.whatamesss.pulsempd.ui
 import com.whatamesss.pulsempd.proto.PAConst
 
 /**
- * Formats and parses the PulseAudio line's combined `outputname:localport`
- * field. The final colon separates the MPD output name from the local port.
+ * Formats and parses the PulseAudio line's MPD output field. The output name
+ * matches MPD's PulseAudio output; an optional `:localport` suffix overrides
+ * the local PulseAudio port, and the default port is omitted.
  */
 object PulseOutputField {
 
     data class Value(val outputName: String, val port: Int)
 
-    fun format(outputName: String, port: Int): String =
-        "${outputName.trim()}:$port"
+    fun format(outputName: String, port: Int): String {
+        val name = outputName.trim()
+        return if (name.isEmpty() || port == PAConst.DEFAULT_PORT) name else "$name:$port"
+    }
 
     fun parse(
         text: String?,

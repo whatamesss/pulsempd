@@ -209,11 +209,14 @@
     </LinearLayout>
 
     <!-- Transport buttons on the left; the settings column takes the remaining
-         width and can compress to the right on narrow windows. -->
+         width and can compress to the right on narrow windows. Keep the
+         transport buttons at their established height even though the settings
+         column is shorter with MPD server and Buffer on one row. -->
     <androidx.constraintlayout.widget.ConstraintLayout
         android:id="@+id/layoutControls"
         android:layout_width="0dp"
         android:layout_height="wrap_content"
+        android:minHeight="256dp"
         android:layout_marginTop="12dp"
         app:layout_constraintTop_toBottomOf="@id/layoutNowPlaying"
         app:layout_constraintStart_toStartOf="parent"
@@ -299,6 +302,7 @@
             android:orientation="vertical"
             app:layout_constraintTop_toTopOf="parent"
             app:layout_constraintBottom_toBottomOf="parent"
+            app:layout_constraintVertical_bias="0"
             app:layout_constraintStart_toEndOf="@id/layoutTransport"
             app:layout_constraintEnd_toEndOf="parent"
             app:layout_constraintHorizontal_weight="3">
@@ -367,12 +371,13 @@
 
             </com.whatamesss.pulsempd.ui.WrappingRowLayout>
 
-            <!-- Backend selection: stacked radios; the PulseAudio output:port
+            <!-- Backend selection: stacked radios; the MPD output
                  field and HTTP host field sit beside their radios. -->
             <LinearLayout
                 android:id="@+id/layoutBackend"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
+                android:layout_marginTop="24dp"
                 android:orientation="vertical">
 
                 <LinearLayout
@@ -406,7 +411,7 @@
                             android:layout_height="wrap_content"
                             android:layout_marginStart="8dp"
                             android:layout_marginEnd="8dp"
-                            android:text="Output:port"
+                            android:text="MPD output"
                             android:textSize="16sp"
                             android:textColor="@color/text_primary"
                             app:layout_constraintStart_toStartOf="parent"
@@ -426,7 +431,7 @@
                             android:textSize="16sp"
                             android:textColor="@color/text_primary"
                             android:fontFamily="monospace"
-                            android:hint="output:port"
+                            android:hint="hostname[:port]"
                             android:gravity="end"
                             android:importantForAutofill="no"
                             android:nextFocusUp="@id/cbStartAtBoot"
@@ -525,7 +530,7 @@
                     android:id="@+id/tvBufferLabel"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_marginStart="8dp"
+                    android:layout_marginStart="32dp"
                     android:layout_marginEnd="8dp"
                     android:gravity="end"
                     android:maxLines="2"

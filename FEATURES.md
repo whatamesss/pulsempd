@@ -8,9 +8,9 @@ adaptive screen and a foreground service for background playback.
 - One screen for status, now playing, transport, backend selection, endpoints,
   and settings.
 - Adapts to phone, tablet, TV, portrait, and landscape layouts; always dark.
-- Shows server status, resolved LAN hostname or IP under local address, connected
-  client and stream format, MPD now playing/status, and an optional USB DAC label
-  with model name. The status
+- Shows server status, resolved LAN hostname or IP and local port under local
+  address (for example `hisense:4713`), connected client and stream format, MPD
+  now playing/status, and an optional USB DAC label with model name. The status
   card is neutral while listening for a client and green with the client name and
   stream format when one is connected; only one client is allowed at a time.
 - USB label is green while direct USB is connected or playing and grey while
@@ -33,14 +33,17 @@ adaptive screen and a foreground service for background playback.
 ## Zero-config defaults
 
 - MPD server field is `host[:port]`, defaulting to `mpd` (retried as
-  `mpd.home.arpa` when needed); MPD server and Buffer share one row.
-- The PulseAudio line holds the combined `outputname:localport` field: default
-  MPD output name comes from the device’s reverse-DNS hostname, and the local port
-  defaults to `4713`. HTTP defaults to `mpd:8000`.
+  `mpd.home.arpa` when needed); the default port `6600` is accepted but hidden
+  so `mpd:6600` displays as `mpd`. MPD server and Buffer share one row with
+  extra space between them.
+- The PulseAudio line holds the **MPD output** field: it defaults to just the
+  resolved device hostname from reverse DNS. An optional `:port` suffix
+  (`hostname:port`) overrides the local PulseAudio port, which otherwise defaults
+  to `4713`. HTTP defaults to `mpd:8000`.
 - Clearing the MPD server field or entering `null` disables MPD integration while
   keeping the output name; a blank output name also disables it.
 - Status prefers verified LAN hostnames over raw IPs and caches them; the local
-  address omits the port because it appears in the output field.
+  address shows the hostname or IP with the active local port.
 
 ## Backends
 

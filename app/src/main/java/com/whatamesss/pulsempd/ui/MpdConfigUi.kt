@@ -10,9 +10,10 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
- * Loads and saves the MPD server field and the PulseAudio line's combined
- * `outputname:localport` field, and offers the zero-configuration defaults
- * once on a fresh install or upgrade.
+ * Loads and saves the MPD server field and the PulseAudio line's MPD output
+ * field (an optional `:localport` suffix overrides the default local port),
+ * and offers the zero-configuration defaults once on a fresh install or
+ * upgrade.
  */
 object MpdConfigUi {
 
@@ -38,7 +39,7 @@ object MpdConfigUi {
         if (mpd.outputName.isNotBlank()) {
             MpdPreferences.markDefaultsApplied(context)
         } else {
-            resolveOutputName(context, binding, scope, initialPulseText)
+            resolveOutputName(context, binding, scope, initialPulseText, port)
         }
     }
 
@@ -54,13 +55,15 @@ object MpdConfigUi {
     /** Saves both fields and returns the resolved local port. */
     fun save(context: Context, binding: ActivityMainBinding): Int {
         val pulse = PulseOutputField.parse(binding.etPort.text?.toString())
-        MpdPreferences.save(
-            context,
-            MpdPreferences.configFrom(
-                binding.etMpd.text?.toString().orEmpty(),
-                pulse.outputName,
-            ),
+        val mpd = MpdPreferences.configFrom(
+            binding.etMpd.text?.toString().orEmpty(),
+            pulse.outputName,
         )
+        MpdPreferences.save(context, mpd)
+        val normalizedServer = MpdPreferences.serverField(mpd)
+        if (binding.etMpd.text?.toString() != normalizedServer) {
+            binding.etMpd.setText(normalizedServer)
+        }
         PortPreferences.save(context, pulse.port)
         return pulse.port
     }
@@ -70,11 +73,11 @@ object MpdConfigUi {
         binding: ActivityMainBinding,
         scope: LifecycleCoroutineScope,
         initialText: String,
+        port: Int,
     ) {
         scope.launch {
             val name = withContext(Dispatchers.IO) { NetworkNames.defaultOutputName(context) }
             if (binding.etPort.text?.toString().orEmpty().trim() == initialText.trim()) {
-                val port = PulseOutputField.parse(initialText).port
                 binding.etPort.setText(PulseOutputField.format(name, port))
             }
             // Typing over the default counts as a choice; do not offer it again.

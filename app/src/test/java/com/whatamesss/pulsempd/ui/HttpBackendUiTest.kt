@@ -82,7 +82,7 @@ class HttpBackendUiTest {
         assertEquals("PULSEAUDIO STATUS", activity.view<TextView>(R.id.tvStatusLabel).text.toString())
         assertEquals("LOCAL ADDRESS", activity.view<TextView>(R.id.tvAddressLabel).text.toString())
         assertEquals("Start Pulse server", activity.view<Button>(R.id.btnToggle).text.toString())
-        assertEquals("Output:port", activity.view<TextView>(R.id.tvPortLabel).text.toString())
+        assertEquals("MPD output", activity.view<TextView>(R.id.tvPortLabel).text.toString())
         val pulseRow = activity.view<View>(R.id.layoutPulseRow)
         val portRow = activity.view<View>(R.id.layoutPort)
         assertEquals(pulseRow, pulse.parent)
@@ -429,7 +429,24 @@ class HttpBackendUiTest {
         assertEquals("mpd.home.arpa", mpd.host)
         assertEquals(6601, mpd.port)
         assertEquals("hisense", mpd.outputName)
+        assertEquals("mpd.home.arpa:6601", activity.view<EditText>(R.id.etMpd).text.toString())
         assertEquals(4714, PortPreferences.load(context))
+    }
+
+    @Test
+    fun onPauseAcceptsDefaultMpdServerPortWithoutShowingIt() {
+        var controller = Robolectric.buildActivity(MainActivity::class.java).setup()
+        val activity = controller.get()
+        idleMain()
+
+        activity.view<EditText>(R.id.etMpd).setText("mpd:6600")
+        controller.pause()
+        idleMain()
+
+        val mpd = MpdPreferences.load(context)
+        assertEquals("mpd", mpd.host)
+        assertEquals(MpdPreferences.DEFAULT_PORT, mpd.port)
+        assertEquals("mpd", activity.view<EditText>(R.id.etMpd).text.toString())
     }
 
     @Test
@@ -464,6 +481,8 @@ class HttpBackendUiTest {
         assertEquals(0.32f, buffer.alpha)
         assertEquals(0.32f, mpdLabel.alpha)
         assertEquals(0.32f, mpd.alpha)
+        assertEquals(0.32f, activity.view<View>(R.id.layoutPort).alpha)
+        assertEquals(1f, port.alpha)
 
         invokeOnStateChanged(activity, ServerState.Idle)
         idleMain()

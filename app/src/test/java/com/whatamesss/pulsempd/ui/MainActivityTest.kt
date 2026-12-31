@@ -99,13 +99,13 @@ class MainActivityTest {
 
         invokeOnStateChanged(activity, ServerState.Running(port = 4713, ip = "127.0.0.1"))
         idleMain()
-        assertEquals("127.0.0.1", activity.view<TextView>(R.id.tvAddress).text.toString())
+        assertEquals("127.0.0.1:4713", activity.view<TextView>(R.id.tvAddress).text.toString())
         assertEquals("Client: None", activity.view<TextView>(R.id.tvStatus).text.toString())
 
         invokeOnStateChanged(activity, ServerState.ClientConnected("127.0.0.1", "127.0.0.1", 4713))
         idleMain()
         assertTrue(activity.view<TextView>(R.id.tvStatus).text.toString().contains("Client: 127.0.0.1"))
-        assertEquals("127.0.0.1", activity.view<TextView>(R.id.tvAddress).text.toString())
+        assertEquals("127.0.0.1:4713", activity.view<TextView>(R.id.tvAddress).text.toString())
 
         invokeOnStateChanged(activity, ServerState.Error("boom"))
         idleMain()
@@ -141,7 +141,7 @@ class MainActivityTest {
 
         invokeOnStateChanged(activity, ServerState.Running(port = 4713, ip = "127.0.0.1"))
         idleMain()
-        assertEquals("pixel", activity.view<TextView>(R.id.tvAddress).text.toString())
+        assertEquals("pixel:4713", activity.view<TextView>(R.id.tvAddress).text.toString())
 
         invokeOnStateChanged(
             activity,
@@ -152,7 +152,7 @@ class MainActivityTest {
             "Client: laptop 16:44.1k",
             activity.view<TextView>(R.id.tvStatus).text.toString()
         )
-        assertEquals("pixel", activity.view<TextView>(R.id.tvAddress).text.toString())
+        assertEquals("pixel:4713", activity.view<TextView>(R.id.tvAddress).text.toString())
     }
 
     @Test
@@ -354,7 +354,7 @@ class MainActivityTest {
         assertFalse(MpdOutputPreferences.isEnabled(context))
         assertEquals(config, MpdPreferences.load(context))
         assertEquals("127.0.0.1", activity.view<EditText>(R.id.etMpd).text.toString())
-        assertEquals("Android:4713", activity.view<EditText>(R.id.etPort).text.toString())
+        assertEquals("Android", activity.view<EditText>(R.id.etPort).text.toString())
         assertEquals(
             "Start Pulse server",
             activity.view<Button>(R.id.btnToggle).text.toString()
@@ -744,7 +744,7 @@ class MainActivityTest {
 
         assertEquals("mpd", activity.view<EditText>(R.id.etMpd).text.toString())
         assertEquals(
-            "pixel.home.arpa:4713",
+            "pixel.home.arpa",
             activity.view<EditText>(R.id.etPort).text.toString()
         )
         assertTrue(MpdPreferences.defaultsApplied(context))
@@ -763,7 +763,7 @@ class MainActivityTest {
 
         assertEquals("", activity.view<EditText>(R.id.etMpd).text.toString())
         assertEquals("null", activity.view<EditText>(R.id.etMpd).hint.toString())
-        assertEquals(":4713", activity.view<EditText>(R.id.etPort).text.toString())
+        assertEquals("", activity.view<EditText>(R.id.etPort).text.toString())
     }
 
     @Test

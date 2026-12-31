@@ -149,6 +149,7 @@ class MainActivity : AppCompatActivity() {
             lifecycleScope,
             binding.tvAddress,
             preferredHost = { MpdPreferences.load(this).host },
+            savedPort = { PortPreferences.load(this) },
         )
         nowPlaying = NowPlayingRow(
             this,
@@ -535,6 +536,9 @@ class MainActivity : AppCompatActivity() {
         setControlState(binding.rbHttp, editable)
         setControlState(binding.etHttpHost, editable && http)
         setControlState(binding.etPort, editable && pulse)
+        // The parent dims the label and field together; keep the child opaque
+        // so its alpha does not compound with the parent's on disabled rows.
+        binding.etPort.alpha = 1f
         setControlState(binding.etMpd, editable)
         setControlState(binding.etBuffer, editable)
         syncMpdOutputSwitch()
@@ -760,8 +764,9 @@ class MainActivity : AppCompatActivity() {
     // ─── Port helpers ─────────────────────────────────────────────────────
 
     /**
-     * Saves the MPD server field and the PulseAudio output:port field, then
-     * normalizes the combined field and returns the resolved local port.
+     * Saves the MPD server field and the MPD output field (including an
+     * optional `:port` override), then normalizes the output field and
+     * returns the resolved local port.
      */
     private fun savePort(): Int {
         val port = MpdConfigUi.save(this, binding)
@@ -849,14 +854,14 @@ class MainActivity : AppCompatActivity() {
             is ServerState.Running -> {
                 renderToggleLabel()
                 binding.tvStatus.text = CLIENT_NONE
-                addressDisplay.show(state.ip)
+                addressDisplay.show(state.ip, state.port)
             }
             is ServerState.ClientConnected -> {
                 renderToggleLabel()
                 val preferredHost = MpdPreferences.load(this).host
                 val shownHost = HostNames.cachedHost(state.ip) ?: state.ip
                 binding.tvStatus.text = clientStatusText(this, shownHost, state.format)
-                addressDisplay.show(state.localIp)
+                addressDisplay.show(state.localIp, state.port)
                 HostNames.resolve(lifecycleScope, state.ip, preferredHost) { host ->
                     if (serverState == state) {
                         binding.tvStatus.text = clientStatusText(this, host, state.format)

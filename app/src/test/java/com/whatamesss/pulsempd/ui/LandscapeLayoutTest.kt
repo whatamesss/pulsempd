@@ -85,7 +85,9 @@ class LandscapeLayoutTest {
         assertEquals(root.height - padding, toggle.bottom)
         assertTrue(toggle.top > controls.bottom)
         assertTrue(nowPlaying.height >= dp(activity, 56))
-        assertTrue(controls.height >= dp(activity, 230))
+        assertTrue(controls.height >= dp(activity, 256))
+        assertTrue(play.height >= dp(activity, 140))
+        assertTrue(prev.height >= dp(activity, 105))
         assertEquals(sp(activity, 24f), textSize(activity, R.id.btnPlayback), 0.5f)
         assertEquals(sp(activity, 18f), textSize(activity, R.id.btnToggle), 0.5f)
     }
