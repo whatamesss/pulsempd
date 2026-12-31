@@ -518,6 +518,7 @@ MPD_DOWN=0
 MPD_DOWN_SINCE=0
 MPD_STATUS_DOWN=0
 GRACE_LOGGED=0
+HAVE_HOST_SNAPSHOT=0
 
 log "MPD output monitor started (MPD $MPD_HOST, interval ${INTERVAL}s)"
 
@@ -531,11 +532,14 @@ while true; do
         fi
 
         NEWLY_ENABLED_HOSTS=()
-        for host in "${ENABLED_HOSTS[@]}"; do
-            if [[ -z "${PREVIOUS_HOSTS[$host]:-}" ]]; then
-                NEWLY_ENABLED_HOSTS+=("$host")
-            fi
-        done
+        if [[ "$HAVE_HOST_SNAPSHOT" -eq 1 ]]; then
+            for host in "${ENABLED_HOSTS[@]}"; do
+                if [[ -z "${PREVIOUS_HOSTS[$host]:-}" ]]; then
+                    NEWLY_ENABLED_HOSTS+=("$host")
+                fi
+            done
+        fi
+        HAVE_HOST_SNAPSHOT=1
         PREVIOUS_HOSTS=()
         for host in "${ENABLED_HOSTS[@]}"; do
             PREVIOUS_HOSTS["$host"]=1
