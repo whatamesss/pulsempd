@@ -3,6 +3,8 @@
     <!-- Comfortable edge margins without eating a phone's screen width. -->
     <dimen name="activity_padding_horizontal">16dp</dimen>
     <dimen name="activity_padding_vertical">16dp</dimen>
+    <!-- Slightly tighter top inset in landscape so the reference page fits. -->
+    <dimen name="activity_padding_top_landscape">12dp</dimen>
 
     <!-- Transport row sizing, shared by portrait and landscape. -->
     <dimen name="transport_primary_height">84dp</dimen>

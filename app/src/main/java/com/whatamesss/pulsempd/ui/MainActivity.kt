@@ -627,6 +627,7 @@ class MainActivity : AppCompatActivity() {
      */
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         val focused = currentFocus ?: binding.root.findFocus()
+        if (handleTextNavigation(event, focused)) return true
         val editing = focused is EditText && focused.isEnabled
         val shortcut = if (editing) null else shortcutFor(event.keyCode)
         val command = MpdPlayback.commandFor(event.keyCode)
@@ -640,6 +641,40 @@ class MainActivity : AppCompatActivity() {
                 true
             }
             else -> super.dispatchKeyEvent(event)
+        }
+    }
+
+    /**
+     * D-pad arrows leave an editable single-line field instead of moving its
+     * cursor and trapping focus there, which some remotes (notably Bluetooth
+     * keyboard remotes) otherwise do indefinitely.
+     */
+    private fun handleTextNavigation(event: KeyEvent, focused: View?): Boolean {
+        var handled = false
+        if (focused is EditText && focused.isEnabled) {
+            val direction = when (event.keyCode) {
+                KeyEvent.KEYCODE_DPAD_UP -> View.FOCUS_UP
+                KeyEvent.KEYCODE_DPAD_DOWN -> View.FOCUS_DOWN
+                KeyEvent.KEYCODE_DPAD_LEFT -> View.FOCUS_LEFT
+                KeyEvent.KEYCODE_DPAD_RIGHT -> View.FOCUS_RIGHT
+                else -> null
+            }
+            if (direction != null) {
+                if (event.action == KeyEvent.ACTION_DOWN) {
+                    moveFocusFromText(focused, direction)
+                }
+                handled = true
+            }
+        }
+        return handled
+    }
+
+    private fun moveFocusFromText(focused: View, direction: Int) {
+        val next = focused.focusSearch(direction)
+        if (next != null && next !== focused) {
+            if (next.isEnabled && next.isFocusable) {
+                next.requestFocus(direction)
+            }
         }
     }
 

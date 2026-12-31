@@ -205,6 +205,38 @@ class MainActivityKeyboardTest {
     }
 
     @Test
+    fun dpadArrowsNavigateOutOfSettingsTextFields() {
+        val activity = Robolectric.buildActivity(MainActivity::class.java).setup().get()
+        val port = activity.view<EditText>(R.id.etPort)
+        val mpd = activity.view<EditText>(R.id.etMpd)
+        val buffer = activity.view<EditText>(R.id.etBuffer)
+        val startAtBoot = activity.view<View>(R.id.cbStartAtBoot)
+        val pulse = activity.view<View>(R.id.rbPulseAudio)
+        val toggle = activity.view<Button>(R.id.btnToggle)
+
+        port.requestFocus()
+        idleMain()
+        sendDpad(activity, KeyEvent.KEYCODE_DPAD_DOWN)
+        assertTrue(mpd.isFocused)
+        sendDpad(activity, KeyEvent.KEYCODE_DPAD_RIGHT)
+        assertTrue(buffer.isFocused)
+        sendDpad(activity, KeyEvent.KEYCODE_DPAD_UP)
+        assertTrue(port.isFocused)
+        sendDpad(activity, KeyEvent.KEYCODE_DPAD_UP)
+        assertTrue(startAtBoot.isFocused)
+
+        port.requestFocus()
+        idleMain()
+        sendDpad(activity, KeyEvent.KEYCODE_DPAD_LEFT)
+        assertTrue(pulse.isFocused)
+
+        mpd.requestFocus()
+        idleMain()
+        sendDpad(activity, KeyEvent.KEYCODE_DPAD_DOWN)
+        assertTrue(toggle.isFocused)
+    }
+
+    @Test
     fun textFieldsStayTouchFocusableAfterServerStops() {
         val activity = Robolectric.buildActivity(MainActivity::class.java).setup().get()
         val fields = listOf(
@@ -245,6 +277,19 @@ class MainActivityKeyboardTest {
         assertTrue(activity.dispatchKeyEvent(up))
         idleMain()
         assertFalse(button.isPressed)
+    }
+
+    private fun sendDpad(activity: MainActivity, keyCode: Int) {
+        assertTrue(
+            "D-pad key $keyCode should be handled",
+            activity.dispatchKeyEvent(
+                KeyEvent(33_500, 33_500, KeyEvent.ACTION_DOWN, keyCode, 0)
+            )
+        )
+        activity.dispatchKeyEvent(
+            KeyEvent(33_500, 33_550, KeyEvent.ACTION_UP, keyCode, 0)
+        )
+        idleMain()
     }
 
     private fun sendSpace(activity: MainActivity) {

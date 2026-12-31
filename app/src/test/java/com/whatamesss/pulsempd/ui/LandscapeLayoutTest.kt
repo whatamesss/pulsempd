@@ -73,6 +73,13 @@ class LandscapeLayoutTest {
         val toggle = activity.findViewById<View>(R.id.btnToggle)
         val padding = activity.resources.getDimensionPixelSize(R.dimen.activity_padding_vertical)
 
+        // The tighter landscape top inset keeps the reference page fitting the
+        // viewport without a scrollbar.
+        assertEquals(
+            activity.resources.getDimensionPixelSize(R.dimen.activity_padding_top_landscape),
+            root.paddingTop,
+        )
+
         // The transport column takes a larger share of the landscape width and
         // moves the settings fields to its right, while Start/Stop stays pinned
         // to the bottom edge with compact button heights.

@@ -4,6 +4,11 @@ Always-dark UI with a clearer compact control row and option highlights.
 
 ## New
 
+- **D-pad escapes settings fields** — D-pad arrows move focus out of the
+  settings text fields to the neighboring control instead of trapping focus in
+  the field.
+- **Tighter landscape top inset** — the reference landscape page fits without
+  scrolling, so the scrollbar no longer flashes on focus changes.
 - **HTTP source hides default port** — the HTTP field shows `mpd` rather than
   `mpd:8000` when using the default port, matching the MPD output and MPD server
   fields, while still connecting to port 8000.

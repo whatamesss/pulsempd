@@ -11,7 +11,7 @@
     android:layout_height="wrap_content"
     android:paddingStart="@dimen/activity_padding_horizontal"
     android:paddingEnd="@dimen/activity_padding_horizontal"
-    android:paddingTop="@dimen/activity_padding_vertical"
+    android:paddingTop="@dimen/activity_padding_top_landscape"
     android:paddingBottom="@dimen/activity_padding_vertical"
     android:background="@color/background">
 

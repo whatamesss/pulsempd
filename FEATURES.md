@@ -23,6 +23,8 @@ adaptive screen and a foreground service for background playback.
   green when connected to a Bluetooth speaker/headset; it opens no settings.
 - A small muted version label (for example `v1.1.5`) sits beside the **PulseMPD**
   title in the header, smaller than the BT/USB indicators.
+- D-pad arrows move focus out of settings text fields to the neighboring
+  control instead of staying trapped in the field.
 - Secondary labels, inactive USB/BT, and disabled controls use muted, dim text.
 - Checkboxes and the MPD output switch show a focus outline/fill when selected,
   and selected aluminum buttons use the previous idle brightness while unfocused
