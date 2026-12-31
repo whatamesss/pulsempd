@@ -12,7 +12,7 @@ Always-dark UI with a clearer compact control row and option highlights.
 - **PulseAudio status card** — shows the connected client name and stream format
   in green when a client is connected, and stays neutral while listening for a
   client. Only one client is allowed at a time.
-- **Compact control row** — above **PulseAudio** / **HTTP**, a compact muted
+- **Compact control row** — above **PulseAudio** / **HTTP source**, a compact muted
   **MPD output** switch, the **Remote service** checkbox (text first, checkbox
   after), and the **Start at boot** checkbox are evenly spaced and centered across
   the row. **Remote service** and **Start at boot** stay usable while a backend is
@@ -118,11 +118,11 @@ Always-dark UI with a clearer compact control row and option highlights.
 ## From 1.1.2
 
 - **Selectable audio backend** — choose **PulseAudio** (the built-in local
-  PulseAudio server) or **HTTP** (play an MPD `httpd` stream directly with
+  PulseAudio server) or **HTTP source** (play an MPD `httpd` stream directly with
   Android's `MediaPlayer` and platform codecs). The choice is saved for sticky
   restarts, boot starts, and app updates; existing installs default to
   PulseAudio.
-- **HTTP stream mode** — the HTTP host field sits beside the **HTTP** radio,
+- **HTTP stream mode** — the HTTP host field sits beside the **HTTP source** radio,
   defaults to `mpd:8000`, and is greyed while PulseAudio is selected. FLAC is
   decoded natively on Android 8+; other formats use platform codecs. If the
   source cannot be reached before playback starts, the field clears and shows

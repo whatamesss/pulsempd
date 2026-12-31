@@ -58,7 +58,7 @@ adaptive screen and a foreground service for background playback.
   persists for the current app/server session and switches itself off when the
   output is disabled remotely while the server is running. In HTTP mode it is off,
   disabled, and greyed out, and the configured MPD output is disconnected.
-- **HTTP:** plays MPD’s `httpd` stream with Android `MediaPlayer` and platform
+- **HTTP source:** plays MPD’s `httpd` stream with Android `MediaPlayer` and platform
   codecs; reports unreachable hosts, timeouts, and stopped streams.
 - One PulseAudio client at a time; an external client can play even while MPD
   is stopped.

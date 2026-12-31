@@ -128,7 +128,7 @@ protocol version 16) in Kotlin and accepts connections using the standard
 
 The **Buffer (ms)** field sets the PulseAudio queue size (default 2000 ms). Raise
 it if playback hiccups; lower it to reduce latency. The queue drops the oldest audio if
-it fills. Above the **PulseAudio** / **HTTP** selection, a compact row has a muted
+it fills. Above the **PulseAudio** / **HTTP source** selection, a compact row has a muted
 **MPD output** switch, the **Remote service** checkbox
 (text first, checkbox after), and the **Start at boot** checkbox, all evenly spaced
 and centered across the row. In portrait, **MPD output** takes the first centered line
@@ -148,7 +148,7 @@ USB/BT, disabled controls, and the dimmed Now Playing state use deliberately mut
 text colours.
 
 The **MPD output** field sits on the **PulseAudio** radio line, and the HTTP host sits
-beside the **HTTP** radio, with extra space separating the toggle row above from the
+beside the **HTTP source** radio, with extra space separating the toggle row above from the
 backend settings. It holds the MPD output name and defaults to the resolved
 local hostname (for example `hisense`). To override the local PulseAudio port (default
 `4713`), append `:port` as `hostname:port` (for example `hisense:4714`); the default
@@ -164,12 +164,12 @@ backend stops again.
 Choose the backend:
 
 - **PulseAudio** (default) — the local PulseAudio server tunnel described below.
-- **HTTP** — PulseMPD plays the stream served by MPD's `httpd` output using Android's
+- **HTTP source** — PulseMPD plays the stream served by MPD's `httpd` output using Android's
   framework `MediaPlayer` and the device's built-in decoders (FLAC is supported on
   Android 8+; other formats depend on platform codecs). No bundled decoder or tag
   parser is used; track metadata still comes from MPD's now-playing info.
 
-The HTTP host field sits beside the **HTTP** radio and is greyed and disabled in
+The HTTP host field sits beside the **HTTP source** radio and is greyed and disabled in
 PulseAudio mode. Its default source is `mpd:8000` (port 8000 when omitted). A
 single-label host is first tried as written and only retried as `host.home.arpa` when
 the bare name does not resolve; a resolved host that refuses the connection is not
@@ -248,7 +248,7 @@ the server must keep running.
 
 1. Install the app.
 2. Grant the **Notification** permission when prompted (Android 13+).
-3. Choose **PulseAudio** or **HTTP**. For HTTP, enter the MPD HTTP
+3. Choose **PulseAudio** or **HTTP source**. For HTTP, enter the MPD HTTP
    stream as `host:port` (default `mpd:8000`, for example `mpd:8000` or
    `mpd.home.arpa:8000`).
 4. For PulseAudio mode, set **MPD output** if needed. It defaults to the resolved

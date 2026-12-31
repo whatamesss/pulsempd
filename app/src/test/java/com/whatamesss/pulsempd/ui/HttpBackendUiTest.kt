@@ -75,6 +75,7 @@ class HttpBackendUiTest {
         assertFalse(http.isChecked)
         assertTrue(pulse.isEnabled && pulse.isFocusable)
         assertTrue(http.isEnabled && http.isFocusable)
+        assertEquals("HTTP source", http.text.toString())
         assertEquals(View.VISIBLE, host.visibility)
         assertEquals("mpd:8000", host.text.toString())
         assertFalse(host.isEnabled)
