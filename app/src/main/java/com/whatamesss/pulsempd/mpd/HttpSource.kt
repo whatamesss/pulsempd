@@ -8,13 +8,14 @@ import java.net.UnknownHostException
 
 /**
  * HTTP audio source entered on the main screen as `host:port`. The port is
- * optional in the field and defaults to MPD's usual HTTP stream port (8000).
+ * optional in the field and defaults to MPD's usual HTTP stream port (8000),
+ * which is omitted from [display] just like the other default service ports.
  */
 data class HttpSource(
     val host: String,
     val port: Int = DEFAULT_PORT,
 ) {
-    val display: String get() = "$host:$port"
+    val display: String get() = if (port == DEFAULT_PORT) host else "$host:$port"
     val url: String get() = "http://$host:$port"
 
     companion object {

@@ -43,7 +43,7 @@ adaptive screen and a foreground service for background playback.
 - The PulseAudio line holds the **MPD output** field: it defaults to just the
   resolved device hostname from reverse DNS. An optional `:port` suffix
   (`hostname:port`) overrides the local PulseAudio port, which otherwise defaults
-  to `4713`. HTTP defaults to `mpd:8000`.
+  to `4713`. HTTP defaults to `mpd` (port 8000, hidden in the field).
 - Clearing the MPD server field or entering `null` disables MPD integration while
   keeping the output name; a blank output name also disables it.
 - Status prefers verified LAN hostnames over raw IPs and caches them; the local

@@ -501,7 +501,7 @@
                     android:id="@+id/tvMpdLabel"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_marginStart="5dp"
+                    android:layout_marginStart="32.5dp"
                     android:layout_marginEnd="8dp"
                     android:text="MPD server"
                     android:textSize="16sp"

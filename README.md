@@ -171,7 +171,8 @@ Choose the backend:
   parser is used; track metadata still comes from MPD's now-playing info.
 
 The HTTP host field sits beside the **HTTP source** radio and is greyed and disabled in
-PulseAudio mode. Its default source is `mpd:8000` (port 8000 when omitted). A
+PulseAudio mode. Its default source is `mpd` (port 8000 when omitted, and hidden
+from the field just like the other default service ports). A
 single-label host is first tried as written and only retried as `host.home.arpa` when
 the bare name does not resolve; a resolved host that refuses the connection is not
 retried under `home.arpa`. If the default or entered source cannot be reached before
@@ -250,8 +251,8 @@ the server must keep running.
 1. Install the app.
 2. Grant the **Notification** permission when prompted (Android 13+).
 3. Choose **PulseAudio** or **HTTP source**. For HTTP, enter the MPD HTTP
-   stream as `host:port` (default `mpd:8000`, for example `mpd:8000` or
-   `mpd.home.arpa:8000`).
+   stream as `host[:port]` (default `mpd`, which uses port 8000, for example
+   `mpd` or `mpd.home.arpa:8000`).
 4. For PulseAudio mode, set **MPD output** if needed. It defaults to the resolved
    local hostname. The local port defaults to `4713`; to override it, append `:port`
    as `hostname:port` (for example `hisense:4714`).

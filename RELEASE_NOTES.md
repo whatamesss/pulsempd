@@ -4,6 +4,9 @@ Always-dark UI with a clearer compact control row and option highlights.
 
 ## New
 
+- **HTTP source hides default port** — the HTTP field shows `mpd` rather than
+  `mpd:8000` when using the default port, matching the MPD output and MPD server
+  fields, while still connecting to port 8000.
 - **Brushed-aluminum launcher dome** — the speaker icon's center circle now uses
   the same brushed-metal gradient, fine grain, and bright center highlight as
   the transport buttons.

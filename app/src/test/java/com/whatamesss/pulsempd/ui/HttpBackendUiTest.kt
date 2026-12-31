@@ -77,7 +77,7 @@ class HttpBackendUiTest {
         assertTrue(http.isEnabled && http.isFocusable)
         assertEquals("HTTP source", http.text.toString())
         assertEquals(View.VISIBLE, host.visibility)
-        assertEquals("mpd:8000", host.text.toString())
+        assertEquals("mpd", host.text.toString())
         assertFalse(host.isEnabled)
         assertFalse(host.isFocusable)
         assertEquals("PULSEAUDIO STATUS", activity.view<TextView>(R.id.tvStatusLabel).text.toString())
@@ -250,7 +250,7 @@ class HttpBackendUiTest {
         assertEquals("HTTP STREAM STATUS", activity.view<TextView>(R.id.tvStatusLabel).text.toString())
         assertEquals("REMOTE ADDRESS", activity.view<TextView>(R.id.tvAddressLabel).text.toString())
         assertEquals("http://mpd:8000", activity.view<TextView>(R.id.tvAddress).text.toString())
-        assertEquals("mpd:8000", host.text.toString())
+        assertEquals("mpd", host.text.toString())
         assertEquals("host:port", host.hint.toString())
         assertEquals(
             ContextCompat.getColor(activity, R.color.text_secondary),

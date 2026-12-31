@@ -47,7 +47,7 @@ class HttpSourceTest {
         val source = HttpSource("mpd.home.arpa", 8123)
         assertEquals("mpd.home.arpa:8123", source.display)
         assertEquals("http://mpd.home.arpa:8123", source.url)
-        assertEquals("mpd:8000", HttpSource.DEFAULT.display)
+        assertEquals("mpd", HttpSource.DEFAULT.display)
         assertEquals("http://mpd:8000", HttpSource.DEFAULT.url)
     }
 
