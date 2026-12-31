@@ -331,7 +331,7 @@ class MainActivity : AppCompatActivity() {
                 when {
                     speakerConnected -> R.color.status_ok
                     enabled -> R.color.text_primary
-                    else -> R.color.usb_inactive
+                    else -> R.color.indicator_inactive
                 }
             )
         )

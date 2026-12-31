@@ -4,6 +4,10 @@
     <color name="card_background">#FFFFFF</color>
     <color name="text_primary">#1A1A1A</color>
     <color name="text_secondary">#8E8E8E</color>
+    <color name="text_subtitle">#D8D8D8</color>
+    <color name="wave_inner">#757575</color>
+    <color name="wave_middle">#8E8E8E</color>
+    <color name="wave_outer">#B5B5B5</color>
     <color name="playback_caption">#D8D8D8</color>
     <color name="accent">#1565C0</color>
     <!-- Material3 seeds -->
@@ -19,6 +23,8 @@
     <color name="status_ok">#2E7D32</color>
     <!-- Disconnected USB indicator: clearly grey on a light page. -->
     <color name="usb_inactive">#B5B5B5</color>
+    <!-- No BT/USB hardware detected: lowest-contrast shade of the subtitle greys. -->
+    <color name="indicator_inactive">#D8D8D8</color>
     <color name="control_focus_fill">#1F1565C0</color>
     <color name="switch_thumb_on">#1565C0</color>
     <color name="switch_thumb_off">#9E9E9E</color>

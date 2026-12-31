@@ -31,16 +31,20 @@ Turbo Mode, package states, and accessibility binding recovery) are in
       <img src="docs/screenshots/key2-portrait-full.png?v=1.1.5-2" width="280" alt="Full scroll-captured portrait layout on key2: MPD output on its own centered line, with Remote service and Start at boot below, followed by backend settings, MPD server:output, and Buffer"><br>
       <sub>Full scroll capture</sub>
     </td>
+    <td valign="top" align="center">
+      <img src="docs/screenshots/key2-landscape.png?v=1.1.5-2" width="420" alt="Landscape layout on key2 as displayed: title and subtitle share the top row, Now Playing spans the screen, transport buttons sit left, and settings sit right with Start/Stop pinned to the bottom"><br>
+      <sub>Landscape (as displayed)</sub>
+    </td>
   </tr>
 </table>
 
 The first image is the main screen captured on the Hisense TV while playing over
 the USB DAC, with the app version shown in small muted text beside **PulseMPD**.
 Below it is an annotated overview of the 1.1.5 layout.
-The pair above shows the key2 portrait layout: left is the raw viewport as it
-appears on screen, and right is the full scroll-captured layout where **MPD output**
-takes the first centered line and **Remote service** and **Start at boot** sit
-below it.
+The three images above show the key2 layouts: the two portrait captures are the
+raw viewport as it appears on screen and the full scroll-captured layout where
+**MPD output** takes the first centered line and **Remote service** and **Start at
+boot** sit below it, alongside the currently-displayed landscape layout.
 
 Compared with upstream:
 

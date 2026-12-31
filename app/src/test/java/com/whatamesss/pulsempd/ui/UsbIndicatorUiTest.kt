@@ -43,14 +43,14 @@ class UsbIndicatorUiTest {
         val title = activity.findViewById<TextView>(R.id.tvTitle)
         val usb = activity.findViewById<TextView>(R.id.tvUsb)
         val primary = activity.getColor(R.color.text_primary)
-        val grey = activity.getColor(R.color.usb_inactive)
+        val inactive = activity.getColor(R.color.indicator_inactive)
         val green = activity.getColor(R.color.status_ok)
         val red = activity.getColor(R.color.colorError)
 
         assertEquals("PulseMPD", title.text.toString())
         assertEquals(primary, title.currentTextColor)
         assertEquals("USB:", usb.text.toString())
-        assertEquals(grey, usb.currentTextColor)
+        assertEquals(inactive, usb.currentTextColor)
 
         val service = mockk<PulseAudioService>(relaxed = true)
         every { service.isUsbIndicatorGreen() } returns true
@@ -70,7 +70,7 @@ class UsbIndicatorUiTest {
             ServerState.ClientConnected("127.0.0.1", "127.0.0.1", 4713, "16:44.1k")
         )
         shadowOf(Looper.getMainLooper()).idle()
-        assertEquals(grey, usb.currentTextColor)
+        assertEquals(primary, usb.currentTextColor)
 
         every { service.isUsbResampling() } returns true
         invokeOnStateChanged(
@@ -84,8 +84,13 @@ class UsbIndicatorUiTest {
         every { service.isUsbResampling() } returns false
         invokeOnStateChanged(activity, ServerState.Idle)
         shadowOf(Looper.getMainLooper()).idle()
-        assertEquals(grey, usb.currentTextColor)
+        assertEquals(primary, usb.currentTextColor)
         assertEquals(primary, title.currentTextColor)
+
+        every { service.usbIndicatorLabel() } returns "USB:"
+        invokeOnStateChanged(activity, ServerState.Idle)
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(inactive, usb.currentTextColor)
     }
 
     @Test
