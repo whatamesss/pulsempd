@@ -34,9 +34,11 @@ Always-dark UI with a clearer compact control row and option highlights.
   with the rest of the locked settings instead of stacking opacity and appearing
   darker than the unselected backend field.
 - **Obvious focus highlights** — checkboxes and the MPD output switch get a
-  focus outline/fill so D-pad selection is visible across displays. **Start/Stop**
-  stays the final D-pad selection at the bottom instead of wrapping back to the
-  settings, while D-pad up from the top setting row returns to it.
+  focus outline/fill so D-pad selection is visible across displays. Selected
+  aluminum buttons keep the previous idle brightness while unfocused buttons are
+  dimmer. **Start/Stop** stays the final D-pad selection at the bottom instead of
+  wrapping back to the settings, while D-pad up from the top setting row returns
+  to it.
 - **MPD output switch** — first in the compact row above the backend choice.
   On keeps the normal automatic MPD output enable; off, startup sends
   `disableoutput` to the saved MPD host (including the last known host after

@@ -24,9 +24,11 @@ adaptive screen and a foreground service for background playback.
 - A small muted version label (for example `v1.1.5`) sits beside the **PulseMPD**
   title in the header, smaller than the BT/USB indicators.
 - Secondary labels, inactive USB/BT, and disabled controls use muted, dim text.
-- Checkboxes and the MPD output switch show a focus outline/fill when selected, and
-  **Start/Stop** is the final D-pad selection at the bottom and does not wrap
-  back to the settings; D-pad up from the top setting row returns to it.
+- Checkboxes and the MPD output switch show a focus outline/fill when selected,
+  and selected aluminum buttons use the previous idle brightness while unfocused
+  buttons are dimmer. **Start/Stop** is the final D-pad selection at the bottom
+  and does not wrap back to the settings; D-pad up from the top setting row
+  returns to it.
 - Settings are editable while stopped and locked while the selected backend is
   active; **Remote service**, **Start at boot**, and **MPD output** stay available
   while active. D-pad/focus order is remote-friendly.

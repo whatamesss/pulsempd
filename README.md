@@ -138,7 +138,9 @@ before **USB**; it is dim when Bluetooth is off/unavailable, bright when ready, 
 green when connected to a Bluetooth speaker or headset, and it has no click action.
 Turning **Remote service** off disarms the accessibility key filter and removes its
 service entry where permitted; turning it on restores it. Checkboxes and the MPD
-output switch show a focus outline/fill when selected with the D-pad. **Start/Stop**
+output switch show a focus outline/fill when selected with the D-pad. Selected
+aluminum transport buttons use the previous idle metal brightness while unfocused
+buttons sit dimmer, with the focus ring marking the selection. **Start/Stop**
 is the final D-pad selection at the bottom of the page; pressing down there stays
 on it instead of wrapping back to the settings, while D-pad up from the top setting
 row returns to **Start/Stop**. Secondary labels, inactive
