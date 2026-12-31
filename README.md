@@ -346,10 +346,11 @@ is stopped.
 
 The optional [`scripts/mpc-monitor.sh`](scripts/mpc-monitor.sh) monitors enabled outputs whose
 name is a hostname. While MPD is playing, it checks every 5 seconds for an
-established PulseMPD TCP tunnel and a reachable host. A newly enabled output gets
-one interval to connect before a failed check disables it. It can be run as root
-or as `mpd`; root invocations drop to the `mpd` user. `-v` logs to standard output
-as well as the log file:
+established PulseMPD TCP tunnel and a reachable host. A newly enabled output
+whose host is reachable gets one interval to connect before a failed check
+disables it; an unreachable host is still disabled immediately. It can be run as
+root or as `mpd`; root invocations drop to the `mpd` user. `-v` logs to standard
+output as well as the log file:
 
 ```bash
 MPD_HOST=mpd ./scripts/mpc-monitor.sh -v

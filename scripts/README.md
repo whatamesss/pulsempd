@@ -66,10 +66,11 @@ connection from the MPD host to that host's PulseMPD port (default `4713`) and
 the host must answer an ICMP ping. The socket check runs every 5 seconds; the
 ping catches a directly powered-off Android device whose TCP socket would
 otherwise remain ESTABLISHED until kernel retransmission timeout. A newly
-enabled output gets one check interval to establish its tunnel before failures
-are enforced, so a boot/restart race does not disable a healthy device. After
-that, a failed check disables the output. Pending disables are persisted across
-runs and retried until MPD accepts them.
+enabled output whose host is reachable gets one check interval to establish its
+tunnel before failures are enforced, so a boot/restart race does not disable a
+healthy device. An unreachable host is still disabled immediately, then any
+failed check disables the output. Pending disables are persisted across runs
+and retried until MPD accepts them.
 
 The monitor reconnects automatically after MPD restarts and allows a short
 startup grace period (two check intervals) for outputs to reconnect before

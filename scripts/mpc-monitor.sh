@@ -8,9 +8,10 @@
 # ESTABLISHED TCP connection from this machine to that host's PulseMPD port.
 # A dead phone often leaves that socket ESTABLISHED until TCP retransmission
 # times out, so an active ICMP probe checks that the peer is still reachable.
-# A failed check disables the output, except that a newly enabled output gets
-# one interval to establish its tunnel first so a boot/restart race cannot
-# immediately disable a healthy device.
+# A failed check disables the output, except that a newly enabled output whose
+# host is reachable gets one interval to establish its tunnel first so a
+# boot/restart race cannot immediately disable a healthy device. An unreachable
+# host is still disabled immediately to keep MPD from blocking on its socket.
 #
 # Root invocations are re-executed as the mpd user so the monitor never leaves
 # root-owned state or log files behind. MPD restarts are retried automatically;
@@ -485,18 +486,17 @@ check_tunnels() {
     for host in "${ENABLED_HOSTS[@]}"; do
         valid_host "$host" || continue
 
-        if [[ " ${newly_enabled[*]} " == *" $host "* ]]; then
-            log "GRACE: $host newly enabled; waiting ${INTERVAL}s for its tunnel"
-            continue
-        fi
-
         ip=$(host_ip "$host")
         if [ -z "$ip" ]; then
             reason="unresolved host"
-        elif ! tunnel_up "$ip"; then
-            reason="no PulseMPD TCP tunnel"
         elif ! host_reachable "$ip"; then
             reason="host unreachable (powered off or off network)"
+        elif ! tunnel_up "$ip"; then
+            if [[ " ${newly_enabled[*]} " == *" $host "* ]]; then
+                log "GRACE: $host newly enabled; waiting ${INTERVAL}s for its tunnel"
+                continue
+            fi
+            reason="no PulseMPD TCP tunnel"
         else
             continue
         fi
