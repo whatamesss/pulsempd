@@ -48,8 +48,10 @@ class SoundwaveSubtitleView @JvmOverloads constructor(
             val offset = (4f + index * 3.5f) * density
             val bulge = (1.6f + index * 0.6f) * density
             // Stay within the text line height so the waves never make the
-            // subtitle row look taller than the text itself.
-            val halfHeight = textHeight * (0.36f + index * 0.03f)
+            // subtitle row look taller than the text itself. Keep the outer
+            // pair at full size and shrink the inner waves proportionally.
+            val scale = 0.58f + index * 0.21f
+            val halfHeight = textHeight * 0.42f * scale
             drawWave(canvas, lineLeft - offset, centerY, halfHeight, -bulge)
             drawWave(canvas, lineRight + offset, centerY, halfHeight, bulge)
         }
