@@ -427,7 +427,7 @@ class MainActivityTest {
         assertFalse(checkBox.isEnabled)
         assertFalse(checkBox.isFocusable)
         assertEquals(
-            R.id.cbRemoteControl,
+            View.NO_ID,
             activity.view<View>(R.id.btnToggle).nextFocusDownId
         )
         assertEquals(
@@ -444,7 +444,7 @@ class MainActivityTest {
         assertTrue(checkBox.isEnabled)
         assertTrue(checkBox.isFocusable)
         assertEquals(
-            R.id.swMpdOutput,
+            View.NO_ID,
             activity.view<View>(R.id.btnToggle).nextFocusDownId
         )
     }
@@ -556,7 +556,7 @@ class MainActivityTest {
         assertTrue(startAtBoot.isFocusable)
         assertTrue(mpdOutput.isFocusable)
         assertTrue(remoteControl.isFocusable)
-        assertEquals(R.id.swMpdOutput, toggle.nextFocusDownId)
+        assertEquals(View.NO_ID, toggle.nextFocusDownId)
         assertEquals(R.id.rbHttp, pulseAudio.nextFocusDownId)
         assertEquals(R.id.etPort, pulseAudio.nextFocusRightId)
         assertEquals(R.id.etPort, http.nextFocusDownId)
@@ -604,7 +604,7 @@ class MainActivityTest {
         val usbParams = activity.view<View>(R.id.tvUsb).layoutParams as ConstraintLayout.LayoutParams
         assertEquals(R.id.tvUsb, bluetoothParams.endToStart)
         assertEquals(R.id.tvBluetoothStatus, usbParams.startToEnd)
-        assertEquals(R.id.swMpdOutput, toggle.nextFocusDownId)
+        assertEquals(View.NO_ID, toggle.nextFocusDownId)
         assertEquals(R.id.btnToggle, mpdOutput.nextFocusUpId)
         assertEquals(R.id.cbRemoteControl, mpdOutput.nextFocusRightId)
         assertEquals(R.id.rbPulseAudio, mpdOutput.nextFocusDownId)

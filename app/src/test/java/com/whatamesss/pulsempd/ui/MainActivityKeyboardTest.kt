@@ -5,6 +5,7 @@ import android.app.Application
 import android.content.Context
 import android.os.Looper
 import android.view.KeyEvent
+import android.view.View
 import android.widget.Button
 import android.widget.EditText
 import androidx.test.core.app.ApplicationProvider
@@ -18,7 +19,9 @@ import com.whatamesss.pulsempd.service.PulseAudioService
 import com.whatamesss.pulsempd.service.RemoteKeyDispatcher
 import com.whatamesss.pulsempd.service.ServerState
 import org.junit.After
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -26,6 +29,7 @@ import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
 class MainActivityKeyboardTest {
@@ -173,6 +177,30 @@ class MainActivityKeyboardTest {
             it.action == PulseAudioService.ACTION_START
         })
         assertFalse(field.isFocused)
+        assertTrue(toggle.isFocused)
+    }
+
+    @Test
+    @Config(qualifiers = "w960dp-h540dp-land")
+    fun dpadDownOnBottomStartStopStaysFocused() {
+        val activity = Robolectric.buildActivity(MainActivity::class.java).setup().get()
+        val toggle = activity.view<Button>(R.id.btnToggle)
+        toggle.requestFocus()
+        idleMain()
+        assertTrue(toggle.isFocused)
+        assertEquals(View.NO_ID, toggle.nextFocusDownId)
+        assertNull(toggle.focusSearch(View.FOCUS_DOWN))
+
+        val down = KeyEvent(
+            35_000, 35_000, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_DOWN, 0
+        )
+        val up = KeyEvent(
+            35_000, 35_050, KeyEvent.ACTION_UP, KeyEvent.KEYCODE_DPAD_DOWN, 0
+        )
+        activity.dispatchKeyEvent(down)
+        activity.dispatchKeyEvent(up)
+        idleMain()
+
         assertTrue(toggle.isFocused)
     }
 

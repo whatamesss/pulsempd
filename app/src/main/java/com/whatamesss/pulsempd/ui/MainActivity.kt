@@ -560,7 +560,9 @@ class MainActivity : AppCompatActivity() {
         val mpdOutputFocusable = pulse && binding.swMpdOutput.isEnabled
         val firstSettingFocus =
             if (mpdOutputFocusable) R.id.swMpdOutput else R.id.cbRemoteControl
-        binding.btnToggle.nextFocusDownId = firstSettingFocus
+        // Start/Stop is the final D-pad selection at the bottom of the page;
+        // pressing down there must not wrap back to the settings above.
+        binding.btnToggle.nextFocusDownId = View.NO_ID
         binding.rbPulseAudio.nextFocusUpId = firstSettingFocus
         binding.cbRemoteControl.nextFocusLeftId =
             if (mpdOutputFocusable) R.id.swMpdOutput else View.NO_ID

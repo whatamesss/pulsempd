@@ -307,7 +307,6 @@
             android:textSize="18sp"
             android:focusedByDefault="true"
             android:nextFocusUp="@id/btnNext"
-            android:nextFocusDown="@id/swMpdOutput"
             style="@style/Widget.PulseMPD.AluminumButton" />
 
         <LinearLayout
