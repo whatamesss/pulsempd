@@ -65,8 +65,10 @@ playing, every enabled output named after a host must have an ESTABLISHED TCP
 connection from the MPD host to that host's PulseMPD port (default `4713`) and
 the host must answer an ICMP ping. The socket check runs every 5 seconds; the
 ping catches a directly powered-off Android device whose TCP socket would
-otherwise remain ESTABLISHED until kernel retransmission timeout. A failed
-check disables the output immediately. Pending disables are persisted across
+otherwise remain ESTABLISHED until kernel retransmission timeout. A newly
+enabled output gets one check interval to establish its tunnel before failures
+are enforced, so a boot/restart race does not disable a healthy device. After
+that, a failed check disables the output. Pending disables are persisted across
 runs and retried until MPD accepts them.
 
 The monitor reconnects automatically after MPD restarts and allows a short

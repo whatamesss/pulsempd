@@ -346,9 +346,10 @@ is stopped.
 
 The optional [`scripts/pinger.sh`](scripts/pinger.sh) monitors enabled outputs whose
 name is a hostname. While MPD is playing, it checks every 5 seconds for an
-established PulseMPD TCP tunnel and a reachable host, and disables an output on a
-single failed check. It can be run as root or as `mpd`; root invocations drop to
-the `mpd` user. `-v` logs to standard output as well as the log file:
+established PulseMPD TCP tunnel and a reachable host. A newly enabled output gets
+one interval to connect before a failed check disables it. It can be run as root
+or as `mpd`; root invocations drop to the `mpd` user. `-v` logs to standard output
+as well as the log file:
 
 ```bash
 MPD_HOST=mpd ./scripts/pinger.sh -v

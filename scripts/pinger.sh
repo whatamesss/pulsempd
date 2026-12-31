@@ -8,7 +8,9 @@
 # ESTABLISHED TCP connection from this machine to that host's PulseMPD port.
 # A dead phone often leaves that socket ESTABLISHED until TCP retransmission
 # times out, so an active ICMP probe checks that the peer is still reachable.
-# A failed check disables the output immediately.
+# A failed check disables the output, except that a newly enabled output gets
+# one interval to establish its tunnel first so a boot/restart race cannot
+# immediately disable a healthy device.
 #
 # Root invocations are re-executed as the mpd user so the monitor never leaves
 # root-owned state or log files behind. MPD restarts are retried automatically;
@@ -142,6 +144,7 @@ if [[ $(id -u) -eq 0 ]]; then
 fi
 
 declare -A IP_CACHE=()
+declare -A PREVIOUS_HOSTS=()
 ENABLED_HOSTS=()
 TUNNELS=""
 
@@ -458,6 +461,7 @@ process_pending() {
 
 check_tunnels() {
     local host ip reason playing_status
+    local -a newly_enabled=("$@")
 
     mpd_playing
     playing_status=$?
@@ -480,6 +484,11 @@ check_tunnels() {
 
     for host in "${ENABLED_HOSTS[@]}"; do
         valid_host "$host" || continue
+
+        if [[ " ${newly_enabled[*]} " == *" $host "* ]]; then
+            log "GRACE: $host newly enabled; waiting ${INTERVAL}s for its tunnel"
+            continue
+        fi
 
         ip=$(host_ip "$host")
         if [ -z "$ip" ]; then
@@ -521,6 +530,17 @@ while true; do
             MPD_DOWN_SINCE=0
         fi
 
+        NEWLY_ENABLED_HOSTS=()
+        for host in "${ENABLED_HOSTS[@]}"; do
+            if [[ -z "${PREVIOUS_HOSTS[$host]:-}" ]]; then
+                NEWLY_ENABLED_HOSTS+=("$host")
+            fi
+        done
+        PREVIOUS_HOSTS=()
+        for host in "${ENABLED_HOSTS[@]}"; do
+            PREVIOUS_HOSTS["$host"]=1
+        done
+
         process_pending
 
         uptime=$(mpd_uptime_seconds) || uptime=""
@@ -531,7 +551,7 @@ while true; do
             fi
         else
             GRACE_LOGGED=0
-            check_tunnels
+            check_tunnels "${NEWLY_ENABLED_HOSTS[@]}"
         fi
     else
         if [[ "$MPD_DOWN" -eq 0 ]]; then
