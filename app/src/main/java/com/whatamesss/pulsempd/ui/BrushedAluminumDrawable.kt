@@ -241,8 +241,8 @@ class BrushedAluminumDrawable(context: Context) : Drawable() {
 }
 
 private val GRAIN_BLUR_WEIGHTS = intArrayOf(
-    1, 2, 4, 8, 14, 22, 33, 47, 62, 77, 90, 99, 106,
-    99, 90, 77, 62, 47, 33, 22, 14, 8, 4, 2, 1,
+    2, 5, 13, 27, 51, 82, 115, 141, 152,
+    141, 115, 82, 51, 27, 13, 5, 2,
 )
 
 /** Soften the one-pixel grain lines with a small vertical blur. */
