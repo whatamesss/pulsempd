@@ -1,6 +1,7 @@
 package com.whatamesss.pulsempd.ui
 
 import android.content.Context
+import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.ColorFilter
@@ -58,8 +59,7 @@ class BrushedAluminumDrawable(context: Context) : Drawable() {
     private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val edgePaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val grainPaint = Paint().apply {
-        style = Paint.Style.STROKE
-        isAntiAlias = false
+        isFilterBitmap = true
     }
     private val highlightPaint = Paint(Paint.ANTI_ALIAS_FLAG)
 
@@ -67,9 +67,8 @@ class BrushedAluminumDrawable(context: Context) : Drawable() {
     private var focusedState = false
     private var pressedState = false
 
-    private var grainWidth = -1
     private var grainHeight = -1
-    private var grainBuckets = Array(GRAIN_COLORS.size) { FloatArray(0) }
+    private var grainBitmap: Bitmap? = null
 
     override fun isStateful(): Boolean = true
 
@@ -130,22 +129,14 @@ class BrushedAluminumDrawable(context: Context) : Drawable() {
     }
 
     private fun drawGrainAndHighlight(canvas: Canvas, face: RectF, palette: Palette) {
-        val faceWidth = max(1, face.width().roundToInt())
         val faceHeight = max(1, face.height().roundToInt())
-        ensureGrain(faceWidth, faceHeight)
+        ensureGrain(faceHeight)
 
         facePath.reset()
         facePath.addRoundRect(face, face.height() / 2f, face.height() / 2f, Path.Direction.CW)
         canvas.save()
         canvas.clipPath(facePath)
-        canvas.translate(face.left, face.top)
-        grainPaint.strokeWidth = 1f
-        grainBuckets.forEachIndexed { index, segments ->
-            if (segments.isNotEmpty()) {
-                grainPaint.color = GRAIN_COLORS[index]
-                canvas.drawLines(segments, grainPaint)
-            }
-        }
+        grainBitmap?.let { canvas.drawBitmap(it, null, face, grainPaint) }
         canvas.restore()
 
         highlightPaint.shader = LinearGradient(
@@ -163,13 +154,11 @@ class BrushedAluminumDrawable(context: Context) : Drawable() {
         canvas.restore()
     }
 
-    private fun ensureGrain(width: Int, height: Int) {
-        if (width == grainWidth && height == grainHeight) return
-        grainWidth = width
+    private fun ensureGrain(height: Int) {
+        if (height == grainHeight && grainBitmap != null) return
         grainHeight = height
-        val lists = Array(GRAIN_COLORS.size) { ArrayList<Float>() }
         val random = Random(GRAIN_SEED)
-        val right = width.toFloat()
+        val raw = IntArray(height)
         for (y in 0 until height) {
             val bucket = random.nextInt(100)
             val index = when {
@@ -178,13 +167,14 @@ class BrushedAluminumDrawable(context: Context) : Drawable() {
                 bucket < 86 -> 2 // stronger light streak
                 else -> 3 // stronger dark streak
             }
-            val lineY = y + 0.5f
-            lists[index].add(0f)
-            lists[index].add(lineY)
-            lists[index].add(right)
-            lists[index].add(lineY)
+            raw[y] = GRAIN_COLORS[index]
         }
-        grainBuckets = Array(lists.size) { lists[it].toFloatArray() }
+        val blurred = blurGrainRows(raw)
+        grainBitmap = Bitmap.createBitmap(1, height, Bitmap.Config.ARGB_8888).also { bitmap ->
+            for (y in 0 until height) {
+                bitmap.setPixel(0, y, blurred[y])
+            }
+        }
     }
 
     private fun resolvePalette(): Palette = when {
@@ -227,4 +217,36 @@ class BrushedAluminumDrawable(context: Context) : Drawable() {
             Color.argb(30, 0, 0, 0),
         )
     }
+}
+
+private val GRAIN_BLUR_WEIGHTS = intArrayOf(1, 2, 1)
+
+/** Soften the one-pixel grain lines with a small vertical blur. */
+private fun blurGrainRows(source: IntArray): IntArray {
+    val blurred = IntArray(source.size)
+    val half = GRAIN_BLUR_WEIGHTS.size / 2
+    for (y in source.indices) {
+        var alphaSum = 0
+        var redSum = 0
+        var greenSum = 0
+        var blueSum = 0
+        for (tap in GRAIN_BLUR_WEIGHTS.indices) {
+            val sy = (y + tap - half).coerceIn(0, source.size - 1)
+            val color = source[sy]
+            val weight = GRAIN_BLUR_WEIGHTS[tap]
+            val alpha = Color.alpha(color)
+            alphaSum += weight * alpha
+            redSum += weight * alpha * Color.red(color)
+            greenSum += weight * alpha * Color.green(color)
+            blueSum += weight * alpha * Color.blue(color)
+        }
+        if (alphaSum == 0) continue
+        val alpha = (alphaSum.toFloat() / GRAIN_BLUR_WEIGHTS.sum() + 0.5f)
+            .roundToInt().coerceIn(0, 255)
+        val red = (redSum.toFloat() / alphaSum + 0.5f).roundToInt().coerceIn(0, 255)
+        val green = (greenSum.toFloat() / alphaSum + 0.5f).roundToInt().coerceIn(0, 255)
+        val blue = (blueSum.toFloat() / alphaSum + 0.5f).roundToInt().coerceIn(0, 255)
+        blurred[y] = Color.argb(alpha, red, green, blue)
+    }
+    return blurred
 }
