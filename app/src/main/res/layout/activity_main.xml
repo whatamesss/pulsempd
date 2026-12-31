@@ -505,77 +505,96 @@
 
             </LinearLayout>
 
-            <!-- MPD server and buffer share one row now that the output name
-                 lives on the PulseAudio line. -->
+            <!-- In portrait, MPD server and Buffer get their own full-width
+                 rows so neither the MPD value nor the Buffer field clips. -->
             <LinearLayout
                 android:id="@+id/layoutMpdBuffer"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:orientation="horizontal"
-                android:layout_marginTop="8dp"
-                android:gravity="center_vertical">
+                android:orientation="vertical"
+                android:layout_marginTop="8dp">
 
-                <TextView
-                    android:id="@+id/tvMpdLabel"
-                    android:layout_width="wrap_content"
+                <LinearLayout
+                    android:id="@+id/layoutMpdRow"
+                    android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginStart="32.5dp"
-                    android:layout_marginEnd="8dp"
-                    android:text="MPD server"
-                    android:textSize="16sp"
-                    android:textColor="@color/text_primary" />
+                    android:orientation="horizontal"
+                    android:gravity="center_vertical">
 
-                <EditText
-                    android:id="@+id/etMpd"
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:minHeight="44dp"
-                    android:paddingTop="8dp"
-                    android:paddingBottom="8dp"
-                    android:inputType="textUri"
-                    android:maxLength="128"
-                    android:textSize="16sp"
-                    android:textColor="@color/text_primary"
-                    android:fontFamily="monospace"
-                    android:hint="null"
-                    android:gravity="end"
-                    android:importantForAutofill="no"
-                    android:nextFocusUp="@id/etPort"
-                    android:nextFocusDown="@id/btnToggle"
-                    android:nextFocusRight="@id/etBuffer" />
+                    <TextView
+                        android:id="@+id/tvMpdLabel"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="32.5dp"
+                        android:layout_marginEnd="8dp"
+                        android:text="MPD server"
+                        android:textSize="16sp"
+                        android:textColor="@color/text_primary" />
 
-                <TextView
-                    android:id="@+id/tvBufferLabel"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="32dp"
-                    android:layout_marginEnd="8dp"
-                    android:gravity="end"
-                    android:maxLines="2"
-                    android:text="Buffer (ms)"
-                    android:textSize="16sp"
-                    android:textColor="@color/text_primary" />
+                    <EditText
+                        android:id="@+id/etMpd"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:minHeight="44dp"
+                        android:paddingTop="8dp"
+                        android:paddingBottom="8dp"
+                        android:inputType="textUri"
+                        android:maxLength="128"
+                        android:textSize="16sp"
+                        android:textColor="@color/text_primary"
+                        android:fontFamily="monospace"
+                        android:hint="null"
+                        android:gravity="end"
+                        android:importantForAutofill="no"
+                        android:nextFocusUp="@id/etPort"
+                        android:nextFocusDown="@id/btnToggle"
+                        android:nextFocusRight="@id/etBuffer" />
 
-                <EditText
-                    android:id="@+id/etBuffer"
-                    android:layout_width="64dp"
+                </LinearLayout>
+
+                <LinearLayout
+                    android:id="@+id/layoutBufferRow"
+                    android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:minHeight="44dp"
-                    android:paddingTop="8dp"
-                    android:paddingBottom="8dp"
-                    android:inputType="number"
-                    android:imeOptions="actionDone"
-                    android:maxLength="4"
-                    android:textSize="16sp"
-                    android:textColor="@color/text_primary"
-                    android:fontFamily="monospace"
-                    android:hint="2000"
-                    android:gravity="end"
-                    android:importantForAutofill="no"
-                    android:nextFocusUp="@id/etPort"
-                    android:nextFocusDown="@id/btnToggle"
-                    android:nextFocusLeft="@id/etMpd" />
+                    android:layout_marginTop="8dp"
+                    android:orientation="horizontal"
+                    android:gravity="center_vertical">
+
+                    <TextView
+                        android:id="@+id/tvBufferLabel"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:layout_marginStart="8dp"
+                        android:layout_marginEnd="8dp"
+                        android:gravity="end"
+                        android:maxLines="2"
+                        android:text="Buffer (ms)"
+                        android:textSize="16sp"
+                        android:textColor="@color/text_primary" />
+
+                    <EditText
+                        android:id="@+id/etBuffer"
+                        android:layout_width="64dp"
+                        android:layout_height="wrap_content"
+                        android:minHeight="44dp"
+                        android:paddingTop="8dp"
+                        android:paddingBottom="8dp"
+                        android:inputType="number"
+                        android:imeOptions="actionDone"
+                        android:maxLength="4"
+                        android:textSize="16sp"
+                        android:textColor="@color/text_primary"
+                        android:fontFamily="monospace"
+                        android:hint="2000"
+                        android:gravity="end"
+                        android:importantForAutofill="no"
+                        android:nextFocusUp="@id/etPort"
+                        android:nextFocusDown="@id/btnToggle"
+                        android:nextFocusLeft="@id/etMpd" />
+
+                </LinearLayout>
 
             </LinearLayout>
 

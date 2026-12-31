@@ -40,8 +40,9 @@ adaptive screen and a foreground service for background playback.
 
 - MPD server field is `host[:port]`, defaulting to `mpd` (retried as
   `mpd.home.arpa` when needed); the default port `6600` is accepted but hidden
-  so `mpd:6600` displays as `mpd`. MPD server and Buffer share one row with
-  extra space between them.
+  so `mpd:6600` displays as `mpd`. MPD server and Buffer share one row in
+  landscape with extra space between them; in portrait each gets its own
+  full-width row.
 - The PulseAudio line holds the **MPD output** field: it defaults to just the
   resolved device hostname from reverse DNS. An optional `:port` suffix
   (`hostname:port`) overrides the local PulseAudio port, which otherwise defaults

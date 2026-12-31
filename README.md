@@ -14,28 +14,28 @@ Turbo Mode, package states, and accessibility binding recovery) are in
 ## Screenshots
 
 <p align="center">
-  <a href="docs/screenshots/hisense-playing.png"><img src="docs/screenshots/hisense-playing.png?v=1.1.5-2" width="1200" alt="PulseMPD 1.1.5 main screen on Hisense TV while playing over the USB DAC, with the version label beside the title"></a>
+  <a href="docs/screenshots/hisense-playing.png"><img src="docs/screenshots/hisense-playing.png?v=1.1.5-3" width="1200" alt="PulseMPD 1.1.5 main screen on Hisense TV while playing over the USB DAC, with the version label beside the title"></a>
 </p>
 
 <p align="center">
-  <a href="docs/screenshots/pulsempd.png"><img src="docs/screenshots/pulsempd.png?v=1.1.5-2" width="1200" alt="Annotated PulseMPD 1.1.5 main screen on Hisense while playing: version label beside the title, PULSEAUDIO STATUS, LOCAL ADDRESS, NOW PLAYING, transport controls, MPD output switch, Remote service, Start at boot, backend selector, MPD output field, MPD server and Buffer, BT and USB DAC indicators"></a>
+  <a href="docs/screenshots/pulsempd.png"><img src="docs/screenshots/pulsempd.png?v=1.1.5-3" width="1200" alt="Annotated PulseMPD 1.1.5 main screen on Hisense while playing: version label beside the title, PULSEAUDIO STATUS, LOCAL ADDRESS, NOW PLAYING, transport controls, MPD output switch, Remote service, Start at boot, PulseAudio and HTTP source radios, MPD output field, MPD server and Buffer, BT and USB DAC indicators"></a>
 </p>
 
 <table align="center">
   <tr>
     <td valign="top" align="center">
-      <img src="docs/screenshots/key2-portrait.png?v=1.1.5-2" width="280" alt="Raw portrait viewport on key2 showing the top of the PulseMPD screen as it appears without scrolling, including the version label beside the title"><br>
+      <img src="docs/screenshots/key2-portrait.png?v=1.1.5-3" width="280" alt="Raw portrait viewport on key2 showing the top of the PulseMPD screen as it appears without scrolling, including the version label beside the title"><br>
       <sub>Raw viewport (as displayed)</sub>
     </td>
     <td valign="top" align="center">
-      <img src="docs/screenshots/key2-portrait-full.png?v=1.1.5-2" width="280" alt="Full scroll-captured portrait layout on key2: MPD output on its own centered line, with Remote service and Start at boot below, followed by backend settings, MPD output, and the shared MPD server and Buffer row"><br>
+      <img src="docs/screenshots/key2-portrait-full.png?v=1.1.5-3" width="280" alt="Full scroll-captured portrait layout on key2: MPD output on its own centered line, with Remote service and Start at boot below, followed by backend settings, MPD output, and separate MPD server and Buffer rows"><br>
       <sub>Full scroll capture</sub>
     </td>
   </tr>
 </table>
 
 <p align="center">
-  <img src="docs/screenshots/key2-landscape.png?v=1.1.5-2" width="720" alt="Landscape layout on key2 as displayed: title and subtitle share the top row, Now Playing spans the screen, transport buttons sit left, and settings sit right with Start/Stop pinned to the bottom"><br>
+  <img src="docs/screenshots/key2-landscape.png?v=1.1.5-3" width="720" alt="Landscape layout on key2 as displayed: title and subtitle share the top row, Now Playing spans the screen, transport buttons sit left, settings sit right with MPD server and Buffer sharing a row, and Start/Stop is pinned to the bottom"><br>
   <sub>Landscape (as displayed)</sub>
 </p>
 
@@ -44,8 +44,9 @@ the USB DAC, with the app version shown in small muted text beside **PulseMPD**.
 Below it is an annotated overview of the 1.1.5 layout.
 The three images above show the key2 layouts: the two portrait captures are the
 raw viewport as it appears on screen and the full scroll-captured layout where
-**MPD output** takes the first centered line and **Remote service** and **Start at
-boot** sit below it, alongside the currently-displayed landscape layout.
+**MPD output** takes the first centered line, **Remote service** and **Start at
+boot** sit below it, and **MPD server** and **Buffer (ms)** each get their own full
+row, alongside the currently-displayed landscape layout.
 
 Compared with upstream:
 
@@ -153,8 +154,9 @@ beside the **HTTP source** radio, with extra space separating the toggle row abo
 backend settings. It holds the MPD output name and defaults to the resolved
 local hostname (for example `hisense`). To override the local PulseAudio port (default
 `4713`), append `:port` as `hostname:port` (for example `hisense:4714`); the default
-port is omitted from the field. The **MPD server** and **Buffer (ms)** fields share one
-row below the backend selector with extra space between them. Settings, including the
+port is omitted from the field. Below the backend selector, **MPD server** and
+**Buffer (ms)** share one row in landscape; in portrait each gets its own full-width
+row so the Buffer field is not clipped. Settings, including the
 backend radios, HTTP host, MPD output, MPD server, and buffer, are editable with touch
 or the remote D-pad while the selected backend is stopped and are disabled and skipped
 by the D-pad while it is active; **Remote service**, **Start at boot**, and **MPD

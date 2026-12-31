@@ -9,6 +9,10 @@ Always-dark UI with a clearer compact control row and option highlights.
   the field.
 - **Tighter landscape top inset** — the reference landscape page fits without
   scrolling, so the scrollbar no longer flashes on focus changes.
+- **Portrait MPD server and Buffer rows** — in portrait, **MPD server** and
+  **Buffer (ms)** each get their own full-width row so the MPD value and Buffer
+  field are never clipped.
+- **Brighter subtitle** — **network audio on android** is one shade brighter.
 - **HTTP source hides default port** — the HTTP field shows `mpd` rather than
   `mpd:8000` when using the default port, matching the MPD output and MPD server
   fields, while still connecting to port 8000.
@@ -37,7 +41,7 @@ Always-dark UI with a clearer compact control row and option highlights.
   optional `hostname:port` suffix to override the local port (default `4713`). The
   **MPD server** field takes `host[:port]` (default `mpd`; `mpd:6600` is accepted
   and shown as `mpd`), and **MPD server** and **Buffer (ms)** share one row with
-  extra space between them.
+  extra space between them in landscape; portrait gives each its own row.
 - **Local address with port** — **LOCAL ADDRESS** shows the verified LAN hostname
   (or the LAN IP address when no name resolves) plus the active local port, for
   example `hisense:4713`.
