@@ -4,6 +4,9 @@ Always-dark UI with a clearer compact control row and option highlights.
 
 ## New
 
+- **Brushed-aluminum launcher dome** — the speaker icon's center circle now uses
+  the same brushed-metal gradient, fine grain, and bright center highlight as
+  the transport buttons.
 - **Always dark** — the Dark mode toggle and preference are removed; PulseMPD
   stays in its dark theme.
 - **Version label** — the app version (for example `v1.1.5`) appears in small
