@@ -219,7 +219,10 @@ class BrushedAluminumDrawable(context: Context) : Drawable() {
     }
 }
 
-private val GRAIN_BLUR_WEIGHTS = intArrayOf(1, 8, 28, 56, 70, 56, 28, 8, 1)
+private val GRAIN_BLUR_WEIGHTS = intArrayOf(
+    1, 2, 4, 8, 14, 22, 33, 47, 62, 77, 90, 99, 106,
+    99, 90, 77, 62, 47, 33, 22, 14, 8, 4, 2, 1,
+)
 
 /** Soften the one-pixel grain lines with a small vertical blur. */
 private fun blurGrainRows(source: IntArray): IntArray {
