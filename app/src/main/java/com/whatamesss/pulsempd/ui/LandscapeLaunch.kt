@@ -41,7 +41,7 @@ fun alignLaunchScroll(
     scrollView.doOnLayout {
         scrollView.post {
             // Touch-mode devices otherwise auto-focus the first EditText
-            // (Local port) and open the keyboard instead of selecting Start.
+            // (the PulseAudio output field) and open the keyboard instead of selecting Start.
             if (requestFocus) focusTarget.requestFocusFromTouch()
             applyScroll()
             // Reassert after the focus pass has finished settling.

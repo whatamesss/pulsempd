@@ -390,8 +390,8 @@
 
             </LinearLayout>
 
-            <!-- Backend selection: stacked radios; the HTTP host field sits
-                 beside its radio and is greyed while PulseAudio is selected. -->
+            <!-- Backend selection: stacked radios; the PulseAudio output:port
+                 field and HTTP host field sit beside their radios. -->
             <LinearLayout
                 android:id="@+id/layoutBackend"
                 android:layout_width="match_parent"
@@ -417,13 +417,11 @@
                         android:nextFocusDown="@id/rbHttp"
                         android:nextFocusRight="@id/etPort" />
 
-                    <LinearLayout
+                    <androidx.constraintlayout.widget.ConstraintLayout
                         android:id="@+id/layoutPort"
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
-                        android:layout_weight="1"
-                        android:orientation="horizontal"
-                        android:gravity="end|center_vertical">
+                        android:layout_weight="1">
 
                         <TextView
                             android:id="@+id/tvPortLabel"
@@ -431,30 +429,38 @@
                             android:layout_height="wrap_content"
                             android:layout_marginStart="8dp"
                             android:layout_marginEnd="8dp"
-                            android:text="Local port"
+                            android:text="Output:port"
                             android:textSize="16sp"
-                            android:textColor="@color/text_primary" />
+                            android:textColor="@color/text_primary"
+                            app:layout_constraintStart_toStartOf="parent"
+                            app:layout_constraintTop_toTopOf="parent"
+                            app:layout_constraintBottom_toBottomOf="parent" />
 
                         <EditText
                             android:id="@+id/etPort"
-                            android:layout_width="76dp"
+                            android:layout_width="0dp"
                             android:layout_height="wrap_content"
                             android:minHeight="44dp"
                             android:paddingTop="8dp"
                             android:paddingBottom="8dp"
-                            android:inputType="number"
-                            android:maxLength="5"
+                            android:inputType="textUri"
+                            android:imeOptions="actionDone"
+                            android:maxLength="128"
                             android:textSize="16sp"
                             android:textColor="@color/text_primary"
                             android:fontFamily="monospace"
-                            android:hint="4713"
+                            android:hint="output:port"
                             android:gravity="end"
                             android:importantForAutofill="no"
                             android:nextFocusUp="@id/cbStartAtBoot"
                             android:nextFocusLeft="@id/rbPulseAudio"
-                            android:nextFocusDown="@id/etMpd" />
+                            android:nextFocusDown="@id/etMpd"
+                            app:layout_constraintStart_toEndOf="@id/tvPortLabel"
+                            app:layout_constraintEnd_toEndOf="parent"
+                            app:layout_constraintTop_toTopOf="parent"
+                            app:layout_constraintBottom_toBottomOf="parent" />
 
-                    </LinearLayout>
+                    </androidx.constraintlayout.widget.ConstraintLayout>
 
                 </LinearLayout>
 
@@ -499,21 +505,22 @@
 
             </LinearLayout>
 
-            <!-- Combined MPD server and output name: host[:port]:output -->
+            <!-- MPD server and buffer share one row now that the output name
+                 lives on the PulseAudio line. -->
             <LinearLayout
-                android:id="@+id/layoutMpd"
+                android:id="@+id/layoutMpdBuffer"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:orientation="horizontal"
-                android:layout_marginTop="4dp"
+                android:layout_marginTop="8dp"
                 android:gravity="center_vertical">
 
                 <TextView
                     android:id="@+id/tvMpdLabel"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_marginEnd="10dp"
-                    android:text="MPD server:output"
+                    android:layout_marginEnd="8dp"
+                    android:text="MPD server"
                     android:textSize="16sp"
                     android:textColor="@color/text_primary" />
 
@@ -534,24 +541,13 @@
                     android:gravity="end"
                     android:importantForAutofill="no"
                     android:nextFocusUp="@id/etPort"
-                    android:nextFocusDown="@id/etBuffer" />
-
-            </LinearLayout>
-
-            <!-- Buffer shares the right-hand label/field columns with Local port above it. -->
-            <LinearLayout
-                android:id="@+id/layoutBufferRow"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:orientation="horizontal"
-                android:gravity="center_vertical"
-                android:layout_marginTop="8dp">
+                    android:nextFocusDown="@id/btnToggle"
+                    android:nextFocusRight="@id/etBuffer" />
 
                 <TextView
                     android:id="@+id/tvBufferLabel"
-                    android:layout_width="0dp"
+                    android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_weight="1"
                     android:layout_marginStart="8dp"
                     android:layout_marginEnd="8dp"
                     android:gravity="end"
@@ -562,7 +558,7 @@
 
                 <EditText
                     android:id="@+id/etBuffer"
-                    android:layout_width="76dp"
+                    android:layout_width="64dp"
                     android:layout_height="wrap_content"
                     android:minHeight="44dp"
                     android:paddingTop="8dp"
@@ -576,12 +572,11 @@
                     android:hint="2000"
                     android:gravity="end"
                     android:importantForAutofill="no"
-                    android:nextFocusUp="@id/etMpd"
+                    android:nextFocusUp="@id/etPort"
                     android:nextFocusDown="@id/btnToggle"
-                    android:nextFocusLeft="@id/cbStartAtBoot" />
+                    android:nextFocusLeft="@id/etMpd" />
 
             </LinearLayout>
-
 
         </LinearLayout>
 

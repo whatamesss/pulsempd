@@ -18,7 +18,7 @@ Turbo Mode, package states, and accessibility binding recovery) are in
 </p>
 
 <p align="center">
-  <a href="docs/screenshots/pulsempd.png"><img src="docs/screenshots/pulsempd.png?v=1.1.5-2" width="1200" alt="Annotated PulseMPD 1.1.5 main screen on Hisense while playing: version label beside the title, PULSEAUDIO STATUS, LOCAL ADDRESS, NOW PLAYING, transport controls, MPD output, Remote service, Start at boot, backend selector, MPD server:output, Buffer, BT and USB DAC indicators"></a>
+  <a href="docs/screenshots/pulsempd.png"><img src="docs/screenshots/pulsempd.png?v=1.1.5-2" width="1200" alt="Annotated PulseMPD 1.1.5 main screen on Hisense while playing: version label beside the title, PULSEAUDIO STATUS, LOCAL ADDRESS, NOW PLAYING, transport controls, MPD output, Remote service, Start at boot, backend selector, Output:port, MPD server and Buffer, BT and USB DAC indicators"></a>
 </p>
 
 <table align="center">
@@ -28,7 +28,7 @@ Turbo Mode, package states, and accessibility binding recovery) are in
       <sub>Raw viewport (as displayed)</sub>
     </td>
     <td valign="top" align="center">
-      <img src="docs/screenshots/key2-portrait-full.png?v=1.1.5-2" width="280" alt="Full scroll-captured portrait layout on key2: MPD output on its own centered line, with Remote service and Start at boot below, followed by backend settings, MPD server:output, and Buffer"><br>
+      <img src="docs/screenshots/key2-portrait-full.png?v=1.1.5-2" width="280" alt="Full scroll-captured portrait layout on key2: MPD output on its own centered line, with Remote service and Start at boot below, followed by backend settings, Output:port, and the shared MPD server and Buffer row"><br>
       <sub>Full scroll capture</sub>
     </td>
   </tr>
@@ -143,13 +143,16 @@ from the top setting row returns to **Start/Stop**. Secondary labels, inactive
 USB/BT, disabled controls, and the dimmed Now Playing state use deliberately muted
 text colours.
 
-The **Local port** field sits on the **PulseAudio** radio line, and the HTTP host sits
-beside the **HTTP** radio. Settings, including the backend radios, HTTP host, Local
-port, MPD server:output, and buffer, are editable with touch or the remote D-pad while
-the selected backend is stopped and are disabled and skipped by the D-pad while it is
-active; **Remote service**, **Start at boot**, and **MPD output** stay usable while
-active. Restart the server to apply a new buffer size. Text fields return to normal
-touch editing, including the soft keyboard, as soon as the backend stops again.
+The **Output:port** field sits on the **PulseAudio** radio line, and the HTTP host
+sits beside the **HTTP** radio. It combines the MPD output name and local PulseAudio
+port as `outputname:localport` (for example `hisense:4713`). The **MPD server** and
+**Buffer (ms)** fields share one row below the backend selector. Settings, including
+the backend radios, HTTP host, Output:port, MPD server, and buffer, are editable with
+touch or the remote D-pad while the selected backend is stopped and are disabled and
+skipped by the D-pad while it is active; **Remote service**, **Start at boot**, and
+**MPD output** stay usable while active. Restart the server to apply a new buffer size.
+Text fields return to normal touch editing, including the soft keyboard, as soon as the
+backend stops again.
 
 Choose the backend:
 
@@ -171,7 +174,7 @@ MPD stops or the HTTP stream player stops while streaming, the configured source
 kept and the status reads `stream stopped` in amber/yellow. Plain LAN HTTP is allowed via
 the manifest's cleartext setting.
 
-In HTTP mode the **Local port** field on the PulseAudio line stays visible but is
+In HTTP mode the **Output:port** field on the PulseAudio line stays visible but is
 greyed and disabled, and Start/Stop plays or stops the HTTP stream rather than
 opening the PulseAudio tunnel. Pressing a transport Stop releases the
 `MediaPlayer` immediately so buffered audio cannot keep playing after MPD stops.
@@ -241,19 +244,24 @@ the server must keep running.
 3. Choose **PulseAudio** or **HTTP**. For HTTP, enter the MPD HTTP
    stream as `host:port` (default `mpd:8000`, for example `mpd:8000` or
    `mpd.home.arpa:8000`).
-4. For PulseAudio mode, set **Local port** if needed (default `4713`).
+4. For PulseAudio mode, set **Output:port** if needed. It combines the MPD output
+   name with the local port, defaulting to the resolved local hostname plus `4713`
+   (for example `hisense:4713`).
 5. Select **Start Pulse server** (or **Start Pulse server and enable MPD output** when
    MPD is configured and **MPD output** is switched on) or **Play HTTP stream**.
 6. With a supported USB DAC attached in PulseAudio mode, approve the system USB
    permission prompt once. Playback uses the DAC directly while it is connected and
    falls back to Android audio automatically otherwise.
-7. Note the address under **LOCAL ADDRESS** (PulseAudio mode) or the stream URL
-   under **REMOTE ADDRESS** while playing (HTTP mode).
+7. Note the resolved local hostname or LAN IP address under **LOCAL ADDRESS**
+   (PulseAudio mode) or the stream URL under **REMOTE ADDRESS** while playing
+   (HTTP mode). The PulseAudio local port is the value after the colon in
+   **Output:port** and is omitted from **LOCAL ADDRESS** as redundant.
 
 ### Linux
 
-Add to `/etc/pulse/default.pa`, replacing `<ip>` and `<port>` with the values shown in
-the app:
+Add to `/etc/pulse/default.pa`, replacing `<ip>` with the local hostname or address
+under **LOCAL ADDRESS** and `<port>` with the port after the colon in **Output:port**
+(default `4713`):
 
 ```
 load-module module-tunnel-sink server=tcp:<ip>:<port>
@@ -276,16 +284,16 @@ For a scripted setup that also manages the default sink, see
 
 ### MPD
 
-Set the combined **MPD server:output** field as `host[:port]:output`, for example
-`mpd:hisense`, or `mpd:6601:hisense` when MPD uses a custom port. The final colon
-separates the output name from the `host[:port]` before it (default MPD port 6600). On
-first launch the field is prefilled: the server defaults to `mpd` (falling back to
-`mpd.home.arpa` when needed), and the output defaults to the host part of this device's
-reverse-DNS name, falling back to the device name or `android`. Clearing the field turns
-MPD integration off and leaves a grey `null` hint in the box. Entering `null` as the host
-(for example `null:hisense`, case-insensitive) has the same effect, so you can keep the
-output name while explicitly turning MPD off. MPD integration stays off until a server
-and output name are entered.
+Set the **MPD server** field as `host[:port]` (default `mpd`, falling back to
+`mpd.home.arpa` when needed; default MPD port 6600), and set the **Output:port** field
+on the PulseAudio line as `outputname:localport`, for example `hisense:4713`. The final
+colon separates the output name from the local PulseAudio port. On first launch the
+server defaults to `mpd`, the output name defaults to the host part of this device's
+reverse-DNS name (falling back to the device name or `android`), and the local port
+defaults to `4713`. Clearing the server field or entering `null` (case-insensitive)
+turns MPD integration off while keeping the output name, and leaves a grey `null` hint
+in the box; leaving the output name blank has the same effect. MPD integration stays
+off until both a server and an output name are entered.
 
 For PulseAudio mode, the output name must match MPD's Pulse config. Start/Stop enables
 or disables that output, losing focus does not stop the PulseAudio server (it disables

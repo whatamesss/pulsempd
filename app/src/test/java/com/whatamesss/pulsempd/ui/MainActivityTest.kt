@@ -99,13 +99,13 @@ class MainActivityTest {
 
         invokeOnStateChanged(activity, ServerState.Running(port = 4713, ip = "127.0.0.1"))
         idleMain()
-        assertEquals("127.0.0.1:4713", activity.view<TextView>(R.id.tvAddress).text.toString())
+        assertEquals("127.0.0.1", activity.view<TextView>(R.id.tvAddress).text.toString())
         assertEquals("Client: None", activity.view<TextView>(R.id.tvStatus).text.toString())
 
         invokeOnStateChanged(activity, ServerState.ClientConnected("127.0.0.1", "127.0.0.1", 4713))
         idleMain()
         assertTrue(activity.view<TextView>(R.id.tvStatus).text.toString().contains("Client: 127.0.0.1"))
-        assertEquals("127.0.0.1:4713", activity.view<TextView>(R.id.tvAddress).text.toString())
+        assertEquals("127.0.0.1", activity.view<TextView>(R.id.tvAddress).text.toString())
 
         invokeOnStateChanged(activity, ServerState.Error("boom"))
         idleMain()
@@ -141,7 +141,7 @@ class MainActivityTest {
 
         invokeOnStateChanged(activity, ServerState.Running(port = 4713, ip = "127.0.0.1"))
         idleMain()
-        assertEquals("pixel:4713", activity.view<TextView>(R.id.tvAddress).text.toString())
+        assertEquals("pixel", activity.view<TextView>(R.id.tvAddress).text.toString())
 
         invokeOnStateChanged(
             activity,
@@ -152,7 +152,7 @@ class MainActivityTest {
             "Client: laptop 16:44.1k",
             activity.view<TextView>(R.id.tvStatus).text.toString()
         )
-        assertEquals("pixel:4713", activity.view<TextView>(R.id.tvAddress).text.toString())
+        assertEquals("pixel", activity.view<TextView>(R.id.tvAddress).text.toString())
     }
 
     @Test
@@ -188,7 +188,8 @@ class MainActivityTest {
         val button = activity.view<Button>(R.id.btnToggle)
         assertEquals("Start Pulse server", button.text.toString())
 
-        activity.view<EditText>(R.id.etMpd).setText("mpd:mpd-out")
+        activity.view<EditText>(R.id.etMpd).setText("mpd")
+        activity.view<EditText>(R.id.etPort).setText("mpd-out:4713")
         idleMain()
         assertEquals("Start Pulse server and enable MPD output", button.text.toString())
 
@@ -196,7 +197,7 @@ class MainActivityTest {
         idleMain()
         assertEquals("Stop Pulse server and disable MPD output", button.text.toString())
 
-        activity.view<EditText>(R.id.etMpd).setText("mpd")
+        activity.view<EditText>(R.id.etPort).setText(":4713")
         idleMain()
         assertEquals("Stop Pulse server", button.text.toString())
     }
@@ -352,7 +353,8 @@ class MainActivityTest {
 
         assertFalse(MpdOutputPreferences.isEnabled(context))
         assertEquals(config, MpdPreferences.load(context))
-        assertEquals("127.0.0.1:Android", activity.view<EditText>(R.id.etMpd).text.toString())
+        assertEquals("127.0.0.1", activity.view<EditText>(R.id.etMpd).text.toString())
+        assertEquals("Android:4713", activity.view<EditText>(R.id.etPort).text.toString())
         assertEquals(
             "Start Pulse server",
             activity.view<Button>(R.id.btnToggle).text.toString()
@@ -560,10 +562,11 @@ class MainActivityTest {
         assertEquals(R.id.etPort, http.nextFocusDownId)
         assertEquals(R.id.etMpd, httpHost.nextFocusDownId)
         assertEquals(R.id.etMpd, port.nextFocusDownId)
-        assertEquals(R.id.etBuffer, mpd.nextFocusDownId)
-        assertEquals(R.id.cbStartAtBoot, buffer.nextFocusLeftId)
+        assertEquals(R.id.etBuffer, mpd.nextFocusRightId)
+        assertEquals(R.id.btnToggle, mpd.nextFocusDownId)
+        assertEquals(R.id.etMpd, buffer.nextFocusLeftId)
         assertEquals(View.NO_ID, buffer.nextFocusRightId)
-        assertEquals(R.id.etMpd, buffer.nextFocusUpId)
+        assertEquals(R.id.etPort, buffer.nextFocusUpId)
         assertEquals(R.id.btnToggle, buffer.nextFocusDownId)
         assertEquals(R.id.swMpdOutput, pulseAudio.nextFocusUpId)
         assertEquals(R.id.cbStartAtBoot, port.nextFocusUpId)
@@ -639,8 +642,9 @@ class MainActivityTest {
         assertTrue(mpdOutput.isFocusable)
         assertTrue(remoteControl.isFocusable)
         val buffer = activity.view<View>(R.id.etBuffer)
-        assertEquals(R.id.cbStartAtBoot, buffer.nextFocusLeftId)
+        assertEquals(R.id.etMpd, buffer.nextFocusLeftId)
         assertEquals(View.NO_ID, buffer.nextFocusRightId)
+        assertEquals(R.id.etPort, buffer.nextFocusUpId)
         assertEquals(R.id.btnToggle, buffer.nextFocusDownId)
         assertFalse(bluetoothStatus.isFocusable)
         assertEquals(R.id.btnToggle, mpdOutput.nextFocusUpId)
@@ -738,7 +742,11 @@ class MainActivityTest {
 
         val activity = Robolectric.buildActivity(MainActivity::class.java).setup().get()
 
-        assertEquals("mpd:pixel.home.arpa", activity.view<EditText>(R.id.etMpd).text.toString())
+        assertEquals("mpd", activity.view<EditText>(R.id.etMpd).text.toString())
+        assertEquals(
+            "pixel.home.arpa:4713",
+            activity.view<EditText>(R.id.etPort).text.toString()
+        )
         assertTrue(MpdPreferences.defaultsApplied(context))
         assertEquals("mpd", MpdPreferences.load(context).host)
         assertEquals("pixel.home.arpa", MpdPreferences.load(context).outputName)
@@ -755,6 +763,7 @@ class MainActivityTest {
 
         assertEquals("", activity.view<EditText>(R.id.etMpd).text.toString())
         assertEquals("null", activity.view<EditText>(R.id.etMpd).hint.toString())
+        assertEquals(":4713", activity.view<EditText>(R.id.etPort).text.toString())
     }
 
     @Test

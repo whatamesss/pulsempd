@@ -73,12 +73,12 @@ class MpdPreferencesTest {
         assertFalse(MpdPreferences.Config("null", 6600, "hisense").isConfigured)
         assertFalse(MpdPreferences.Config(" NULL ", 6600, "hisense").isConfigured)
         assertFalse(MpdPreferences.Config("null", 6600, "").isConfigured)
-        assertFalse(MpdPreferences.configFrom("null:hisense").isConfigured)
+        assertFalse(MpdPreferences.configFrom("null", "hisense").isConfigured)
         assertTrue(MpdPreferences.Config("mpd", 6600, "hisense").isConfigured)
     }
 
     @Test
-    fun parsesServerField() {
+    fun parsesServerFieldWithOptionalPort() {
         assertEquals(
             MpdPreferences.Config("mpd.local", 6601, "Android"),
             MpdPreferences.configFrom(" mpd.local:6601 ", " Android ")
@@ -88,54 +88,49 @@ class MpdPreferencesTest {
             MpdPreferences.configFrom("mpd.local", "Android")
         )
         assertEquals(
-            MpdPreferences.Config("mpd.local", 6601, "Android"),
-            MpdPreferences.configFrom(" mpd.local:6601:Android ")
-        )
-    }
-
-    @Test
-    fun parsesCombinedServerOutputFieldWithOptionalPort() {
-        assertEquals(
             MpdPreferences.Config("mpd", MpdPreferences.DEFAULT_PORT, "hisense"),
-            MpdPreferences.configFrom(" mpd:hisense ")
-        )
-        assertEquals(
-            MpdPreferences.Config("mpd", 6601, "hisense"),
-            MpdPreferences.configFrom("mpd:6601:hisense")
+            MpdPreferences.configFrom(" mpd ", " hisense ")
         )
         assertEquals(
             MpdPreferences.Config("mpd", MpdPreferences.DEFAULT_PORT, ""),
-            MpdPreferences.configFrom("mpd")
+            MpdPreferences.configFrom("mpd", "")
         )
         assertEquals(
             MpdPreferences.Config("", MpdPreferences.DEFAULT_PORT, ""),
-            MpdPreferences.configFrom("  ")
+            MpdPreferences.configFrom("  ", "")
         )
     }
 
     @Test
-    fun combinedFieldRoundTripsConfig() {
+    fun nonNumericServerPortKeepsFieldAsHost() {
         assertEquals(
-            "mpd:hisense",
-            MpdPreferences.combinedField(
+            MpdPreferences.Config("mpd:abc", MpdPreferences.DEFAULT_PORT, "hisense"),
+            MpdPreferences.configFrom("mpd:abc", "hisense")
+        )
+    }
+
+    @Test
+    fun serverFieldRoundTripsConfigAndOmitsDefaultPort() {
+        assertEquals(
+            "mpd",
+            MpdPreferences.serverField(
                 MpdPreferences.Config("mpd", MpdPreferences.DEFAULT_PORT, "hisense")
             )
         )
         assertEquals(
-            "mpd:6601:hisense",
-            MpdPreferences.combinedField(MpdPreferences.Config("mpd", 6601, "hisense"))
+            "mpd:6601",
+            MpdPreferences.serverField(MpdPreferences.Config("mpd", 6601, "hisense"))
         )
         assertEquals(
-            "mpd",
-            MpdPreferences.combinedField(
-                MpdPreferences.Config("mpd", MpdPreferences.DEFAULT_PORT, "")
+            "",
+            MpdPreferences.serverField(
+                MpdPreferences.Config("", MpdPreferences.DEFAULT_PORT, "")
             )
         )
-        assertEquals(
-            "mpd:6601:",
-            MpdPreferences.combinedField(MpdPreferences.Config("mpd", 6601, ""))
-        )
         val config = MpdPreferences.Config("mpd", 6601, "hisense")
-        assertEquals(config, MpdPreferences.configFrom(MpdPreferences.combinedField(config)))
+        assertEquals(
+            config,
+            MpdPreferences.configFrom(MpdPreferences.serverField(config), config.outputName)
+        )
     }
 }

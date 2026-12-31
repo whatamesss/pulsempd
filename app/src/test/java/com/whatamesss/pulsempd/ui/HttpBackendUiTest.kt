@@ -82,7 +82,7 @@ class HttpBackendUiTest {
         assertEquals("PULSEAUDIO STATUS", activity.view<TextView>(R.id.tvStatusLabel).text.toString())
         assertEquals("LOCAL ADDRESS", activity.view<TextView>(R.id.tvAddressLabel).text.toString())
         assertEquals("Start Pulse server", activity.view<Button>(R.id.btnToggle).text.toString())
-        assertEquals("Local port", activity.view<TextView>(R.id.tvPortLabel).text.toString())
+        assertEquals("Output:port", activity.view<TextView>(R.id.tvPortLabel).text.toString())
         val pulseRow = activity.view<View>(R.id.layoutPulseRow)
         val portRow = activity.view<View>(R.id.layoutPort)
         assertEquals(pulseRow, pulse.parent)
@@ -90,11 +90,13 @@ class HttpBackendUiTest {
         assertEquals(portRow, activity.view<View>(R.id.etPort).parent)
         assertTrue(activity.view<EditText>(R.id.etPort).isEnabled)
         assertTrue(activity.view<EditText>(R.id.etMpd).isEnabled)
-        assertEquals(
-            "MPD server:output",
-            (activity.view<View>(R.id.layoutMpd) as android.view.ViewGroup)
-                .getChildAt(0).let { (it as TextView).text.toString() }
-        )
+        val mpdBufferRow = activity.view<View>(R.id.layoutMpdBuffer)
+        assertTrue(mpdBufferRow is LinearLayout)
+        assertEquals(LinearLayout.HORIZONTAL, (mpdBufferRow as LinearLayout).orientation)
+        assertEquals(mpdBufferRow, activity.view<View>(R.id.etMpd).parent)
+        assertEquals(mpdBufferRow, activity.view<View>(R.id.etBuffer).parent)
+        assertEquals("MPD server", activity.view<TextView>(R.id.tvMpdLabel).text.toString())
+        assertEquals("Buffer (ms)", activity.view<TextView>(R.id.tvBufferLabel).text.toString())
     }
 
     @Test
@@ -360,6 +362,10 @@ class HttpBackendUiTest {
         assertEquals(R.id.etMpd, host.nextFocusDownId)
         assertEquals(R.id.etMpd, port.nextFocusDownId)
         assertEquals(R.id.etPort, mpd.nextFocusUpId)
+        assertEquals(
+            R.id.etPort,
+            activity.view<View>(R.id.etBuffer).nextFocusUpId
+        )
 
         http.requestFocus()
         idleMain()
@@ -371,6 +377,10 @@ class HttpBackendUiTest {
         assertEquals(R.id.etHttpHost, http.nextFocusRightId)
         assertEquals(View.NO_ID, pulse.nextFocusRightId)
         assertEquals(R.id.etHttpHost, mpd.nextFocusUpId)
+        assertEquals(
+            R.id.etHttpHost,
+            activity.view<View>(R.id.etBuffer).nextFocusUpId
+        )
         assertEquals(R.id.rbPulseAudio, host.nextFocusUpId)
 
         // A second center press on the selected radio keeps it selected.
@@ -402,38 +412,41 @@ class HttpBackendUiTest {
     }
 
     @Test
-    fun onPauseSavesCombinedMpdFieldAndHttpSource() {
+    fun onPauseSavesServerOutputPortAndHttpSource() {
         BackendPreferences.save(context, AudioBackend.HTTP)
         var controller = Robolectric.buildActivity(MainActivity::class.java).setup()
         val activity = controller.get()
         idleMain()
 
         activity.view<EditText>(R.id.etHttpHost).setText("http://other:9000/stream")
-        activity.view<EditText>(R.id.etMpd).setText("mpd:6601:hisense")
+        activity.view<EditText>(R.id.etMpd).setText("mpd.home.arpa:6601")
+        activity.view<EditText>(R.id.etPort).setText("hisense:4714")
         controller.pause()
         idleMain()
 
         assertEquals(HttpSource("other", 9000), HttpSourcePreferences.load(context))
         val mpd = MpdPreferences.load(context)
-        assertEquals("mpd", mpd.host)
+        assertEquals("mpd.home.arpa", mpd.host)
         assertEquals(6601, mpd.port)
         assertEquals("hisense", mpd.outputName)
+        assertEquals(4714, PortPreferences.load(context))
     }
 
     @Test
-    fun bufferLinesUpWithLocalPortAndDimsWithItsField() {
+    fun mpdAndBufferShareARowAndDimTogether() {
         val activity = launch()
+        val row = activity.view<LinearLayout>(R.id.layoutMpdBuffer)
         val port = activity.view<View>(R.id.etPort)
+        val mpd = activity.view<View>(R.id.etMpd)
         val buffer = activity.view<View>(R.id.etBuffer)
-        val portLabel = activity.view<View>(R.id.tvPortLabel)
         val bufferLabel = activity.view<View>(R.id.tvBufferLabel)
         val mpdLabel = activity.view<View>(R.id.tvMpdLabel)
 
-        assertEquals(port.layoutParams.width, buffer.layoutParams.width)
-        assertEquals(
-            (portLabel.layoutParams as android.view.ViewGroup.MarginLayoutParams).marginEnd,
-            (bufferLabel.layoutParams as android.view.ViewGroup.MarginLayoutParams).marginEnd,
-        )
+        assertEquals(LinearLayout.HORIZONTAL, row.orientation)
+        assertTrue(row.getChildAt(0) === mpdLabel)
+        assertTrue(row.getChildAt(1) === mpd)
+        assertTrue(row.getChildAt(2) === bufferLabel)
+        assertTrue(row.getChildAt(3) === buffer)
         assertEquals(
             activity.view<TextView>(R.id.tvPortLabel).textSize,
             activity.view<TextView>(R.id.tvBufferLabel).textSize,
@@ -450,11 +463,13 @@ class HttpBackendUiTest {
         assertEquals(0.32f, bufferLabel.alpha)
         assertEquals(0.32f, buffer.alpha)
         assertEquals(0.32f, mpdLabel.alpha)
+        assertEquals(0.32f, mpd.alpha)
 
         invokeOnStateChanged(activity, ServerState.Idle)
         idleMain()
         assertEquals(1f, bufferLabel.alpha)
         assertEquals(1f, mpdLabel.alpha)
+        assertTrue(port.isEnabled)
     }
 
     @Test
@@ -481,11 +496,11 @@ class HttpBackendUiTest {
     }
 
     @Test
-    fun portraitTogglesAndBufferRowsKeepControlsOrdered() {
+    fun portraitTogglesAndMpdBufferRowKeepControlsOrdered() {
         val activity = launch()
         val remoteRow = activity.view<LinearLayout>(R.id.layoutRemote)
         val optionsRow = activity.view<WrappingRowLayout>(R.id.layoutRemoteOptions)
-        val bufferRow = activity.view<LinearLayout>(R.id.layoutBufferRow)
+        val mpdBufferRow = activity.view<LinearLayout>(R.id.layoutMpdBuffer)
 
         assertEquals(LinearLayout.VERTICAL, remoteRow.orientation)
         assertTrue(remoteRow.getChildAt(0) === activity.view<View>(R.id.swMpdOutput))
@@ -496,9 +511,11 @@ class HttpBackendUiTest {
         val mpdSwitch = activity.view<androidx.appcompat.widget.SwitchCompat>(R.id.swMpdOutput)
         assertTrue(mpdSwitch.thumbTintList != null)
         assertTrue(mpdSwitch.trackTintList != null)
-        assertEquals(LinearLayout.HORIZONTAL, bufferRow.orientation)
-        assertEquals("Buffer (ms)", (bufferRow.getChildAt(0) as TextView).text.toString())
-        assertTrue(bufferRow.getChildAt(1) === activity.view<View>(R.id.etBuffer))
+        assertEquals(LinearLayout.HORIZONTAL, mpdBufferRow.orientation)
+        assertEquals("MPD server", (mpdBufferRow.getChildAt(0) as TextView).text.toString())
+        assertTrue(mpdBufferRow.getChildAt(1) === activity.view<View>(R.id.etMpd))
+        assertEquals("Buffer (ms)", (mpdBufferRow.getChildAt(2) as TextView).text.toString())
+        assertTrue(mpdBufferRow.getChildAt(3) === activity.view<View>(R.id.etBuffer))
         assertEquals("Remote service", activity.view<TextView>(R.id.cbRemoteControl).text.toString())
         assertEquals("Start at boot", activity.view<TextView>(R.id.cbStartAtBoot).text.toString())
         assertEquals("MPD output", activity.view<TextView>(R.id.swMpdOutput).text.toString())
@@ -510,13 +527,15 @@ class HttpBackendUiTest {
 
     @Test
     @Config(qualifiers = "w960dp-h540dp-land")
-    fun landscapeCompactRowKeepsTogglesLeftOfBuffer() {
+    fun landscapeCompactRowKeepsMpdAndBufferTogether() {
         val activity = launch()
-        val row = activity.view<LinearLayout>(R.id.layoutBuffer)
+        val row = activity.view<LinearLayout>(R.id.layoutMpdBuffer)
 
-        assertEquals("Buffer (ms)", (row.getChildAt(0) as TextView).text.toString())
-        assertTrue(row.getChildAt(1) === activity.view<View>(R.id.etBuffer))
-        assertEquals(2, row.childCount)
+        assertEquals("MPD server", (row.getChildAt(0) as TextView).text.toString())
+        assertTrue(row.getChildAt(1) === activity.view<View>(R.id.etMpd))
+        assertEquals("Buffer (ms)", (row.getChildAt(2) as TextView).text.toString())
+        assertTrue(row.getChildAt(3) === activity.view<View>(R.id.etBuffer))
+        assertEquals(4, row.childCount)
         val remoteRow = activity.view<WrappingRowLayout>(R.id.layoutRemote)
         assertEquals(3, remoteRow.childCount)
         assertTrue(remoteRow.getChildAt(0) === activity.view<View>(R.id.swMpdOutput))

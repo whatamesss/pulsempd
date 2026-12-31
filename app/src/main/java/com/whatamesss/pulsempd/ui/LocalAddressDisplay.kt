@@ -4,30 +4,33 @@ import android.widget.TextView
 import androidx.lifecycle.LifecycleCoroutineScope
 
 /**
- * Renders the address clients use to reach this device. It prefers a verified
- * host name and falls back to the IP address. A token discards stale host-name
- * lookups when the state changes before they finish.
+ * Renders the LAN address clients use to reach this device. It prefers a
+ * verified host name (one that forward-resolves back to the LAN address) and
+ * falls back to the IP address, never to the Android device name. A token
+ * discards stale host-name lookups when the state changes before they finish.
  */
 class LocalAddressDisplay(
     private val scope: LifecycleCoroutineScope,
     private val text: TextView,
     private val preferredHost: () -> String?,
-    private val savedPort: () -> Int,
 ) {
 
     private var token = 0
 
-    /** Shows the host name, or [ip]:[port] when no verified name is known. */
-    fun show(ip: String?, port: Int) {
+    /**
+     * Shows the resolved host name, or the IP address while no verified name
+     * is known. The local port is shown in the settings field, so it is not
+     * repeated here.
+     */
+    fun show(ip: String?) {
         val current = ++token
         if (ip.isNullOrBlank() || ip == "0.0.0.0") {
             text.text = "—"
             return
         }
-        val cached = HostNames.cachedHost(ip)
-        text.text = "${cached ?: ip}:$port"
+        text.text = HostNames.cachedHost(ip) ?: ip
         HostNames.resolve(scope, ip, preferredHost()) { host ->
-            if (current == token) text.text = "$host:$port"
+            if (current == token) text.text = host
         }
     }
 
@@ -40,7 +43,7 @@ class LocalAddressDisplay(
         val current = ++token
         text.text = "—"
         HostNames.localIpv4(scope) { ip ->
-            if (current == token) show(ip, savedPort())
+            if (current == token) show(ip)
         }
     }
 

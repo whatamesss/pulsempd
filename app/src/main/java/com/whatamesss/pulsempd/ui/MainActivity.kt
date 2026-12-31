@@ -44,7 +44,6 @@ import com.whatamesss.pulsempd.mpd.MpdPlayback
 import com.whatamesss.pulsempd.mpd.MpdOutputController
 import com.whatamesss.pulsempd.mpd.MpdOutputPreferences
 import com.whatamesss.pulsempd.mpd.MpdPreferences
-import com.whatamesss.pulsempd.proto.PAConst
 import com.whatamesss.pulsempd.service.AccessibilitySession
 import com.whatamesss.pulsempd.service.AudioBackend
 import com.whatamesss.pulsempd.service.BackendPreferences
@@ -150,7 +149,6 @@ class MainActivity : AppCompatActivity() {
             lifecycleScope,
             binding.tvAddress,
             preferredHost = { MpdPreferences.load(this).host },
-            savedPort = { PortPreferences.load(this) },
         )
         nowPlaying = NowPlayingRow(
             this,
@@ -172,10 +170,8 @@ class MainActivity : AppCompatActivity() {
             restoredFocusTarget(savedInstanceState),
         )
 
-        // Load saved port and populate the field
-        binding.etPort.setText(PortPreferences.load(this).toString())
-
         MpdConfigUi.bind(binding, lifecycleScope)
+        binding.etPort.doAfterTextChanged { renderToggleLabel() }
         binding.etMpd.doAfterTextChanged { renderToggleLabel() }
         renderToggleLabel()
 
@@ -556,6 +552,7 @@ class MainActivity : AppCompatActivity() {
         binding.rbHttp.nextFocusRightId = if (http) R.id.etHttpHost else View.NO_ID
         binding.etHttpHost.nextFocusUpId = R.id.rbPulseAudio
         binding.etMpd.nextFocusUpId = if (http) R.id.etHttpHost else R.id.etPort
+        binding.etBuffer.nextFocusUpId = if (http) R.id.etHttpHost else R.id.etPort
         val mpdOutputFocusable = pulse && binding.swMpdOutput.isEnabled
         val firstSettingFocus =
             if (mpdOutputFocusable) R.id.swMpdOutput else R.id.cbRemoteControl
@@ -762,13 +759,19 @@ class MainActivity : AppCompatActivity() {
 
     // ─── Port helpers ─────────────────────────────────────────────────────
 
-    /** Saves the port field (falling back to the default) and returns it. */
+    /**
+     * Saves the MPD server field and the PulseAudio output:port field, then
+     * normalizes the combined field and returns the resolved local port.
+     */
     private fun savePort(): Int {
-        val text = binding.etPort.text?.toString()?.trim() ?: ""
-        val parsed = text.toIntOrNull()
-        val port = if (parsed != null && parsed in 1..65535) parsed else PAConst.DEFAULT_PORT
-        PortPreferences.save(this, port)
-        binding.etPort.setText(port.toString())
+        val port = MpdConfigUi.save(this, binding)
+        val pulse = PulseOutputField.parse(binding.etPort.text?.toString())
+        if (pulse.outputName.isNotEmpty()) {
+            val formatted = PulseOutputField.format(pulse.outputName, pulse.port)
+            if (binding.etPort.text?.toString() != formatted) {
+                binding.etPort.setText(formatted)
+            }
+        }
         return port
     }
 
@@ -794,7 +797,6 @@ class MainActivity : AppCompatActivity() {
         }
         // Always arm the key filter for an explicit user server start.
         AccessibilitySession.arm(this)
-        MpdConfigUi.save(this, binding)
         val port = savePort()
         if (backend == AudioBackend.HTTP) {
             val source = httpSourceForStart()
@@ -847,14 +849,14 @@ class MainActivity : AppCompatActivity() {
             is ServerState.Running -> {
                 renderToggleLabel()
                 binding.tvStatus.text = CLIENT_NONE
-                addressDisplay.show(state.ip, state.port)
+                addressDisplay.show(state.ip)
             }
             is ServerState.ClientConnected -> {
                 renderToggleLabel()
                 val preferredHost = MpdPreferences.load(this).host
                 val shownHost = HostNames.cachedHost(state.ip) ?: state.ip
                 binding.tvStatus.text = clientStatusText(this, shownHost, state.format)
-                addressDisplay.show(state.localIp, state.port)
+                addressDisplay.show(state.localIp)
                 HostNames.resolve(lifecycleScope, state.ip, preferredHost) { host ->
                     if (serverState == state) {
                         binding.tvStatus.text = clientStatusText(this, host, state.format)
@@ -916,7 +918,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun currentMpdConfigured(): Boolean =
         MpdOutputPreferences.isEnabled(this) &&
-            MpdPreferences.configFrom(binding.etMpd.text?.toString().orEmpty()).isConfigured
+            MpdConfigUi.configFromFields(binding).isConfigured
 
     private fun renderToggleLabel() {
         binding.btnToggle.text = toggleButtonLabel(

@@ -21,6 +21,13 @@ Always-dark UI with a clearer compact control row and option highlights.
 - **Header BT indicator** — a permission-free, non-clickable **BT** indicator
   sits before **USB** in the header; it is dim when Bluetooth is off/unavailable,
   bright when ready, and green when connected to a Bluetooth speaker/headset.
+- **Output and port on one line** — the PulseAudio line's field now holds the MPD
+  output name and local port together as `outputname:localport`, defaulting to the
+  resolved local hostname plus `4713`. The **MPD server** field takes `host[:port]`
+  (default `mpd`), and **MPD server** and **Buffer (ms)** share one row.
+- **Local address without port** — **LOCAL ADDRESS** now shows only the verified LAN
+  hostname (or the LAN IP address when no name resolves), dropping the redundant
+  `:4713` since the port is shown on the PulseAudio line.
 - **Obvious focus highlights** — checkboxes and the MPD output switch get a
   focus outline/fill so D-pad selection is visible across displays, and D-pad up
   returns to **Start/Stop** as the top selection.
