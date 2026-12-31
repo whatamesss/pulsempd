@@ -38,8 +38,8 @@ VERBOSE=0
 
 fatal() {
     local line
-    printf 'pinger: %s\n' "$*" >&2
-    line="$(date '+%F %T') pinger: $*"
+    printf 'mpc-monitor: %s\n' "$*" >&2
+    line="$(date '+%F %T') mpc-monitor: $*"
     mkdir -p "$(dirname "$LOGFILE")" 2>/dev/null || true
     printf '%s\n' "$line" >> "$LOGFILE" 2>/dev/null || true
     exit 1
@@ -59,7 +59,7 @@ done
 # ============================================================
 
 if [[ ${EUID:-$(id -u)} -eq 0 ]]; then
-    if [[ "${PINGER_DROPPED:-0}" == "1" ]]; then
+    if [[ "${MPC_MONITOR_DROPPED:-0}" == "1" ]]; then
         fatal "privilege drop did not take effect; refusing to continue as root"
     fi
     if ! id "$MPD_USER" >/dev/null 2>&1; then
@@ -98,13 +98,13 @@ if [[ ${EUID:-$(id -u)} -eq 0 ]]; then
     if command -v setpriv >/dev/null 2>&1; then
         if setpriv --reuid="$MPD_USER" --regid="$MPD_GROUP" \
             --init-groups -- true >/dev/null 2>&1; then
-            exec env PINGER_DROPPED=1 HOME="$MPD_HOME" USER="$MPD_USER" \
+            exec env MPC_MONITOR_DROPPED=1 HOME="$MPD_HOME" USER="$MPD_USER" \
                 LOGNAME="$MPD_USER" setpriv --reuid="$MPD_USER" \
                 --regid="$MPD_GROUP" --init-groups -- "$SCRIPT_PATH" "$@"
         fi
         if setpriv --reuid="$MPD_USER" --regid="$MPD_GROUP" \
             --clear-groups -- true >/dev/null 2>&1; then
-            exec env PINGER_DROPPED=1 HOME="$MPD_HOME" USER="$MPD_USER" \
+            exec env MPC_MONITOR_DROPPED=1 HOME="$MPD_HOME" USER="$MPD_USER" \
                 LOGNAME="$MPD_USER" setpriv --reuid="$MPD_USER" \
                 --regid="$MPD_GROUP" --clear-groups -- "$SCRIPT_PATH" "$@"
         fi
@@ -112,13 +112,13 @@ if [[ ${EUID:-$(id -u)} -eq 0 ]]; then
 
     if command -v chpst >/dev/null 2>&1 &&
         chpst -u "$MPD_USER" true >/dev/null 2>&1; then
-        exec env PINGER_DROPPED=1 HOME="$MPD_HOME" USER="$MPD_USER" \
+        exec env MPC_MONITOR_DROPPED=1 HOME="$MPD_HOME" USER="$MPD_USER" \
             LOGNAME="$MPD_USER" chpst -u "$MPD_USER" "$SCRIPT_PATH" "$@"
     fi
 
     if command -v runuser >/dev/null 2>&1 &&
         runuser -u "$MPD_USER" -- true >/dev/null 2>&1; then
-        exec env PINGER_DROPPED=1 HOME="$MPD_HOME" USER="$MPD_USER" \
+        exec env MPC_MONITOR_DROPPED=1 HOME="$MPD_HOME" USER="$MPD_USER" \
             LOGNAME="$MPD_USER" runuser -u "$MPD_USER" -- "$SCRIPT_PATH" "$@"
     fi
 
@@ -130,7 +130,7 @@ if [[ ${EUID:-$(id -u)} -eq 0 ]]; then
             printf -v quoted_arg '%q' "$arg"
             quoted_args+=" $quoted_arg"
         done
-        printf -v drop_env 'PINGER_DROPPED=1 HOME=%q USER=%q LOGNAME=%q' \
+        printf -v drop_env 'MPC_MONITOR_DROPPED=1 HOME=%q USER=%q LOGNAME=%q' \
             "$MPD_HOME" "$MPD_USER" "$MPD_USER"
         exec su -s /bin/bash -c \
             "exec env $drop_env $quoted_script$quoted_args" "$MPD_USER"

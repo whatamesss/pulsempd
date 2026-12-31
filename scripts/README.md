@@ -58,7 +58,7 @@ moves active streams back to the previous default sink and unloads the tunnel.
 Requires `pactl` and a running local PulseAudio or PipeWire Pulse-compatible
 server.
 
-## `pinger.sh`
+## `mpc-monitor.sh`
 
 Long-running MPD output watchdog for a Gentoo OpenRC host. While MPD is
 playing, every enabled output named after a host must have an ESTABLISHED TCP

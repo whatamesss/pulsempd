@@ -344,7 +344,7 @@ stopped, or errored, including HTTP mode when its stream is not playing. The lin
 hidden when MPD is not configured, and the app never contacts MPD while the backend
 is stopped.
 
-The optional [`scripts/pinger.sh`](scripts/pinger.sh) monitors enabled outputs whose
+The optional [`scripts/mpc-monitor.sh`](scripts/mpc-monitor.sh) monitors enabled outputs whose
 name is a hostname. While MPD is playing, it checks every 5 seconds for an
 established PulseMPD TCP tunnel and a reachable host. A newly enabled output gets
 one interval to connect before a failed check disables it. It can be run as root
@@ -352,7 +352,7 @@ or as `mpd`; root invocations drop to the `mpd` user. `-v` logs to standard outp
 as well as the log file:
 
 ```bash
-MPD_HOST=mpd ./scripts/pinger.sh -v
+MPD_HOST=mpd ./scripts/mpc-monitor.sh -v
 ```
 
 ## Remote control
