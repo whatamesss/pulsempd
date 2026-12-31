@@ -10,6 +10,7 @@ import android.graphics.Outline
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.PixelFormat
+import android.graphics.RadialGradient
 import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.drawable.Drawable
@@ -21,8 +22,8 @@ import kotlin.random.Random
 
 /**
  * Brush-aluminum pill: vertical metal gradient, horizontal hairline grain
- * clipped to the face, bevel edge, and a persistent bright ring while remote
- * focus is on the button.
+ * clipped to the face, a bright center highlight that darkens while pressed,
+ * bevel edge, and a persistent bright ring while remote focus is on the button.
  */
 class BrushedAluminumDrawable(context: Context) : Drawable() {
     private val density = context.resources.displayMetrics.density
@@ -62,6 +63,9 @@ class BrushedAluminumDrawable(context: Context) : Drawable() {
         isFilterBitmap = true
     }
     private val highlightPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val centerPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val centerHighlightColor = ContextCompat.getColor(context, R.color.btn_center_highlight)
+    private val centerShadowColor = ContextCompat.getColor(context, R.color.btn_center_shadow)
 
     private var enabled = true
     private var focusedState = false
@@ -151,6 +155,23 @@ class BrushedAluminumDrawable(context: Context) : Drawable() {
         canvas.save()
         canvas.clipPath(facePath)
         canvas.drawRect(face, highlightPaint)
+        canvas.restore()
+
+        val centerColor = if (enabled && !pressedState) centerHighlightColor else centerShadowColor
+        val centerRadius = face.height() / 2f
+        centerPaint.shader = RadialGradient(
+            0f,
+            0f,
+            centerRadius,
+            centerColor,
+            Color.TRANSPARENT,
+            Shader.TileMode.CLAMP,
+        )
+        canvas.save()
+        canvas.clipPath(facePath)
+        canvas.translate(face.centerX(), face.centerY())
+        canvas.scale(face.width() / face.height(), 1f)
+        canvas.drawCircle(0f, 0f, centerRadius, centerPaint)
         canvas.restore()
     }
 

@@ -36,7 +36,8 @@ Always-dark UI with a clearer compact control row and option highlights.
 - **Obvious focus highlights** — checkboxes and the MPD output switch get a
   focus outline/fill so D-pad selection is visible across displays. Selected
   aluminum buttons keep the previous idle brightness while unfocused buttons are
-  dimmer. **Start/Stop** stays the final D-pad selection at the bottom instead of
+  dimmer, with a bright center highlight that darkens while pressed.
+  **Start/Stop** stays the final D-pad selection at the bottom instead of
   wrapping back to the settings, while D-pad up from the top setting row returns
   to it.
 - **MPD output switch** — first in the compact row above the backend choice.

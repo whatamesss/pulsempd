@@ -38,14 +38,16 @@
     <color name="btn_face_top_focused">#7D838B</color>
     <color name="btn_face_bottom_focused">#4E545C</color>
     <color name="btn_face_top_pressed">#3A4047</color>
-    <color name="btn_face_bottom_pressed">#141A21</color>
+    <color name="btn_face_bottom_pressed">#242A32</color>
     <color name="btn_face_top_disabled">#424850</color>
     <color name="btn_face_bottom_disabled">#20262D</color>
     <color name="btn_edge">#1E242B</color>
     <color name="btn_edge_focused">#1565C0</color>
-    <color name="btn_edge_pressed">#11161C</color>
+    <color name="btn_edge_pressed">#161B21</color>
     <color name="btn_edge_disabled">#2E343B</color>
     <color name="btn_highlight">#17FFFFFF</color>
     <color name="btn_highlight_focused">#2EFFFFFF</color>
+    <color name="btn_center_highlight">#73FFFFFF</color>
+    <color name="btn_center_shadow">#4D1C222A</color>
     <color name="btn_ripple">#33000000</color>
 </resources>

@@ -26,7 +26,8 @@ adaptive screen and a foreground service for background playback.
 - Secondary labels, inactive USB/BT, and disabled controls use muted, dim text.
 - Checkboxes and the MPD output switch show a focus outline/fill when selected,
   and selected aluminum buttons use the previous idle brightness while unfocused
-  buttons are dimmer. **Start/Stop** is the final D-pad selection at the bottom
+  buttons are dimmer. A bright center highlight darkens while a button is pressed.
+  **Start/Stop** is the final D-pad selection at the bottom
   and does not wrap back to the settings; D-pad up from the top setting row
   returns to it.
 - Settings are editable while stopped and locked while the selected backend is
