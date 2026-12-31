@@ -45,9 +45,11 @@ class SoundwaveSubtitleView @JvmOverloads constructor(
 
         for (index in 0 until WAVE_COUNT) {
             wavePaint.color = waveColors[index]
-            val offset = (5f + index * 5f) * density
-            val bulge = (2.2f + index * 0.8f) * density
-            val halfHeight = textHeight * 0.40f + index * 2.5f * density
+            val offset = (4f + index * 3.5f) * density
+            val bulge = (1.6f + index * 0.6f) * density
+            // Stay within the text line height so the waves never make the
+            // subtitle row look taller than the text itself.
+            val halfHeight = textHeight * (0.36f + index * 0.03f)
             drawWave(canvas, lineLeft - offset, centerY, halfHeight, -bulge)
             drawWave(canvas, lineRight + offset, centerY, halfHeight, bulge)
         }
